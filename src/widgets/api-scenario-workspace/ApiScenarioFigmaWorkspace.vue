@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch } from 'vue'
 import {
-  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Clock, Copy, CornerDownRight, Database, Edit2, FileText, Filter, Globe, GripVertical, Layers,
+  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Clock, Copy, Database, Edit2, FileText, Filter, Globe, GripVertical, Layers,
   Link2, MoreHorizontal, Play, Plus, Repeat, Save, Search, Settings, Shield, Terminal, Trash2,
   Upload, X,
 } from '@lucide/vue'
@@ -217,6 +217,24 @@ const customRequestEditor = shallowRef<{ draft: ApiScenarioStep; target: Scenari
 const simpleStepEditor = shallowRef<{ draft: ApiScenarioStep; target: ScenarioStep | null; parent: ScenarioStep | null } | null>(null)
 const loopStepEditor = shallowRef<{ draft: ApiScenarioStep; target: ScenarioStep | null } | null>(null)
 const loopStepEditorStack = shallowRef<Array<{ draft: ApiScenarioStep; target: ScenarioStep | null }>>([])
+const loopEditorDepth = computed(() => {
+  const target = loopStepEditor.value?.target
+  if (target) {
+    const depth = findScenarioStepDepthById(target.id)
+    if (depth !== null) return Math.max(0, depth - 1)
+  }
+  const pendingTarget = pendingStepTarget.value
+  if (pendingTarget && 'parent' in pendingTarget) {
+    const parentDepth = findScenarioStepDepthById(pendingTarget.parent.id)
+    if (parentDepth !== null) return parentDepth
+  }
+  const parentTarget = loopStepEditorStack.value.at(-1)?.target
+  if (parentTarget) {
+    const depth = findScenarioStepDepthById(parentTarget.id)
+    if (depth !== null) return depth
+  }
+  return loopStepEditorStack.value.length
+})
 const loopStepDrawerRef = ref<{ syncChildren: (children: ApiScenarioStep[]) => void } | null>(null)
 const isEditingSceneName = ref(false)
 const sceneNameDraft = ref('')
@@ -305,7 +323,7 @@ function apiStepDetail(step: ApiScenarioStep) {
   if (step.stepType === 'CUSTOM_REQUEST') return step.requestConfig?.path || ''
   if (step.stepType === 'SCRIPT') return step.script || ''
   if (step.stepType === 'CONSTANT_TIMER') return String(step.delayMs ?? 0)
-  if (step.resourceId) return `资源 #${step.resourceId}`
+  if (step.requestConfig?.path) return step.requestConfig.path
   if (step.conditionExpression) return step.conditionExpression
   return ''
 }
@@ -1127,11 +1145,42 @@ function reorderStep(index: number, direction: -1 | 1) {
   scenario.steps = next
 }
 
+function cloneScenarioStep(step: ScenarioStep): ScenarioStep {
+  const copy = structuredClone(toRaw(step)) as ScenarioStep
+  const assignIds = (item: ScenarioStep, path: string) => {
+    item.id = `${item.id}-${path}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+    item.children?.forEach((child, index) => assignIds(child, `${path}-${index + 1}`))
+  }
+  assignIds(copy, 'copy')
+  copy.label = `${copy.label}（副本）`
+  return copy
+}
+
 function duplicateStep(index: number) {
   const scenario = activeScenario.value
   if (!scenario) return
   const source = scenario.steps[index]
-  scenario.steps.splice(index + 1, 0, { ...source, id: `${source.id}-${Date.now()}`, label: `${source.label}（副本）` })
+  if (!source) return
+  scenario.steps.splice(index + 1, 0, cloneScenarioStep(source))
+}
+
+function moveNestedStep(steps: ScenarioStep[] | undefined, index: number, direction: -1 | 1) {
+  if (!steps || index < 0 || index + direction < 0 || index + direction >= steps.length) return
+  const next = [...steps]
+  ;[next[index], next[index + direction]] = [next[index + direction], next[index]]
+  steps.splice(0, steps.length, ...next)
+}
+
+function duplicateNestedStep(steps: ScenarioStep[] | undefined, index: number) {
+  if (!steps) return
+  const source = steps[index]
+  if (!source) return
+  steps.splice(index + 1, 0, cloneScenarioStep(source))
+}
+
+function removeNestedStep(steps: ScenarioStep[] | undefined, index: number) {
+  if (!steps || index < 0 || index >= steps.length) return
+  steps.splice(index, 1)
 }
 
 function addStep(type: StepType = 'custom') {
@@ -1197,6 +1246,7 @@ function createControllerStep(type: 'condition' | 'once'): ScenarioStep {
 
 function selectChildStepType(type: StepType) {
   const target = childStepPickerTarget.value
+  if (isChildControllerDisabled(type)) return
   childStepPickerTarget.value = null
   showChildStepPicker.value = false
   if (type === 'ref-api' || type === 'ref-case' || type === 'ref-scene') {
@@ -1224,7 +1274,14 @@ function selectChildStepType(type: StepType) {
 }
 
 function isChildControllerDisabled(type: StepType) {
-  return ['loop', 'condition', 'once'].includes(type) && loopStepEditorStack.value.length >= 2
+  if (!isControllerStep(type)) return false
+  const target = childStepPickerTarget.value
+  if (target) {
+    const stepId = 'parent' in target ? target.parent.id : target.loopDraft.id
+    const parentDepth = stepId ? findScenarioStepDepthById(stepId) : null
+    if (parentDepth !== null) return parentDepth >= 3
+  }
+  return loopEditorDepth.value + 1 >= 3
 }
 
 function addSelectedResourceSteps(items: ScenarioResourceSelection[]) {
@@ -1545,6 +1602,17 @@ function isControllerStep(type: StepType) {
   return ['loop', 'condition', 'once'].includes(type)
 }
 
+function findScenarioStepDepthById(stepId: string, steps = activeScenario.value?.steps || [], depth = 1): number | null {
+  for (const step of steps) {
+    if (step.id === stepId) return depth
+    if (step.children?.length) {
+      const childDepth = findScenarioStepDepthById(stepId, step.children, depth + 1)
+      if (childDepth !== null) return childDepth
+    }
+  }
+  return null
+}
+
 function addChildStep(parent: ScenarioStep) {
   childStepPickerTarget.value = { parent }
   showChildStepPicker.value = true
@@ -1783,8 +1851,8 @@ function updateLoopChildren(children: ApiScenarioStep[]) {
             </div>
             <div class="figma-api-scenarios__steps-toolbar"><p>共 <b>{{ activeScenario.steps.length }}</b> 个步骤</p><div v-if="canEdit || isNewScenario"><button type="button" @click="showAddStep = true"><Plus />添加步骤</button></div></div>
             <div v-if="activeScenario.steps.length" class="figma-api-scenarios__step-list">
-              <div v-for="(step, index) in activeScenario.steps" :key="step.id" class="figma-api-scenarios__step-group">
-                <article class="figma-api-scenarios__step-row" :class="{ 'is-disabled': !step.enabled, 'is-controller': isControllerStep(step.type) }" :style="{ '--step-color': stepTypeConfig[step.type].color }">
+              <div v-for="(step, index) in activeScenario.steps" :key="step.id" class="figma-api-scenarios__step-group" :class="{ 'is-controller-group': isControllerStep(step.type) }">
+                <article class="figma-api-scenarios__step-row" :class="{ 'is-disabled': !step.enabled, 'is-controller': isControllerStep(step.type), 'has-actions': canEdit || isNewScenario }" :style="{ '--step-color': stepTypeConfig[step.type].color }">
                   <div class="figma-api-scenarios__step-row-main">
                     <GripVertical class="figma-api-scenarios__drag-handle" />
                     <AppSwitch
@@ -1801,11 +1869,11 @@ function updateLoopChildren(children: ApiScenarioStep[]) {
                     <em v-if="isControllerStep(step.type)" :style="{ color: stepTypeConfig[step.type].color, background: stepTypeConfig[step.type].background }">{{ step.children?.length || 0 }} 子步骤</em>
                     <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(step)"><ChevronRight /></button><button type="button" title="上移" :disabled="index === 0" @click="reorderStep(index, -1)"><ArrowUp /></button><button type="button" title="下移" :disabled="index === activeScenario.steps.length - 1" @click="reorderStep(index, 1)"><ArrowDown /></button><button type="button" title="复制" @click="duplicateStep(index)"><Copy /></button><button type="button" title="删除" @click="activeScenario.steps.splice(index, 1)"><Trash2 /></button></div>
                   </div>
-                  <button v-if="isControllerStep(step.type) && (canEdit || isNewScenario)" class="figma-api-scenarios__add-child" type="button" :style="{ color: stepTypeConfig[step.type].color }" @click="addChildStep(step)"><Plus />添加子步骤</button>
                 </article>
                 <template v-if="isControllerStep(step.type)">
-                  <article v-for="(child, childIndex) in step.children" :key="child.id" class="figma-api-scenarios__step-row figma-api-scenarios__step-row--child" :class="{ 'is-disabled': !child.enabled }">
-                    <CornerDownRight class="figma-api-scenarios__child-indent" />
+                  <template v-for="(child, childIndex) in step.children" :key="child.id">
+                  <article class="figma-api-scenarios__step-row figma-api-scenarios__step-row--child" :class="{ 'is-disabled': !child.enabled, 'is-controller': isControllerStep(child.type), 'has-actions': canEdit || isNewScenario }" :style="{ '--step-color': stepTypeConfig[child.type].color }">
+                    <GripVertical class="figma-api-scenarios__drag-handle" />
                     <AppSwitch
                       :model-value="child.enabled"
                       label="启用子步骤"
@@ -1814,10 +1882,43 @@ function updateLoopChildren(children: ApiScenarioStep[]) {
                     <span class="figma-api-scenarios__step-index">{{ childIndex + 1 }}</span>
                     <b class="figma-api-scenarios__step-type" :style="{ color: stepTypeConfig[child.type].color, background: stepTypeConfig[child.type].background }">{{ stepTypeLabel(child.type) }}</b>
                     <b v-if="child.method" class="figma-api-scenarios__method" :class="`is-${child.method.toLowerCase()}`">{{ child.method }}</b>
-                    <p><strong>{{ child.label }}</strong></p><small class="figma-api-scenarios__step-path">{{ child.detail }}</small>
-                    <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(child)"><ChevronRight /></button><button type="button" title="删除" @click="step.children?.splice(childIndex, 1)"><Trash2 /></button></div>
+                    <p><strong>{{ child.label }}</strong></p><small v-if="child.detail" class="figma-api-scenarios__step-path">{{ child.detail }}</small>
+                    <em v-if="isControllerStep(child.type)" :style="{ color: stepTypeConfig[child.type].color, background: stepTypeConfig[child.type].background }">{{ child.children?.length || 0 }} 子步骤</em>
+                    <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(child)"><ChevronRight /></button><button type="button" title="上移" :disabled="childIndex === 0" @click="moveNestedStep(step.children, childIndex, -1)"><ArrowUp /></button><button type="button" title="下移" :disabled="childIndex === (step.children?.length || 0) - 1" @click="moveNestedStep(step.children, childIndex, 1)"><ArrowDown /></button><button type="button" title="复制" @click="duplicateNestedStep(step.children, childIndex)"><Copy /></button><button type="button" title="删除" @click="removeNestedStep(step.children, childIndex)"><Trash2 /></button></div>
                   </article>
+                  <button v-if="isControllerStep(child.type) && (canEdit || isNewScenario)" class="figma-api-scenarios__add-child figma-api-scenarios__add-child--nested" type="button" :style="{ color: stepTypeConfig[child.type].color }" @click="addChildStep(child)"><Plus />添加子步骤</button>
+                  <template v-if="isControllerStep(child.type)">
+                    <template v-for="(grandchild, grandchildIndex) in child.children" :key="grandchild.id">
+                    <article class="figma-api-scenarios__step-row figma-api-scenarios__step-row--child figma-api-scenarios__step-row--grandchild" :class="{ 'is-disabled': !grandchild.enabled, 'is-controller': isControllerStep(grandchild.type), 'has-actions': canEdit || isNewScenario }" :style="{ '--step-color': stepTypeConfig[grandchild.type].color }">
+                      <GripVertical class="figma-api-scenarios__drag-handle" />
+                      <AppSwitch :model-value="grandchild.enabled" label="启用子步骤" @update:model-value="grandchild.enabled = $event" />
+                      <span class="figma-api-scenarios__step-index">{{ grandchildIndex + 1 }}</span>
+                      <b class="figma-api-scenarios__step-type" :style="{ color: stepTypeConfig[grandchild.type].color, background: stepTypeConfig[grandchild.type].background }">{{ stepTypeLabel(grandchild.type) }}</b>
+                      <b v-if="grandchild.method" class="figma-api-scenarios__method" :class="`is-${grandchild.method.toLowerCase()}`">{{ grandchild.method }}</b>
+                      <p><strong>{{ grandchild.label }}</strong></p><small v-if="grandchild.detail" class="figma-api-scenarios__step-path">{{ grandchild.detail }}</small>
+                      <em v-if="isControllerStep(grandchild.type)" :style="{ color: stepTypeConfig[grandchild.type].color, background: stepTypeConfig[grandchild.type].background }">{{ grandchild.children?.length || 0 }} 子步骤</em>
+                      <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(grandchild)"><ChevronRight /></button><button type="button" title="上移" :disabled="grandchildIndex === 0" @click="moveNestedStep(child.children, grandchildIndex, -1)"><ArrowUp /></button><button type="button" title="下移" :disabled="grandchildIndex === (child.children?.length || 0) - 1" @click="moveNestedStep(child.children, grandchildIndex, 1)"><ArrowDown /></button><button type="button" title="复制" @click="duplicateNestedStep(child.children, grandchildIndex)"><Copy /></button><button type="button" title="删除" @click="removeNestedStep(child.children, grandchildIndex)"><Trash2 /></button></div>
+                    </article>
+                    <template v-if="isControllerStep(grandchild.type)">
+                      <template v-for="(greatGrandchild, greatGrandchildIndex) in grandchild.children" :key="greatGrandchild.id">
+                      <article class="figma-api-scenarios__step-row figma-api-scenarios__step-row--child figma-api-scenarios__step-row--great-grandchild" :class="{ 'is-disabled': !greatGrandchild.enabled, 'is-controller': isControllerStep(greatGrandchild.type), 'has-actions': canEdit || isNewScenario }" :style="{ '--step-color': stepTypeConfig[greatGrandchild.type].color }">
+                        <GripVertical class="figma-api-scenarios__drag-handle" />
+                        <AppSwitch :model-value="greatGrandchild.enabled" label="启用子步骤" @update:model-value="greatGrandchild.enabled = $event" />
+                        <span class="figma-api-scenarios__step-index">{{ greatGrandchildIndex + 1 }}</span>
+                        <b class="figma-api-scenarios__step-type" :style="{ color: stepTypeConfig[greatGrandchild.type].color, background: stepTypeConfig[greatGrandchild.type].background }">{{ stepTypeLabel(greatGrandchild.type) }}</b>
+                        <b v-if="greatGrandchild.method" class="figma-api-scenarios__method" :class="`is-${greatGrandchild.method.toLowerCase()}`">{{ greatGrandchild.method }}</b>
+                        <p><strong>{{ greatGrandchild.label }}</strong></p><small v-if="greatGrandchild.detail" class="figma-api-scenarios__step-path">{{ greatGrandchild.detail }}</small>
+                        <em v-if="isControllerStep(greatGrandchild.type)" :style="{ color: stepTypeConfig[greatGrandchild.type].color, background: stepTypeConfig[greatGrandchild.type].background }">{{ greatGrandchild.children?.length || 0 }} 子步骤</em>
+                        <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(greatGrandchild)"><ChevronRight /></button><button type="button" title="上移" :disabled="greatGrandchildIndex === 0" @click="moveNestedStep(grandchild.children, greatGrandchildIndex, -1)"><ArrowUp /></button><button type="button" title="下移" :disabled="greatGrandchildIndex === (grandchild.children?.length || 0) - 1" @click="moveNestedStep(grandchild.children, greatGrandchildIndex, 1)"><ArrowDown /></button><button type="button" title="复制" @click="duplicateNestedStep(grandchild.children, greatGrandchildIndex)"><Copy /></button><button type="button" title="删除" @click="removeNestedStep(grandchild.children, greatGrandchildIndex)"><Trash2 /></button></div>
+                      </article>
+                      </template>
+                    </template>
+                    <button v-if="isControllerStep(grandchild.type) && (canEdit || isNewScenario)" class="figma-api-scenarios__add-child figma-api-scenarios__add-child--deep" type="button" :style="{ color: stepTypeConfig[grandchild.type].color }" @click="addChildStep(grandchild)"><Plus />添加子步骤</button>
+                    </template>
+                  </template>
+                  </template>
                 </template>
+                <button v-if="isControllerStep(step.type) && (canEdit || isNewScenario)" class="figma-api-scenarios__add-child" type="button" :style="{ color: stepTypeConfig[step.type].color, '--child-depth': 0 }" @click="addChildStep(step)"><Plus />添加子步骤</button>
               </div>
             </div>
             <div v-else class="figma-api-scenarios__step-empty"><Layers /><p>还没有步骤，点击添加开始编排</p><button v-if="canEdit || isNewScenario" type="button" @click="showAddStep = true"><Plus />添加步骤</button></div>
@@ -1988,7 +2089,7 @@ function updateLoopChildren(children: ApiScenarioStep[]) {
         ref="loopStepDrawerRef"
         :initial-step="loopStepEditor.draft"
         :is-new="!loopStepEditor.target"
-        :depth="loopStepEditorStack.length"
+        :depth="loopEditorDepth"
         @close="closeLoopStepEditor"
         @save="applyLoopStep"
         @request-add-child="addLoopChildStep"
@@ -2176,7 +2277,7 @@ function updateLoopChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__steps-toolbar button svg { width: 12px; height: 12px; }
 .figma-api-scenarios__step-row { height: 48px; gap: 8px; padding: 0 10px; transition: border-color .15s ease, box-shadow .15s ease; }
 .figma-api-scenarios__step-row:hover { border-color: #bfd4ff; box-shadow: 0 1px 3px rgba(22, 93, 255, .08); }
-.figma-api-scenarios__step-row.is-disabled { background: #fafafa; opacity: .62; }
+.figma-api-scenarios__step-row.is-disabled { background: #fafafa; opacity: .5; }
 .figma-api-scenarios__step-row p { display: flex; min-width: 0; align-items: baseline; gap: 7px; }
 .figma-api-scenarios__step-row p strong { overflow: hidden; color: #4e5969; font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .figma-api-scenarios__step-row p small { overflow: hidden; color: #86909c; font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
@@ -2294,18 +2395,18 @@ function updateLoopChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__steps-toolbar button { height: 26px; gap: 6px; border-radius: 10px; font: 500 12px/18px var(--scene-editor-font); white-space: nowrap; }
 .figma-api-scenarios__steps-toolbar > div { align-items: center; gap: 8px; }
 .figma-api-scenarios__steps-toolbar button:last-child { width: 81px; padding-inline: 10px; border: 0; font-size: 11px; line-height: 16.5px; }
-.figma-api-scenarios__step-list { padding: 7px 10.5px 12px; background: #fafbfe; }
-.figma-api-scenarios__step-group { margin-bottom: 3.5px; }
-.figma-api-scenarios__step-row { position: relative; height: 40.5px; min-height: 40.5px; gap: 7px; margin: 0; padding: 0 10.5px 0 15px; border-radius: 7px; box-shadow: none; }
+.figma-api-scenarios__step-list { padding: 8px 12px 12px; background: #fafbfe; }
+.figma-api-scenarios__step-group { margin-bottom: 4px; overflow: hidden; border: 1px solid #e5e6eb; border-radius: 8px; background: #fff; }
+.figma-api-scenarios__step-group.is-controller-group { background: #fff; }
+.figma-api-scenarios__step-row { position: relative; height: 44px; min-height: 44px; gap: 8px; margin: 0; padding: 0 12px; border: 0; border-radius: 0; box-shadow: none; }
 .figma-api-scenarios__step-row-main { display: flex; min-width: 0; height: 100%; align-items: center; gap: 7px; }
-.figma-api-scenarios__step-row.is-controller { display: block; height: 67.5px; padding: 0; border-left: 3px solid var(--step-color); }
-.figma-api-scenarios__step-row.is-controller .figma-api-scenarios__step-row-main { box-sizing: border-box; height: 38px; padding: 0 10.5px 0 12px; }
-.figma-api-scenarios__step-row:hover { border-color: #b9cbff; box-shadow: 0 2px 6px rgba(22, 93, 255, .06); }
+.figma-api-scenarios__step-row.is-controller { display: flex; height: 44px; min-height: 44px; padding: 0 12px; border-left: 3px solid var(--step-color); }
+.figma-api-scenarios__step-row:hover { background: rgba(245, 248, 255, .72); box-shadow: inset 0 0 0 1px #bfd4ff; }
 .figma-api-scenarios__drag-handle { width: 14px; height: 14px; flex: 0 0 14px; color: #c9cdd4; cursor: grab; }
 .figma-api-scenarios__step-row:hover .figma-api-scenarios__drag-handle { color: #86909c; }
-.figma-api-scenarios__step-index { width: 17.5px !important; height: auto !important; flex: 0 0 17.5px; border-radius: 0 !important; background: transparent !important; color: #c9cdd4 !important; font: 400 11px/16.5px Inter, "Noto Sans SC", sans-serif !important; text-align: center; }
-.figma-api-scenarios__step-type, .figma-api-scenarios__method { display: inline-flex; box-sizing: border-box; height: 18.5px; flex: 0 0 auto; align-items: center; padding: 0 5.25px !important; border-radius: 3.5px; font: 700 10px/15px Inter, "Noto Sans SC", sans-serif !important; white-space: nowrap; }
-.figma-api-scenarios__method { width: 49px; justify-content: center; padding: 0 !important; }
+.figma-api-scenarios__step-index { width: 20px !important; height: auto !important; flex: 0 0 20px; border-radius: 0 !important; background: transparent !important; color: #c9cdd4 !important; font: 400 11px/16.5px Inter, "Noto Sans SC", sans-serif !important; text-align: center; }
+.figma-api-scenarios__step-type, .figma-api-scenarios__method { display: inline-flex; box-sizing: border-box; height: 18.5px; flex: 0 0 auto; align-items: center; padding: 0 6px !important; border-radius: 4px; font: 700 10px/15px Inter, "Noto Sans SC", sans-serif !important; white-space: nowrap; }
+.figma-api-scenarios__method { width: 56px; justify-content: center; padding: 0 !important; }
 .figma-api-scenarios__method.is-get { background: #e8ffea; color: #00b42a; }
 .figma-api-scenarios__method.is-post { background: #e8f3ff; color: #165dff; }
 .figma-api-scenarios__method.is-put { background: #fff3e8; color: #ff7d00; }
@@ -2313,17 +2414,31 @@ function updateLoopChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__method.is-patch { background: #f5e8ff; color: #7816ff; }
 .figma-api-scenarios__step-row p { min-width: 0; margin: 0; }
 .figma-api-scenarios__step-row p strong { color: #1d2129; font: 400 13px/19.5px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__step-path { max-width: min(28vw, 260px); overflow: hidden; margin-left: auto; color: #86909c; font: 400 11px/16px "JetBrains Mono", Consolas, monospace; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.figma-api-scenarios__step-path { max-width: 200px; overflow: hidden; margin-left: auto; color: #86909c; font: 400 11px/16px "JetBrains Mono", Consolas, monospace; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .figma-api-scenarios__step-row em { display: inline-flex; box-sizing: border-box; height: 18px; align-items: center; padding: 0 5px; border-radius: 3px; font: 400 10px/15px Inter, "Noto Sans SC", sans-serif; font-style: normal; white-space: nowrap; }
-.figma-api-scenarios__step-actions { position: absolute; z-index: 1; top: 8.25px; right: 10.5px; gap: 1px; background: #fff; }
-.figma-api-scenarios__step-actions button { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 4px; }
+.figma-api-scenarios__step-actions { position: absolute; z-index: 1; top: 10px; right: 12px; gap: 1px; background: inherit; }
+.figma-api-scenarios__step-actions button { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: 4px; }
 .figma-api-scenarios__step-actions button:hover { background: #f2f3f5; color: #4e5969; }
 .figma-api-scenarios__step-actions button:last-child:hover { background: #ffeeee; color: #f53f3f; }
 .figma-api-scenarios__step-actions svg { width: 12px; height: 12px; }
-.figma-api-scenarios__step-row--child { margin-top: 2px; margin-left: 28px; padding-left: 10px; background: #fafbff; }
+.figma-api-scenarios__step-row--child { height: 40px; min-height: 40px; margin-top: 0; margin-left: 0; padding-left: 32px; border-radius: 0; background: #fafbff; }
+.figma-api-scenarios__step-row--grandchild { height: 40px; min-height: 40px; padding-left: 52px; }
+.figma-api-scenarios__step-row--great-grandchild { height: 40px; min-height: 40px; padding-left: 72px; }
+.figma-api-scenarios__step-row--child.is-controller { height: 40px; min-height: 40px; padding: 0 12px 0 32px; border-left-width: 2px; }
+.figma-api-scenarios__step-row--grandchild.is-controller { padding-left: 52px; }
+.figma-api-scenarios__step-row--great-grandchild.is-controller { padding-left: 72px; }
 .figma-api-scenarios__child-indent { width: 14px; height: 14px; flex: 0 0 14px; color: #c9cdd4; }
-.figma-api-scenarios__add-child { display: inline-flex; box-sizing: border-box; width: 103.25px; height: 27px; align-items: center; justify-content: center; gap: 5.25px; margin: 0 0 0 10.5px; padding: 0; border: 0; background: transparent; cursor: pointer; font: 400 11px/16.5px Inter, "Noto Sans SC", sans-serif; }
+.figma-api-scenarios__add-child { display: flex; box-sizing: border-box; width: 103.25px; height: 27px; align-items: center; justify-content: center; gap: 5.25px; margin: 0 0 0 32px; padding: 0; border: 0; background: transparent; cursor: pointer; font: 400 11px/16.5px Inter, "Noto Sans SC", sans-serif; }
+.figma-api-scenarios__add-child--nested { margin-left: 52px; }
+.figma-api-scenarios__add-child--deep { margin-left: 72px; }
 .figma-api-scenarios__add-child svg { width: 11px; height: 11px; }
+.figma-api-scenarios__child-menu { position: absolute; z-index: 5; top: 31px; right: 10px; display: grid; width: 128px; gap: 2px; padding: 4px; border: 1px solid #e5e6eb; border-radius: 8px; background: #fff; box-shadow: 0 8px 24px rgb(29 33 41 / 14%); }
+.figma-api-scenarios__child-menu button { width: 100%; height: 28px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #4e5969; cursor: pointer; font: 400 11px/16.5px Inter, "Noto Sans SC", sans-serif; text-align: left; }
+.figma-api-scenarios__child-menu button:hover:not(:disabled) { background: #f2f3f5; }
+.figma-api-scenarios__child-menu button:disabled { cursor: not-allowed; opacity: .4; }
+.figma-api-scenarios__child-menu button.is-danger { color: #f53f3f; }
+.figma-api-scenarios__child-menu button.is-danger:hover { background: #fff0f0; }
+.figma-api-scenarios__child-menu i { height: 1px; margin: 2px 0; background: #e5e6eb; }
 .figma-api-scenarios__add-step { box-sizing: border-box; height: 41px; margin-top: 3.5px; border-radius: 7px; font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
 .figma-api-scenarios__step-empty { display: flex; box-sizing: border-box; min-height: 0; flex: 1 1 auto; flex-direction: column; align-items: center; justify-content: flex-start; padding: 72px 12px 0; color: #86909c; background: transparent; }
 .figma-api-scenarios__step-empty > svg { width: 32px; height: 32px; color: #c9cdd4; }
