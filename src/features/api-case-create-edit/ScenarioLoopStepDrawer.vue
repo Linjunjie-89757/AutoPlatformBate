@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertTriangle, ChevronRight, GripVertical, Layers, MoreHorizontal, Plus, Repeat, Save, X } from '@lucide/vue'
+import { AlertTriangle, ChevronRight, GripVertical, Info, Layers, MoreHorizontal, Plus, Repeat, Save, Shield, X } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import type { ApiScenarioStep } from '@/entities/api-automation'
 import { AppDialog, AppDrawer, AppSwitch } from '@/shared/ui'
@@ -18,6 +18,7 @@ const confirmClose = ref(false)
 const dirty = computed(() => props.isNew || JSON.stringify(draft.value) !== JSON.stringify(props.initialStep))
 const loopType = computed(() => draft.value.loopType || 'FIXED')
 const children = computed(() => draft.value.children || [])
+const isOnceStep = computed(() => draft.value.stepType === 'ONCE_ONLY_CONTROLLER')
 
 watch(() => props.initialStep.children, value => {
   draft.value.children = structuredClone(value || [])
@@ -98,6 +99,15 @@ function save() {
     error.value = '请输入步骤名称。'
     return
   }
+  if (isOnceStep.value) {
+    error.value = ''
+    emit('save', {
+      ...JSON.parse(JSON.stringify(draft.value)),
+      stepName: name,
+      children: JSON.parse(JSON.stringify(draft.value.children || [])),
+    })
+    return
+  }
   const type = loopType.value
   if (type === 'FIXED' && (!Number.isFinite(Number(draft.value.loopCount)) || Number(draft.value.loopCount) < 0 || Number(draft.value.loopCount) > 50)) {
     error.value = '循环次数必须在 0–50 之间。'
@@ -128,8 +138,11 @@ function save() {
   <AppDrawer :model-value="true" size="720px" variant="standard" :with-header="true" :show-close="false" drawer-class="scenario-loop-step-drawer" modal-class="scenario-loop-step-overlay" :close-on-click-modal="false" @update:model-value="value => !value && close()">
     <template #header>
       <header class="loop-step__header">
-        <span class="loop-step__icon"><Repeat :size="18" /></span>
-        <div><h3>{{ props.isNew ? '新建循环' : '配置循环' }}</h3><p>循环执行子步骤</p></div>
+        <span class="loop-step__icon" :class="{ 'is-once': isOnceStep }">
+          <Shield v-if="isOnceStep" :size="18" />
+          <Repeat v-else :size="18" />
+        </span>
+        <div><h3>{{ isOnceStep ? (props.isNew ? '新建仅一次' : '配置仅一次') : (props.isNew ? '新建循环' : '配置循环') }}</h3><p>{{ isOnceStep ? '整个场景只执行一次' : '循环执行子步骤' }}</p></div>
         <button type="button" aria-label="关闭" @click="close"><X :size="17" /></button>
       </header>
     </template>
@@ -139,7 +152,7 @@ function save() {
         <label>步骤名称 <em>*</em><input v-model="draft.stepName" /></label>
       </section>
 
-      <section class="loop-step__card loop-step__mode-card">
+      <section v-if="!isOnceStep" class="loop-step__card loop-step__mode-card">
         <label>循环方式 <em>*</em></label>
         <div class="loop-step__modes">
           <button type="button" :class="{ 'is-active': loopType === 'FIXED' }" @click="setLoopType('FIXED')">固定次数</button>
@@ -150,6 +163,16 @@ function save() {
         <label v-else-if="loopType === 'WHILE'" class="loop-step__field">循环条件 <em>*</em><textarea v-model="draft.conditionExpression" rows="4" placeholder="{{status}} != &quot;DONE&quot;" /><small>每轮执行前判断条件，最多执行 50 次。</small></label>
         <label v-else class="loop-step__field">遍历表达式 <em>*</em><textarea v-model="draft.foreachExpression" rows="4" placeholder="A,B,C&#10;或每行填写一项" /><small>支持变量替换，按逗号或换行拆分，最多 50 项。</small><span class="loop-step__tokens"><b>当前项：item</b><b>索引：loopIndex（从 0 开始）</b></span></label>
         <p class="loop-step__failure-hint">子步骤失败后的处理方式跟随场景“失败后继续执行”设置。</p>
+      </section>
+
+      <section v-else class="loop-step__card loop-step__once-card">
+        <div class="loop-step__once-copy">
+          <Info :size="17" />
+          <div>
+            <p>单次场景执行内仅运行一次</p>
+            <small>系统根据该步骤 ID 去重。第一次到达时执行内部子步骤，后续再次到达时自动跳过。每轮独立场景执行、每条测试数据都会重新计数，无需配置作用范围或去重键。</small>
+          </div>
+        </div>
       </section>
 
       <section class="loop-step__card loop-step__children-card">
@@ -170,7 +193,7 @@ function save() {
       <p v-if="error" class="loop-step__error" role="alert">{{ error }}</p>
     </div>
 
-    <template #footer><span class="loop-step__status">{{ dirty ? '存在未保存的修改' : '所有修改已保存' }}</span><button type="button" class="loop-step__cancel" @click="close">取消</button><button type="button" class="loop-step__save" @click="save"><Save :size="13" />保存并添加</button></template>
+    <template #footer><span class="loop-step__status">{{ dirty ? '存在未保存的修改' : '所有修改已保存' }}</span><button type="button" class="loop-step__cancel" @click="close">取消</button><button type="button" class="loop-step__save" @click="save"><Save :size="13" />{{ props.isNew ? '保存并添加' : '保存修改' }}</button></template>
   </AppDrawer>
 
   <AppDialog v-model="confirmClose" title="放弃未保存的修改？" width="400px" variant="standard" dialog-class="scenario-loop-discard-dialog" modal-class="scenario-loop-discard-overlay" align-center :show-close="false">
@@ -188,6 +211,7 @@ function save() {
 :global(.scenario-loop-step-drawer .app-drawer__footer){box-sizing:border-box;height:61px;align-items:center;padding:14px 20px;border-top-color:#e5e6eb}
 .loop-step__header{display:flex;width:100%;height:72px;box-sizing:border-box;align-items:center;gap:12px;padding:0 20px}
 .loop-step__icon{display:grid;width:36px;height:36px;place-items:center;border-radius:10px;background:#eeeeff;color:#4e5ac8}
+.loop-step__icon.is-once{background:#f2f3f5;color:#6b7280}
 .loop-step__header h3{margin:0;color:#1d2129;font-size:15px;font-weight:600;line-height:22.5px}
 .loop-step__header p{margin:1px 0 0;color:#86909c;font-size:11px;line-height:16.5px}
 .loop-step__header button{display:grid;width:32px;height:32px;place-items:center;margin-left:auto;border:0;border-radius:8px;background:transparent;color:#86909c}
@@ -210,6 +234,11 @@ function save() {
 .loop-step__tokens{display:flex;gap:8px;margin-top:8px}
 .loop-step__tokens b{padding:4px 8px;border-radius:4px;background:#f4f6fa;color:#4e5969;font-size:11px;font-weight:400}
 .loop-step__failure-hint{margin:18px 0 0;padding-top:14px;border-top:1px dashed #e5e6eb;color:#c9cdd4;font-size:11px;line-height:16.5px}
+.loop-step__once-card{padding:20px}
+.loop-step__once-copy{display:flex;align-items:flex-start;gap:12px}
+.loop-step__once-copy>svg{flex:none;margin-top:1px;color:#165dff}
+.loop-step__once-copy p{margin:0;color:#1d2129;font-size:13px;font-weight:500;line-height:19.5px}
+.loop-step__once-copy small{display:block;margin-top:4px;color:#86909c;font-size:12px;line-height:24px}
 .loop-step__children-card{padding:0;overflow:hidden}
 .loop-step__children-header{display:flex;min-height:64px;align-items:center;justify-content:space-between;padding:0 16px;border-bottom:1px solid #e5e6eb}
 .loop-step__children-header strong{display:block;color:#1d2129;font-size:13px;font-weight:600;line-height:19.5px}

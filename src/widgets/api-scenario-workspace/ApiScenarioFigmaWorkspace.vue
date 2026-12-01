@@ -49,6 +49,7 @@ import {
   type ScenarioResult,
 } from './lib/apiScenarioStepRequestUtils'
 import ApiScenarioCustomRequestDrawer from './ApiScenarioCustomRequestDrawer.vue'
+import ScenarioConditionStepDrawer from '@/features/api-case-create-edit/ScenarioConditionStepDrawer.vue'
 import ScenarioLoopStepDrawer from '@/features/api-case-create-edit/ScenarioLoopStepDrawer.vue'
 import ScenarioSimpleStepDrawer from '@/features/api-case-create-edit/ScenarioSimpleStepDrawer.vue'
 import ApiScenarioResourcePicker from './ApiScenarioResourcePicker.vue'
@@ -209,7 +210,7 @@ const selectedDataset = ref<string | number | null>(null)
 const showAddStep = ref(false)
 const showChildStepPicker = ref(false)
 const resourceStepType = ref<keyof typeof resourceStepConfig | null>(null)
-type StepInsertTarget = { parent: ScenarioStep } | { loopDraft: ApiScenarioStep } | null
+type StepInsertTarget = { parent: ScenarioStep } | { loopDraft: ApiScenarioStep } | { conditionDraft: ApiScenarioStep; childIndex?: number } | null
 const childStepPickerTarget = shallowRef<StepInsertTarget>(null)
 const pendingStepTarget = shallowRef<StepInsertTarget>(null)
 const configuringStep = ref<ScenarioStep | null>(null)
@@ -217,6 +218,20 @@ const customRequestEditor = shallowRef<{ draft: ApiScenarioStep; target: Scenari
 const simpleStepEditor = shallowRef<{ draft: ApiScenarioStep; target: ScenarioStep | null; parent: ScenarioStep | null } | null>(null)
 const loopStepEditor = shallowRef<{ draft: ApiScenarioStep; target: ScenarioStep | null } | null>(null)
 const loopStepEditorStack = shallowRef<Array<{ draft: ApiScenarioStep; target: ScenarioStep | null }>>([])
+const conditionStepEditor = shallowRef<{ draft: ApiScenarioStep; target: ScenarioStep | null; depth: number } | null>(null)
+const conditionStepEditorStack = shallowRef<Array<{
+  editor: { draft: ApiScenarioStep; target: ScenarioStep | null; depth: number }
+  pendingTarget: StepInsertTarget
+}>>([])
+const conditionStepDrawerRef = ref<{ syncChildren: (children: ApiScenarioStep[]) => void } | null>(null)
+const conditionStepDepth = computed(() => {
+  const target = conditionStepEditor.value?.target
+  if (target) {
+    const depth = findScenarioStepDepthById(target.id)
+    if (depth !== null) return Math.max(0, depth - 1)
+  }
+  return conditionStepEditor.value?.depth ?? 0
+})
 const loopEditorDepth = computed(() => {
   const target = loopStepEditor.value?.target
   if (target) {
@@ -433,6 +448,10 @@ function serializeStep(step: ScenarioStep): ApiScenarioStep {
   }
   if (stepType === 'SCRIPT') next.script = step.detail
   if (stepType === 'CONSTANT_TIMER') next.delayMs = Math.max(0, Number(step.detail) || 0)
+  if (stepType === 'IF_CONTROLLER') {
+    next.conditionType = source.conditionType || 'EXPRESSION'
+    next.conditionExpression = source.conditionExpression || ''
+  }
   return next
 }
 
@@ -1201,22 +1220,21 @@ function addStep(type: StepType = 'custom') {
     openLoopStepEditor()
     return
   }
+  if (type === 'once') {
+    showAddStep.value = false
+    openLoopStepEditor(null, 'once')
+    return
+  }
+  if (type === 'condition') {
+    showAddStep.value = false
+    openConditionStepEditor()
+    return
+  }
   if (type === 'ref-api' || type === 'ref-case' || type === 'ref-scene') {
     showAddStep.value = false
     resourceStepType.value = type
     return
   }
-  const suffix = scenario.steps.length + 1
-  const config = stepTypeConfig[type]
-  scenario.steps.push({
-    id: `step-${Date.now()}`, type,
-    label: config.label,
-    detail: config.description,
-    enabled: true,
-    children: ['loop', 'condition', 'once'].includes(type) ? [] : undefined,
-  })
-  showAddStep.value = false
-  if (suffix > 0) activeEditorTab.value = 'steps'
 }
 
 function appendChildStep(target: StepInsertTarget, step: ScenarioStep, apiStep: ApiScenarioStep) {
@@ -1227,6 +1245,14 @@ function appendChildStep(target: StepInsertTarget, step: ScenarioStep, apiStep: 
   if (target && 'loopDraft' in target) {
     target.loopDraft.children = [...(target.loopDraft.children || []), apiStep]
     loopStepDrawerRef.value?.syncChildren(target.loopDraft.children)
+    return
+  }
+  if (target && 'conditionDraft' in target) {
+    const children = [...(target.conditionDraft.children || [])]
+    if (target.childIndex === undefined) children.push(apiStep)
+    else children[target.childIndex] = apiStep
+    target.conditionDraft.children = children
+    conditionStepDrawerRef.value?.syncChildren(target.conditionDraft.children)
     return
   }
   activeScenario.value?.steps.push(step)
@@ -1267,6 +1293,14 @@ function selectChildStepType(type: StepType) {
     openLoopStepEditor()
     return
   }
+  if (type === 'once') {
+    openLoopStepEditor(null, 'once')
+    return
+  }
+  if (type === 'condition') {
+    openConditionStepEditor()
+    return
+  }
   const step = createControllerStep(type)
   const apiStep = serializeStep(step)
   appendChildStep(target, step, apiStep)
@@ -1277,7 +1311,10 @@ function isChildControllerDisabled(type: StepType) {
   if (!isControllerStep(type)) return false
   const target = childStepPickerTarget.value
   if (target) {
-    const stepId = 'parent' in target ? target.parent.id : target.loopDraft.id
+    if ('conditionDraft' in target && target.conditionDraft === conditionStepEditor.value?.draft) {
+      return conditionStepDepth.value + 1 >= 3
+    }
+    const stepId = 'parent' in target ? target.parent.id : 'loopDraft' in target ? target.loopDraft.id : target.conditionDraft.id
     const parentDepth = stepId ? findScenarioStepDepthById(stepId) : null
     if (parentDepth !== null) return parentDepth >= 3
   }
@@ -1328,6 +1365,10 @@ function addSelectedResourceSteps(items: ScenarioResourceSelection[]) {
     target.loopDraft.children = [...(target.loopDraft.children || []), ...steps.map(item => item.source || serializeStep(item))]
     loopStepDrawerRef.value?.syncChildren(target.loopDraft.children)
   }
+  else if (target && 'conditionDraft' in target) {
+    target.conditionDraft.children = [...(target.conditionDraft.children || []), ...steps.map(item => item.source || serializeStep(item))]
+    conditionStepDrawerRef.value?.syncChildren(target.conditionDraft.children)
+  }
   else scenario.steps.push(...steps)
   activeEditorTab.value = 'steps'
   resourceStepType.value = null
@@ -1345,6 +1386,14 @@ function openStepConfiguration(step: ScenarioStep) {
   }
   if (step.type === 'loop') {
     openLoopStepEditor(step)
+    return
+  }
+  if (step.type === 'once') {
+    openLoopStepEditor(step, 'once')
+    return
+  }
+  if (step.type === 'condition') {
+    openConditionStepEditor(step)
     return
   }
   configuringStep.value = step
@@ -1367,10 +1416,19 @@ function openSimpleStepEditor(type: 'script' | 'wait', target: ScenarioStep | nu
   simpleStepEditor.value = { target, parent, draft: source }
 }
 
-function openLoopStepEditor(target: ScenarioStep | null = null) {
+function openLoopStepEditor(target: ScenarioStep | null = null, controllerType: 'loop' | 'once' = 'loop') {
   configuringStep.value = null
   if (loopStepEditor.value) loopStepEditorStack.value = [...loopStepEditorStack.value, loopStepEditor.value]
-  const source = target ? serializeStep(target) : {
+  const source = target ? serializeStep(target) : controllerType === 'once' ? {
+    id: crypto.randomUUID?.() ?? 'step-' + Date.now(),
+    stepName: '仅一次步骤',
+    stepType: 'ONCE_ONLY_CONTROLLER' as const,
+    refType: 'DIRECT' as const,
+    resourceType: null,
+    resourceId: null,
+    enabled: true,
+    children: [],
+  } : {
     id: crypto.randomUUID?.() ?? 'step-' + Date.now(),
     stepName: '循环步骤',
     stepType: 'LOOP_CONTROLLER' as const,
@@ -1383,6 +1441,52 @@ function openLoopStepEditor(target: ScenarioStep | null = null) {
     children: [],
   }
   loopStepEditor.value = { target, draft: source }
+}
+
+function openConditionStepEditor(target: ScenarioStep | null = null) {
+  configuringStep.value = null
+  const pendingTarget = pendingStepTarget.value
+  const parentEditor = conditionStepEditor.value
+  if (parentEditor && pendingTarget && 'conditionDraft' in pendingTarget && pendingTarget.conditionDraft === parentEditor.draft) {
+    conditionStepEditorStack.value = [...conditionStepEditorStack.value, { editor: parentEditor, pendingTarget }]
+  }
+  let depth = 0
+  if (target) {
+    if (pendingTarget && 'conditionDraft' in pendingTarget) depth = (conditionStepEditor.value?.depth ?? 0) + 1
+    else depth = Math.max(0, (findScenarioStepDepthById(target.id) ?? 1) - 1)
+  } else if (pendingTarget && 'parent' in pendingTarget) {
+    depth = findScenarioStepDepthById(pendingTarget.parent.id) ?? 0
+  } else if (pendingTarget && 'loopDraft' in pendingTarget) {
+    depth = loopEditorDepth.value + 1
+  } else if (pendingTarget && 'conditionDraft' in pendingTarget) {
+    depth = (conditionStepEditor.value?.depth ?? 0) + 1
+  }
+  const source = target ? serializeStep(target) : {
+    id: crypto.randomUUID?.() ?? 'step-' + Date.now(),
+    stepName: '条件步骤',
+    stepType: 'IF_CONTROLLER' as const,
+    refType: 'DIRECT' as const,
+    resourceType: null,
+    resourceId: null,
+    enabled: true,
+    conditionType: 'EXPRESSION' as const,
+    conditionExpression: '',
+    children: [],
+  }
+  conditionStepEditor.value = { target, draft: source, depth }
+}
+
+function editConditionChild(index: number) {
+  const parent = conditionStepEditor.value?.draft
+  const source = parent?.children?.[index]
+  if (!parent || !source) return
+  const target = mapApiStep(source, index)
+  pendingStepTarget.value = { conditionDraft: parent, childIndex: index }
+  if (target.type === 'custom') openCustomRequestEditor(target)
+  else if (target.type === 'script' || target.type === 'wait') openSimpleStepEditor(target.type, target)
+  else if (target.type === 'loop') openLoopStepEditor(target)
+  else if (target.type === 'condition') openConditionStepEditor(target)
+  else ElMessage.info('该资源步骤沿用来源配置，当前不支持在此处修改')
 }
 
 function openCustomRequestEditor(target: ScenarioStep | null = null, parent: ScenarioStep | null = null) {
@@ -1408,7 +1512,12 @@ function applyCustomRequestStep(payload: ApiScenarioStep) {
   const scenario = activeScenario.value
   if (!editor || !scenario || (scenario.persistedId ? !props.canEdit : !props.canCreate)) return
   const step = mapApiStep(payload, scenario.steps.length)
-  if (editor.target) Object.assign(editor.target, step)
+  if (editor.target) {
+    Object.assign(editor.target, step)
+    if (pendingStepTarget.value && 'conditionDraft' in pendingStepTarget.value && pendingStepTarget.value.childIndex !== undefined) {
+      appendChildStep(pendingStepTarget.value, step, payload)
+    }
+  }
   else if (editor.parent) (editor.parent.children ??= []).push(step)
   else if (pendingStepTarget.value) appendChildStep(pendingStepTarget.value, step, payload)
   else if (loopStepEditor.value) {
@@ -1426,7 +1535,12 @@ function applySimpleStep(payload: ApiScenarioStep) {
   const scenario = activeScenario.value
   if (!editor || !scenario || (scenario.persistedId ? !props.canEdit : !props.canCreate)) return
   const step = mapApiStep(payload, scenario.steps.length)
-  if (editor.target) Object.assign(editor.target, step)
+  if (editor.target) {
+    Object.assign(editor.target, step)
+    if (pendingStepTarget.value && 'conditionDraft' in pendingStepTarget.value && pendingStepTarget.value.childIndex !== undefined) {
+      appendChildStep(pendingStepTarget.value, step, payload)
+    }
+  }
   else if (editor.parent) (editor.parent.children ??= []).push(step)
   else if (pendingStepTarget.value) appendChildStep(pendingStepTarget.value, step, payload)
   else if (loopStepEditor.value) {
@@ -1444,7 +1558,12 @@ function applyLoopStep(payload: ApiScenarioStep) {
   const scenario = activeScenario.value
   if (!editor || !scenario || (scenario.persistedId ? !props.canEdit : !props.canCreate)) return
   const step = mapApiStep(payload, scenario.steps.length)
-  if (editor.target) Object.assign(editor.target, step)
+  if (editor.target) {
+    Object.assign(editor.target, step)
+    if (pendingStepTarget.value && 'conditionDraft' in pendingStepTarget.value && pendingStepTarget.value.childIndex !== undefined) {
+      appendChildStep(pendingStepTarget.value, step, payload)
+    }
+  }
   else if (pendingStepTarget.value) appendChildStep(pendingStepTarget.value, step, payload)
   else scenario.steps.push(step)
   activeEditorTab.value = 'steps'
@@ -1455,6 +1574,30 @@ function applyLoopStep(payload: ApiScenarioStep) {
     return
   }
   loopStepEditor.value = null
+}
+
+function applyConditionStep(payload: ApiScenarioStep) {
+  const editor = conditionStepEditor.value
+  const scenario = activeScenario.value
+  if (!editor || !scenario || (scenario.persistedId ? !props.canEdit : !props.canCreate)) return
+  const step = mapApiStep(payload, scenario.steps.length)
+  if (editor.target) {
+    Object.assign(editor.target, step)
+    if (pendingStepTarget.value && 'conditionDraft' in pendingStepTarget.value && pendingStepTarget.value.childIndex !== undefined) {
+      appendChildStep(pendingStepTarget.value, step, payload)
+    }
+  }
+  else if (pendingStepTarget.value) appendChildStep(pendingStepTarget.value, step, payload)
+  else scenario.steps.push(step)
+  activeEditorTab.value = 'steps'
+  const previous = conditionStepEditorStack.value.pop()
+  if (previous) {
+    conditionStepEditor.value = previous.editor
+    pendingStepTarget.value = previous.pendingTarget
+    return
+  }
+  pendingStepTarget.value = null
+  conditionStepEditor.value = null
 }
 
 function notifyPendingStepEditor(label: string) {
@@ -1637,6 +1780,27 @@ function closeLoopStepEditor() {
 
 function updateLoopChildren(children: ApiScenarioStep[]) {
   if (loopStepEditor.value) loopStepEditor.value.draft.children = children
+}
+
+function addConditionChildStep() {
+  if (!conditionStepEditor.value) return
+  childStepPickerTarget.value = { conditionDraft: conditionStepEditor.value.draft }
+  showChildStepPicker.value = true
+}
+
+function closeConditionStepEditor() {
+  const previous = conditionStepEditorStack.value.pop()
+  if (previous) {
+    conditionStepEditor.value = previous.editor
+    pendingStepTarget.value = previous.pendingTarget
+    return
+  }
+  conditionStepEditor.value = null
+  pendingStepTarget.value = null
+}
+
+function updateConditionChildren(children: ApiScenarioStep[]) {
+  if (conditionStepEditor.value) conditionStepEditor.value.draft.children = children
 }
 </script>
 
@@ -2082,6 +2246,19 @@ function updateLoopChildren(children: ApiScenarioStep[]) {
         :is-new="!simpleStepEditor.target"
         @close="simpleStepEditor = null"
         @save="applySimpleStep"
+      />
+      <ScenarioConditionStepDrawer
+        v-if="conditionStepEditor"
+        :key="conditionStepEditor.draft.id"
+        ref="conditionStepDrawerRef"
+        :initial-step="conditionStepEditor.draft"
+        :is-new="!conditionStepEditor.target"
+        :depth="conditionStepDepth"
+        @close="closeConditionStepEditor"
+        @save="applyConditionStep"
+        @request-add-child="addConditionChildStep"
+        @children-change="updateConditionChildren"
+        @edit-child="editConditionChild"
       />
       <ScenarioLoopStepDrawer
         v-if="loopStepEditor"
