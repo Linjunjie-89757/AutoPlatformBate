@@ -129,7 +129,7 @@ function resolveRedirect() {
     return redirect
   }
 
-  return '/config-center'
+  return '/'
 }
 
 async function handleSubmit() {
