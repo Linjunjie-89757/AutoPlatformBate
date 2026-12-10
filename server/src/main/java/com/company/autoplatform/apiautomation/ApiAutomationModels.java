@@ -1058,8 +1058,12 @@ public final class ApiAutomationModels {
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ApiScenarioTestDatasetColumn(
             @NotBlank(message = "Column name cannot be blank") String name,
-            String sourceType
+            String sourceType,
+            Boolean required
     ) {
+        public ApiScenarioTestDatasetColumn(String name, String sourceType) {
+            this(name, sourceType, null);
+        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

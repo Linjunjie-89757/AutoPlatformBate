@@ -13,6 +13,7 @@ import {
   FileText,
   GripVertical,
   Layers,
+  MoreHorizontal,
   Play,
   Plus,
   RefreshCw,
@@ -631,8 +632,65 @@ function closeSuite(id: string) {
   else activeTab.value = 'list'
 }
 
+async function closeSuiteTabs(ids: string[], title: string) {
+  const closingIds = new Set(ids)
+  if (!closingIds.size) return
+
+  const closingDrafts = suites.value.filter(item => closingIds.has(item.id) && !item.persistedId)
+  if (closingDrafts.length) {
+    try {
+      await confirmDelete({
+        title,
+        message: `有 ${closingDrafts.length} 个未保存的新建套件，关闭后会丢失，确认放弃并关闭吗？`,
+        confirmText: '放弃并关闭',
+      })
+    } catch {
+      return
+    }
+  }
+
+  const currentId = activeTab.value
+  const currentIndex = openedIds.value.indexOf(currentId)
+  const remainingIds = openedIds.value.filter(id => !closingIds.has(id))
+  const nextId = remainingIds.find((_, index) => index >= Math.max(0, currentIndex)) || remainingIds.at(-1)
+
+  openedIds.value = remainingIds
+  suites.value = suites.value.filter(item => !closingIds.has(item.id) || Boolean(item.persistedId))
+
+  if (closingIds.has(currentId)) {
+    activeTab.value = nextId || 'list'
+    if (nextId) void openSuite(nextId)
+  }
+}
+
+async function closeOtherSuiteTabs() {
+  if (activeTab.value === 'list') return
+  await closeSuiteTabs(openedIds.value.filter(id => id !== activeTab.value), '关闭其他套件标签')
+}
+
+async function closeSuiteDraftTabs() {
+  const draftIds = openedIds.value.filter(id => suites.value.some(item => item.id === id && !item.persistedId))
+  if (!draftIds.length) {
+    ElMessage.info('当前没有草稿标签')
+    return
+  }
+  await closeSuiteTabs(draftIds, '关闭全部草稿')
+}
+
+async function handleSuiteTabMenu(command: string | number | object) {
+  const action = String(command)
+  if (action === 'closeCurrent' && activeTab.value !== 'list') {
+    await closeSuiteTabs([activeTab.value], '关闭套件标签')
+  } else if (action === 'closeOthers') {
+    await closeOtherSuiteTabs()
+  } else if (action === 'closeDrafts') {
+    await closeSuiteDraftTabs()
+  }
+}
+
 function createSuite() {
   if (!props.canCreate) return
+  editingName.value = false
   const id = `draft-${Date.now()}`
   const defaultModule = flatSuiteModules.value[0]
   const defaultEnvironment = environments.value.find(item => item.status !== 0)
@@ -658,7 +716,6 @@ function createSuite() {
     lastResult: null,
   })
   openSuite(id)
-  startNameEdit()
 }
 
 function startNameEdit() {
@@ -1038,10 +1095,20 @@ function resultItemSteps(item: ApiExecutionSuiteRunItemSnapshot): ApiRunStepResu
           @click="activeTab = id"
         >
           <span class="figma-suite__opened-name">{{ suites.find(item => item.id === id)?.name || '未命名套件' }}</span>
-          <span class="figma-suite__tab-close" title="关闭" @click.stop="closeSuite(id)"><X /></span>
+          <span class="figma-suite__tab-close" title="关闭" @click.stop="closeSuiteTabs([id], '关闭套件标签')"><X /></span>
         </button>
       </div>
-      <button v-if="canCreate" class="figma-suite__new-tab" title="新建套件" type="button" @click="createSuite"><Plus /></button>
+      <button v-if="canCreate" class="figma-suite__new-tab" title="新建套件" aria-label="新建套件" type="button" @click="createSuite"><Plus /></button>
+      <el-dropdown v-if="openedIds.length" trigger="click" @command="handleSuiteTabMenu">
+        <button class="figma-suite__new-tab" title="更多套件" aria-label="更多套件" type="button"><MoreHorizontal /></button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="closeCurrent" :disabled="activeTab === 'list'">关闭当前标签</el-dropdown-item>
+            <el-dropdown-item command="closeOthers" :disabled="activeTab === 'list' || openedIds.length < 2">关闭其他标签</el-dropdown-item>
+            <el-dropdown-item command="closeDrafts">关闭全部草稿</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
     </header>
 
     <div v-if="activeTab === 'list'" class="figma-suite__list-view">
@@ -1259,20 +1326,23 @@ function resultItemSteps(item: ApiExecutionSuiteRunItemSnapshot): ApiRunStepResu
 .figma-suite { display:flex; min-width:0; min-height:0; flex:1; flex-direction:column; overflow:hidden; background:#f4f6fa; color:#1d2129; font-family:var(--app-font-family); }
 button,input,select { font-family:inherit; }
 button { cursor:pointer; }
-.figma-suite__tabs { display:flex; box-sizing:border-box; height:38px; flex:0 0 38px; align-items:center; gap:0; padding:0 7px; border-bottom:1px solid #e5e6eb; background:#fff; }
+.figma-suite__tabs { display:flex; box-sizing:border-box; height:38px; flex:0 0 38px; align-items:center; gap:7px; padding:0 7px 0 8px; border-bottom:1px solid #e5e6eb; background:#fff; }
 .figma-suite__tabs > button:first-child,.figma-suite__opened-tabs button { display:inline-flex; box-sizing:border-box; height:25px; align-items:center; gap:5.25px; padding:0 10.5px; border:0; border-radius:5px; background:transparent; color:#86909c; font-size:12px; font-weight:500; line-height:18px; }
+.figma-suite__tabs > button:first-child { height:26px; flex:0 0 auto; margin-right:-3px; padding:4px 12px; border-radius:8px; }
+.figma-suite__opened-tabs button { height:26px; gap:6px; padding:4px 12px; border-radius:8px; font:500 12px/18px Inter,"Noto Sans SC",sans-serif; }
 .figma-suite__tabs > button.is-active,.figma-suite__opened-tabs button.is-active { background:#e8f3ff; color:#165dff; }
-.figma-suite__tabs > i { width:1px; height:14px; flex:0 0 1px; margin-left:3.5px; background:#e5e6eb; }
-.figma-suite__opened-tabs { display:flex; min-width:0; flex:1; align-items:center; gap:2px; padding:0 3.5px; overflow-x:auto; scrollbar-width:none; }
+.figma-suite__tabs > i { width:1px; height:16px; flex:0 0 1px; margin-right:-7px; background:#e5e6eb; }
+.figma-suite__opened-tabs { display:flex; min-width:0; flex:0 1 auto; align-items:center; gap:2px; padding:0 4px; overflow-x:auto; scrollbar-width:none; }
 .figma-suite__opened-tabs.is-empty { flex:0 0 0; }
 .figma-suite__opened-tabs button { max-width:190px; }
 .figma-suite__opened-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.figma-suite__tab-close { display:inline-flex; width:14px; height:14px; flex:0 0 14px; align-items:center; justify-content:center; border-radius:3.5px; opacity:0; transition:opacity .15s,background-color .15s; }
+.figma-suite__tab-close { display:inline-flex; width:16px; height:16px; flex:0 0 16px; align-items:center; justify-content:center; border-radius:4px; color:inherit; opacity:0; transition:opacity .15s,background-color .15s; }
 .figma-suite__opened-tabs button:hover .figma-suite__tab-close { opacity:1; }
 .figma-suite__tab-close:hover { background:rgba(190,218,255,.6); }
 .figma-suite__tab-close svg { width:10px; height:10px; }
-.figma-suite__new-tab { display:inline-flex; width:24.5px; height:24.5px; flex:0 0 24.5px; align-items:center; justify-content:center; padding:0; border:0; border-radius:5.25px; background:transparent; color:#86909c; }
-.figma-suite__new-tab:hover { background:#f2f3f5; }
+.figma-suite__tabs > .el-dropdown { display:inline-flex; flex:0 0 auto; }
+.figma-suite__new-tab { display:inline-flex; width:24.5px; height:24.5px; flex:0 0 24.5px; align-items:center; justify-content:center; padding:0; border:0; border-radius:0; background:transparent; color:#909399; cursor:pointer; }
+.figma-suite__new-tab:hover { background:#f2f3f5; color:#165dff; }
 .figma-suite__new-tab svg { width:14px; height:14px; }
 .figma-suite__list-view { display:flex; min-height:0; flex:1; flex-direction:column; overflow:hidden; }
 .figma-suite__toolbar { display:flex; box-sizing:border-box; height:54px; flex:0 0 54px; align-items:center; gap:7px; padding:0 14px; border-bottom:1px solid #e5e6eb; background:#f4f6fa; }
@@ -1349,33 +1419,32 @@ button { cursor:pointer; }
 .figma-suite__items article > div button:disabled { cursor:not-allowed; opacity:.3; }
 .figma-suite__items article > div svg { width:13px; height:13px; }
 .figma-suite__arrange-empty { display:flex; height:220px; flex-direction:column; align-items:center; justify-content:center; color:#86909c; }.figma-suite__arrange-empty > svg { width:32px; height:32px; color:#c9cdd4; }.figma-suite__arrange-empty p { margin:10px 0 12px; font-size:13px; }.figma-suite__arrange-empty div { display:flex; gap:8px; }
-.figma-suite__config { box-sizing:border-box; width:220px; flex:0 0 220px; overflow-x:hidden; overflow-y:auto; border-left:1px solid #e5e6eb; background:#fafbfe; }
-.figma-suite__config > header { box-sizing:border-box; height:81.5px; padding:10.5px 10.5px 11.5px; border-bottom:1px solid #e5e6eb; }
-.figma-suite__select-shell { position:relative; display:block; box-sizing:border-box; width:100%; height:24.5px; border:1px solid #e5e6eb; border-radius:7px; background:#fff; }
+.figma-suite__config { box-sizing:border-box; width:220px; flex:0 0 220px; overflow-x:hidden; overflow-y:auto; border-left:1px solid #e5e6eb; background:#fafbfe; font-family:Inter,"Noto Sans SC",sans-serif; }
+.figma-suite__config > header { box-sizing:border-box; height:92px; padding:12px; border-bottom:1px solid #e5e6eb; }
+.figma-suite__select-shell { position:relative; display:block; box-sizing:border-box; width:100%; height:28px; border:1px solid #e5e6eb; border-radius:8px; background:#fff; }
 .figma-suite__select-shell select { box-sizing:border-box; width:100%; height:100%; padding:0 24px 0 8px; border:0; border-radius:inherit; outline:0; appearance:none; background:transparent; color:#1d2129; font-size:12px; line-height:18px; }
 .figma-suite__select-shell > svg { position:absolute; top:50%; right:7px; width:10px; height:10px; color:#86909c; pointer-events:none; transform:translateY(-50%); }
-.figma-suite__config > header > div { display:flex; gap:7px; margin-top:7px; }
-.figma-suite__config > header button { display:inline-flex; box-sizing:border-box; height:28px; align-items:center; justify-content:center; gap:5.25px; padding:0; border:1px solid #e5e6eb; border-radius:7px; background:#fff; color:#4e5969; font-size:12px; font-weight:500; line-height:18px; }
-.figma-suite__config > header button:first-child { width:94.5px; flex:0 0 94.5px; border-color:#165dff; background:#165dff; color:#fff; font-weight:600; }
-.figma-suite__config > header button:last-child { width:96.5px; flex:0 0 96.5px; }
+.figma-suite__config > header > div { display:flex; gap:8px; margin-top:8px; }
+.figma-suite__config > header button { display:inline-flex; box-sizing:border-box; height:32px; flex:1 1 0; align-items:center; justify-content:center; gap:6px; padding:0; border:1px solid #e5e6eb; border-radius:8px; background:#fff; color:#4e5969; font-size:12px; font-weight:500; line-height:18px; }
+.figma-suite__config > header button:first-child { border-color:#165dff; background:#165dff; color:#fff; font-weight:600; }
 .figma-suite__config > header button svg { width:12px; height:12px; }
-.figma-suite__config-body { box-sizing:border-box; height:282px; padding:10.5px; color:#4e5969; font-size:12px; }
-.figma-suite__config-field { width:198px; }
+.figma-suite__config-body { box-sizing:border-box; height:auto; padding:12px; color:#4e5969; font-size:12px; }
+.figma-suite__config-field { width:100%; }
 .figma-suite__config-field > span { display:block; box-sizing:border-box; height:21.5px; padding-bottom:3.5px; color:#4e5969; font-size:12px; font-weight:500; line-height:18px; }
-.figma-suite__config-field.is-module { height:46px; }
-.figma-suite__config-field.is-location { height:56.5px; padding-top:10.5px; }
+.figma-suite__config-field.is-module { height:50px; margin-bottom:12px; }
+.figma-suite__config-field.is-location { height:50px; padding-top:0; margin-bottom:12px; }
 .figma-suite__config-body em { color:#f53f3f; font-style:normal; }
-.figma-suite__config fieldset { box-sizing:border-box; width:198px; height:51.75px; margin:0; padding:10.5px 0 0; border:0; }
-.figma-suite__config legend { height:18px; margin:0; padding:0; color:#4e5969; font-size:12px; font-weight:500; line-height:18px; transform:translateY(10.5px); }
-.figma-suite__radio-row { display:flex; box-sizing:border-box; height:23.25px; align-items:flex-start; gap:10.5px; padding-top:5.25px; }
+.figma-suite__config fieldset { box-sizing:border-box; width:100%; height:48px; margin:0 0 12px; padding:0; border:0; }
+.figma-suite__config legend { height:18px; margin:0 0 6px; padding:0; color:#4e5969; font-size:12px; font-weight:500; line-height:18px; }
+.figma-suite__radio-row { display:flex; box-sizing:border-box; height:18px; align-items:center; gap:12px; padding:0; }
 .figma-suite__config fieldset label { display:inline-flex; height:18px; align-items:center; gap:5.25px; color:#1d2129; font-size:12px; font-weight:500; line-height:18px; cursor:pointer; }
 .figma-suite__radio-input { box-sizing:border-box; width:13px; height:13px; flex:0 0 13px; margin:0; appearance:auto; accent-color:#155dfc; }
 .figma-suite__runners input[type="radio"] { position:relative; box-sizing:border-box; width:13px; height:13px; flex:0 0 13px; margin:0; border:1px solid #767676; border-radius:50%; appearance:none; background:#fff; }
 .figma-suite__runners input[type="radio"]:checked { border-color:#155dfc; }
 .figma-suite__runners input[type="radio"]:checked::after { position:absolute; top:1.5px; left:1.5px; width:8px; height:8px; border-radius:50%; background:#155dfc; content:""; }
 .figma-suite__runners { padding:8px 10px; margin:0 0 10.5px; border:1px solid #e5e6eb; border-radius:10px; }.figma-suite__runners label { display:flex; align-items:center; gap:8px; padding:4px 0; }.figma-suite__runners i { width:6px; height:6px; border-radius:50%; background:#c9cdd4; }.figma-suite__runners i.is-online { background:#00b42a; }.figma-suite__runners label > span { min-width:0; flex:1; }.figma-suite__runners b,.figma-suite__runners small { display:block; }.figma-suite__runners b { color:#1d2129; font-size:11px; font-weight:500; }.figma-suite__runners small { color:#86909c; font-size:10px; }
-.figma-suite__notify { display:flex; box-sizing:border-box; width:198px; height:28.5px; align-items:flex-end; justify-content:space-between; padding-top:10.5px; color:#4e5969; font-size:12px; font-weight:500; line-height:18px; }
-.figma-suite__last-run { box-sizing:border-box; height:67.75px; margin-top:10.5px; padding-top:10.5px; border-top:1px solid #e5e6eb; }
+.figma-suite__notify { display:flex; box-sizing:border-box; width:100%; height:18px; align-items:center; justify-content:space-between; margin-bottom:12px; padding:0; color:#4e5969; font-size:12px; font-weight:500; line-height:18px; }
+.figma-suite__last-run { box-sizing:border-box; height:68px; margin-top:0; padding-top:12px; border-top:1px solid #e5e6eb; }
 .figma-suite__last-run p { height:18px; margin:0; color:#4e5969; font-size:12px; font-weight:500; line-height:18px; }
 .figma-suite__last-run > .figma-suite__status { box-sizing:border-box; width:100%; height:21.5px; padding-top:3.5px; }
 .figma-suite__last-run > small { display:block; box-sizing:border-box; width:100%; height:16.75px; margin:0; padding-top:1.75px; color:#c9cdd4; font-size:10px; line-height:15px; }

@@ -214,10 +214,8 @@ const activeEditorTab = ref<EditorTab>('steps')
 const activeScenarioId = ref<number | null>(null)
 // The Figma list state keeps the first scene tab open while "全部场景" is active.
 const openScenarioIds = ref<number[]>([])
-const scenarioListTabStripRef = ref<HTMLElement | null>(null)
-const scenarioEditorTabStripRef = ref<HTMLElement | null>(null)
-const scenarioListTabScroll = ref({ overflow: false, arrivedLeft: true, arrivedRight: true })
-const scenarioEditorTabScroll = ref({ overflow: false, arrivedLeft: true, arrivedRight: true })
+const scenarioTabStripRef = ref<HTMLElement | null>(null)
+const scenarioTabScroll = ref({ overflow: false, arrivedLeft: true, arrivedRight: true })
 const selectedDataset = ref<string | number | null>(null)
 const showAddStep = ref(false)
 const showChildStepPicker = ref(false)
@@ -314,10 +312,15 @@ const activeScenarioUpdatedAt = computed(() => formatDateTime(activeScenario.val
 const editingScenario = activeScenario
 const datasetColumns = computed(() => activeDataset.value?.columns || [])
 const datasetRows = computed(() => activeDataset.value?.rows || [])
-const datasetValueColumnWidth = computed(() => {
-  const count = Math.max(1, datasetColumns.value.length)
-  return `calc((100% - 156px) / ${count})`
-})
+function datasetColumnWidth(columnIndex: number) {
+  const dataset = activeDataset.value
+  if (!dataset) return '160px'
+  const column = dataset.columnDefinitions?.[columnIndex]
+  const values = dataset.rows.slice(0, 100).map(row => row[columnIndex] || '')
+  const contentWidth = Math.max(...[column?.name || dataset.columns[columnIndex] || '', ...values]
+    .map(value => Array.from(value).reduce((width, char) => width + (/[^\x00-\xff]/.test(char) ? 12 : 7), 0)))
+  return `${Math.min(320, Math.max(120, contentWidth + 48))}px`
+}
 const visibleDatasetRows = computed(() => {
   const dataset = activeDataset.value
   if (!dataset) return []
@@ -437,12 +440,26 @@ function mapDataset(item: ApiScenarioTestDatasetDetail): Dataset {
       name: column.name,
       key: column.name,
       type: 'STRING',
-      required: column.name === (item.caseDescColumn || columns[0]),
+      required: typeof column.required === 'boolean'
+        ? column.required
+        : column.name === (item.caseDescColumn || columns[0]),
     })),
     rows: item.rows.map(row => columns.map(column => row.values[column] ?? '')),
     rowEnabled: item.rows.map(() => true),
     source: item,
   }
+}
+
+function datasetCellIsRequired(dataset: Dataset, columnIndex: number) {
+  return Boolean(dataset.columnDefinitions?.[columnIndex]?.required)
+}
+
+function datasetCellIsInvalid(dataset: Dataset, rowIndex: number, columnIndex: number) {
+  return datasetCellIsRequired(dataset, columnIndex) && !String(dataset.rows[rowIndex]?.[columnIndex] || '').trim()
+}
+
+function hasInvalidDatasetRows(dataset: Dataset) {
+  return dataset.rows.some((_, rowIndex) => dataset.columns.some((_, columnIndex) => datasetCellIsInvalid(dataset, rowIndex, columnIndex)))
 }
 
 function scenarioStepType(type: StepType): ApiScenarioStep['stepType'] {
@@ -688,14 +705,14 @@ watch(
   { immediate: true },
 )
 
-function updateScenarioTabScroll(strip: HTMLElement | null, state: typeof scenarioListTabScroll) {
+function updateScenarioTabScroll(strip: HTMLElement | null) {
   if (!strip) {
-    state.value = { overflow: false, arrivedLeft: true, arrivedRight: true }
+    scenarioTabScroll.value = { overflow: false, arrivedLeft: true, arrivedRight: true }
     return
   }
 
   const maxScrollLeft = Math.max(0, strip.scrollWidth - strip.clientWidth)
-  state.value = {
+  scenarioTabScroll.value = {
     overflow: strip.scrollWidth > strip.clientWidth + 1,
     arrivedLeft: strip.scrollLeft <= 1,
     arrivedRight: strip.scrollLeft >= maxScrollLeft - 1,
@@ -703,24 +720,22 @@ function updateScenarioTabScroll(strip: HTMLElement | null, state: typeof scenar
 }
 
 function updateScenarioTabScrolls() {
-  updateScenarioTabScroll(scenarioListTabStripRef.value, scenarioListTabScroll)
-  updateScenarioTabScroll(scenarioEditorTabStripRef.value, scenarioEditorTabScroll)
+  updateScenarioTabScroll(scenarioTabStripRef.value)
 }
 
-function scrollScenarioTabs(kind: 'list' | 'editor', direction: 'left' | 'right') {
-  const strip = kind === 'list' ? scenarioListTabStripRef.value : scenarioEditorTabStripRef.value
-  const state = kind === 'list' ? scenarioListTabScroll : scenarioEditorTabScroll
+function scrollScenarioTabs(direction: 'left' | 'right') {
+  const strip = scenarioTabStripRef.value
   if (!strip) return
 
   strip.scrollBy({ left: direction === 'left' ? -220 : 220, behavior: 'smooth' })
-  window.setTimeout(() => updateScenarioTabScroll(strip, state), 180)
+  window.setTimeout(() => updateScenarioTabScroll(strip), 180)
 }
 
 function scrollActiveScenarioTabIntoView() {
-  const strip = scenarioEditorTabStripRef.value
+  const strip = scenarioTabStripRef.value
   const active = strip?.querySelector<HTMLElement>('.is-active')
   active?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  updateScenarioTabScroll(strip, scenarioEditorTabScroll)
+  updateScenarioTabScroll(strip)
 }
 
 watch(openScenarioIds, () => {
@@ -733,17 +748,16 @@ watch(activeScenarioId, () => {
   simpleStepEditor.value = null
   void nextTick(() => {
     scrollActiveScenarioTabIntoView()
-    updateScenarioTabScroll(scenarioListTabStripRef.value, scenarioListTabScroll)
+    updateScenarioTabScroll(scenarioTabStripRef.value)
   })
 })
 
 watch(
-  () => [scenarioListTabStripRef.value, scenarioEditorTabStripRef.value] as const,
-  ([listStrip, editorStrip]) => {
+  () => scenarioTabStripRef.value,
+  strip => {
     scenarioTabsResizeObserver?.disconnect()
     scenarioTabsResizeObserver = new ResizeObserver(updateScenarioTabScrolls)
-    if (listStrip) scenarioTabsResizeObserver.observe(listStrip)
-    if (editorStrip) scenarioTabsResizeObserver.observe(editorStrip)
+    if (strip) scenarioTabsResizeObserver.observe(strip)
     void nextTick(updateScenarioTabScrolls)
   },
   { flush: 'post' },
@@ -989,7 +1003,7 @@ function buildDatasetPayload(dataset: Dataset): ApiScenarioTestDatasetSavePayloa
     sourceType: dataset.source?.sourceType || 'MANUAL',
     sourceFileId: dataset.source?.sourceFileId ?? null,
     caseDescColumn: dataset.source?.caseDescColumn || columns[0] || null,
-    columns: columns.map(name => ({ name })),
+    columns: columns.map((name, index) => ({ name, required: dataset.columnDefinitions?.[index]?.required ?? index === 0 })),
     rows: dataset.rows.map((row, rowIndex) => ({
       rowIndex: rowIndex + 1,
       values: Object.fromEntries(columns.map((column, columnIndex) => [column, row[columnIndex] ?? ''])),
@@ -997,8 +1011,13 @@ function buildDatasetPayload(dataset: Dataset): ApiScenarioTestDatasetSavePayloa
   }
 }
 
-async function saveScenarioDatasets(item: Scenario) {
-  if (!item.persistedId) return
+async function saveScenarioDatasets(item: Scenario): Promise<boolean> {
+  if (!item.persistedId) return true
+  if (datasets.value.some(hasInvalidDatasetRows)) {
+    ElMessage.warning('请填写测试数据中的必填字段')
+    return false
+  }
+  const previousDefinitions = new Map(datasets.value.map(dataset => [dataset.name, dataset.columnDefinitions || []]))
   const savedDatasets = await Promise.all(datasets.value.map((dataset) => {
     const payload = buildDatasetPayload(dataset)
     if (dataset.source?.id) {
@@ -1006,14 +1025,31 @@ async function saveScenarioDatasets(item: Scenario) {
     }
     return apiAutomationApi.createScenarioTestDataset(item.workspaceCode, item.persistedId as number, payload)
   }))
-  datasets.value = savedDatasets.map(mapDataset)
+  datasets.value = savedDatasets.map(item => {
+    const mapped = mapDataset(item)
+    const definitions = previousDefinitions.get(mapped.name)
+    if (definitions?.length) {
+      mapped.columnDefinitions = mapped.columns.map((name, index) => definitions.find(column => column.name === name || column.key === name) || {
+        name,
+        key: name,
+        type: 'STRING',
+        required: index === 0,
+      })
+    }
+    return mapped
+  })
   selectedDataset.value = datasets.value[0]?.id ?? null
+  return true
 }
 
 async function saveScenario(): Promise<Scenario | null> {
   const item = activeScenario.value
   if (!item || (item.persistedId ? !props.canEdit : !props.canCreate)) return null
   if (!validateScenarioBeforeSave(item)) return null
+  if (datasets.value.some(hasInvalidDatasetRows)) {
+    ElMessage.warning('请填写测试数据中的必填字段')
+    return null
+  }
   scenarioSaving.value = true
   const originalId = item.id
   try {
@@ -1031,7 +1067,8 @@ async function saveScenario(): Promise<Scenario | null> {
     activeScenarioId.value = mapped.id
     if (!item.persistedId) scenarioTotal.value += 1
     try {
-      await saveScenarioDatasets(mapped)
+      const datasetsSaved = await saveScenarioDatasets(mapped)
+      if (!datasetsSaved) return null
     } catch (error) {
       ElMessage.error(`场景已保存，但测试数据保存失败：${getRequestErrorMessage(error)}`)
       return mapped
@@ -1870,6 +1907,7 @@ function addDatasetRow() {
   if (dataset) {
     dataset.rows.push(dataset.columns.map(() => ''))
     dataset.rowEnabled.push(true)
+    ElMessage.success('已添加 1 行空白数据')
   }
 }
 
@@ -1959,6 +1997,42 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 
 <template>
   <section class="figma-api-scenarios">
+    <header class="figma-api-scenarios__scene-tabbar">
+      <button :class="{ 'is-active': activeScenarioId === null }" type="button" @click="activeScenarioId = null">全部场景</button><i />
+      <button
+        v-if="scenarioTabScroll.overflow"
+        class="figma-api-scenarios__tab-scroll"
+        type="button"
+        aria-label="向左滚动场景标签"
+        :disabled="scenarioTabScroll.arrivedLeft"
+        @click="scrollScenarioTabs('left')"
+      ><ChevronLeft /></button>
+      <div ref="scenarioTabStripRef" class="figma-api-scenarios__scene-tab-strip" @scroll="updateScenarioTabScrolls">
+        <button v-for="id in openScenarioIds" :key="id" :class="{ 'is-active': id === activeScenarioId }" type="button" :title="scenarios.find(item => item.id === id)?.name" @click="activateScenarioTab(id)">
+          <span class="figma-api-scenarios__tab-label">{{ scenarios.find(item => item.id === id)?.name || '未命名场景' }}</span>
+          <span class="figma-api-scenarios__tab-close" @click.stop="closeEditor(id)"><X /></span>
+        </button>
+      </div>
+      <button
+        v-if="scenarioTabScroll.overflow"
+        class="figma-api-scenarios__tab-scroll"
+        type="button"
+        aria-label="向右滚动场景标签"
+        :disabled="scenarioTabScroll.arrivedRight"
+        @click="scrollScenarioTabs('right')"
+      ><ChevronRight /></button>
+      <button v-if="canCreate" class="figma-api-scenarios__tool-icon" type="button" title="新建场景" aria-label="新建场景" @click="createScenario()"><Plus /></button>
+      <el-dropdown v-if="openScenarioIds.length" trigger="click" @command="handleScenarioTabMenu">
+        <button class="figma-api-scenarios__tool-icon figma-api-scenarios__scene-more" type="button" title="更多场景" aria-label="更多场景"><MoreHorizontal /></button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item command="closeCurrent" :disabled="activeScenarioId === null">关闭当前标签</el-dropdown-item>
+            <el-dropdown-item command="closeOthers" :disabled="activeScenarioId === null || openScenarioIds.length < 2">关闭其他标签</el-dropdown-item>
+            <el-dropdown-item command="closeDrafts">关闭全部草稿</el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </header>
     <main v-if="!activeScenario" class="figma-api-scenarios__list">
       <header v-if="false" class="figma-api-scenarios__page-head">
         <h1>接口场景</h1>
@@ -1996,42 +2070,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
         </div>
         <footer class="figma-api-scenarios__table-footer"><span>共 {{ filteredScenarios.length }} 条</span><button type="button" aria-current="page">1</button></footer>
       </section>
-      <header class="figma-api-scenarios__scene-tabbar">
-        <button class="is-active" type="button">全部场景</button><i />
-        <button
-          v-if="scenarioListTabScroll.overflow"
-          class="figma-api-scenarios__tab-scroll"
-          type="button"
-          aria-label="向左滚动场景标签"
-          :disabled="scenarioListTabScroll.arrivedLeft"
-          @click="scrollScenarioTabs('list', 'left')"
-        ><ChevronLeft /></button>
-        <div ref="scenarioListTabStripRef" class="figma-api-scenarios__scene-tab-strip" @scroll="updateScenarioTabScrolls">
-          <button v-for="id in openScenarioIds" :key="id" :class="{ 'is-active': id === activeScenarioId }" type="button" :title="scenarios.find(item => item.id === id)?.name" @click="activateScenarioTab(id)">
-            <span class="figma-api-scenarios__tab-label">{{ scenarios.find(item => item.id === id)?.name || '未命名场景' }}</span>
-            <span class="figma-api-scenarios__tab-close" @click.stop="closeEditor(id)"><X /></span>
-          </button>
-        </div>
-        <button
-          v-if="scenarioListTabScroll.overflow"
-          class="figma-api-scenarios__tab-scroll"
-          type="button"
-          aria-label="向右滚动场景标签"
-          :disabled="scenarioListTabScroll.arrivedRight"
-          @click="scrollScenarioTabs('list', 'right')"
-        ><ChevronRight /></button>
-        <button v-if="canCreate" class="figma-api-scenarios__tool-icon" type="button" title="新建场景" aria-label="新建场景" @click="createScenario()"><Plus /></button>
-        <el-dropdown v-if="openScenarioIds.length" trigger="click" @command="handleScenarioTabMenu">
-          <button class="figma-api-scenarios__tool-icon figma-api-scenarios__scene-more" type="button" title="更多场景" aria-label="更多场景"><MoreHorizontal /></button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="closeCurrent" :disabled="activeScenarioId === null">关闭当前标签</el-dropdown-item>
-              <el-dropdown-item command="closeOthers" :disabled="activeScenarioId === null || openScenarioIds.length < 2">关闭其他标签</el-dropdown-item>
-              <el-dropdown-item command="closeDrafts">关闭全部草稿</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-      </header>
       <section class="figma-api-scenarios__scene-list" aria-label="接口场景列表">
         <div class="figma-api-scenarios__scene-filters">
           <label class="figma-api-scenarios__scene-search"><Search /><input v-model="keyword" placeholder="搜索场景名称" /></label>
@@ -2098,42 +2136,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
     </main>
 
     <main v-else class="figma-api-scenarios__editor">
-      <header class="figma-api-scenarios__editor-head">
-        <button :class="{ 'is-active': activeScenarioId === null }" type="button" @click="activeScenarioId = null">全部场景</button>
-        <i />
-        <button
-          v-if="scenarioEditorTabScroll.overflow"
-          class="figma-api-scenarios__tab-scroll"
-          type="button"
-          aria-label="向左滚动场景标签"
-          :disabled="scenarioEditorTabScroll.arrivedLeft"
-          @click="scrollScenarioTabs('editor', 'left')"
-        ><ChevronLeft /></button>
-        <div ref="scenarioEditorTabStripRef" class="figma-api-scenarios__editor-open-tabs" @scroll="updateScenarioTabScrolls">
-          <button v-for="id in openScenarioIds" :key="id" :class="{ 'is-active': id === activeScenarioId }" type="button" @click="activateScenarioTab(id)">
-            <span class="figma-api-scenarios__tab-label">{{ scenarios.find(item => item.id === id)?.name }}</span><span class="figma-api-scenarios__tab-close" @click.stop="closeEditor(id)"><X /></span>
-          </button>
-        </div>
-        <button
-          v-if="scenarioEditorTabScroll.overflow"
-          class="figma-api-scenarios__tab-scroll"
-          type="button"
-          aria-label="向右滚动场景标签"
-          :disabled="scenarioEditorTabScroll.arrivedRight"
-          @click="scrollScenarioTabs('editor', 'right')"
-        ><ChevronRight /></button>
-        <button v-if="canCreate" class="figma-api-scenarios__tool-icon" type="button" title="新建场景" aria-label="新建场景" @click="createScenario()"><Plus /></button>
-        <el-dropdown v-if="openScenarioIds.length" trigger="click" @command="handleScenarioTabMenu">
-          <button class="figma-api-scenarios__tool-icon" type="button" title="更多场景" aria-label="更多场景"><MoreHorizontal /></button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="closeCurrent" :disabled="activeScenarioId === null">关闭当前标签</el-dropdown-item>
-              <el-dropdown-item command="closeOthers" :disabled="activeScenarioId === null || openScenarioIds.length < 2">关闭其他标签</el-dropdown-item>
-              <el-dropdown-item command="closeDrafts">关闭全部草稿</el-dropdown-item>
-            </el-dropdown-menu>
-          </template>
-        </el-dropdown>
-      </header>
       <div class="figma-api-scenarios__editor-body">
         <section class="figma-api-scenarios__editor-main">
           <nav class="figma-api-scenarios__editor-tabs" :class="{ 'is-empty': activeScenario.steps.length === 0 }" role="tablist" aria-label="场景编辑">
@@ -2283,9 +2285,9 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
               <div class="figma-api-scenarios__dataset-table-scroll">
                 <div v-if="activeDataset && activeDataset.rows.length > 20" class="figma-api-scenarios__dataset-search"><Search /><input v-model="datasetSearch" placeholder="搜索数据" /><X v-if="datasetSearch" @click="datasetSearch = ''" /></div>
                 <table v-if="activeDataset">
-                  <colgroup><col class="figma-api-scenarios__dataset-index-column" /><col class="figma-api-scenarios__dataset-enabled-column" /><col v-for="column in datasetColumns" :key="column" class="figma-api-scenarios__dataset-value-column" :style="{ width: datasetValueColumnWidth }" /><col class="figma-api-scenarios__dataset-action-column" /></colgroup>
-                  <thead><tr><th>序号</th><th>启用</th><th v-for="(column, columnIndex) in datasetColumns" :key="`${activeDataset.id}-${columnIndex}`">{{ column }}<span v-if="activeDataset.columnDefinitions?.[columnIndex]?.required" class="figma-api-scenarios__required-mark">*</span><button type="button" title="删除列" @click="removeDatasetColumn(columnIndex)"><Trash2 /></button></th><th /></tr></thead>
-                  <tbody><tr v-for="row in visibleDatasetRows" :key="`${activeDataset.id}-${row.index}`" :class="{ 'is-disabled': !row.enabled }"><td>{{ row.index + 1 }}</td><td><AppSwitch :model-value="row.enabled" :label="`启用第 ${row.index + 1} 行`" size="compact" @update:model-value="toggleDatasetRow(row.index)" /></td><td v-for="(_, columnIndex) in row.values" :key="columnIndex"><input v-model="activeDataset.rows[row.index][columnIndex]" /></td><td><button type="button" title="删除行" @click="removeDatasetRow(row.index)"><Trash2 /></button></td></tr></tbody>
+                  <colgroup><col class="figma-api-scenarios__dataset-index-column" /><col class="figma-api-scenarios__dataset-enabled-column" /><col v-for="(column, columnIndex) in datasetColumns" :key="column" class="figma-api-scenarios__dataset-value-column" :style="{ width: datasetColumnWidth(columnIndex) }" /><col class="figma-api-scenarios__dataset-action-column" /></colgroup>
+                  <thead><tr><th>序号</th><th>启用</th><th v-for="(column, columnIndex) in datasetColumns" :key="`${activeDataset.id}-${columnIndex}`" class="figma-api-scenarios__dataset-column-header">{{ column }}<span v-if="activeDataset.columnDefinitions?.[columnIndex]?.required" class="figma-api-scenarios__required-mark">*</span><button class="figma-api-scenarios__dataset-column-remove" type="button" title="删除列" @click="removeDatasetColumn(columnIndex)"><Trash2 /></button></th><th /></tr></thead>
+                  <tbody><tr v-for="row in visibleDatasetRows" :key="`${activeDataset.id}-${row.index}`" :class="{ 'is-disabled': !row.enabled }"><td>{{ row.index + 1 }}</td><td><AppSwitch :model-value="row.enabled" :label="`启用第 ${row.index + 1} 行`" size="compact" @update:model-value="toggleDatasetRow(row.index)" /></td><td v-for="(_, columnIndex) in row.values" :key="columnIndex"><input v-model="activeDataset.rows[row.index][columnIndex]" :placeholder="datasetCellIsInvalid(activeDataset, row.index, columnIndex) ? '必填' : ''" :aria-invalid="datasetCellIsInvalid(activeDataset, row.index, columnIndex)" :class="{ 'is-invalid': datasetCellIsInvalid(activeDataset, row.index, columnIndex) }" /></td><td><button type="button" title="删除行" @click="removeDatasetRow(row.index)"><Trash2 /></button></td></tr></tbody>
                 </table>
                 <div v-if="activeDataset && !visibleDatasetRows.length" class="figma-api-scenarios__dataset-empty"><Database /><p>{{ datasetSearch ? '没有匹配的数据' : '当前数据集还没有数据' }}</p><button v-if="!datasetSearch" type="button" @click="addDatasetRow">添加第一行数据</button></div>
               </div>
@@ -2293,7 +2295,7 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
           </div>
           <div v-else-if="activeEditorTab === 'settings'" class="figma-api-scenarios__settings">
             <div class="figma-api-scenarios__settings-panel">
-              <article><p><b>失败后继续执行</b><span>单步失败后继续执行后续步骤</span></p><AppSwitch v-model="sceneSettings.continueOnFailure" label="失败后继续执行" size="regular" /></article>
+              <article><p><b>失败后继续执行</b><span>单步失败后继续执行后续步骤</span></p><AppSwitch v-model="sceneSettings.continueOnFailure" label="失败后继续执行" size="compact" /></article>
               <article><p><b>全局超时时间 (ms)</b><span>整个场景的最大执行时间</span></p><input v-model.number="sceneSettings.timeout" type="number" /></article>
               <article><p><b>步骤失败重试次数</b><span>单步失败时自动重试次数，0 表示不重试</span></p><input v-model.number="sceneSettings.retryCount" type="number" /></article>
               <article><p><b>步骤间默认等待 (ms)</b><span>每个步骤执行前的默认等待时间</span></p><input v-model.number="sceneSettings.waitTime" type="number" /></article>
@@ -2920,8 +2922,9 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__dataset-editor > header > div:last-child > button:nth-of-type(2) { width: 104px; justify-content: center; }
 .figma-api-scenarios__dataset-editor > header > div:last-child > button:nth-of-type(3) { width: 92px; justify-content: center; }
 .figma-api-scenarios__dataset-editor > header button { box-sizing: border-box; display: inline-flex; flex-shrink: 0; height: 28px; align-items: center; gap: 5px; padding: 0 11px; border: 1px solid #e5e6eb; border-radius: 9px; background: #fff; color: #4e5969; font: 500 11px/16px Inter, "Noto Sans SC", sans-serif; white-space: nowrap; }
-.figma-api-scenarios__dataset-editor > header button:hover:not(:disabled) { border-color: #bfd4ff; background: #f7faff; color: #165dff; }
-.figma-api-scenarios__dataset-editor > header button.is-primary { height: 28px; gap: 4px; padding-right: 6px; padding-left: 6px; border-color: #85a9fa; background: #85a9fa; color: #fff; }
+.figma-api-scenarios__dataset-editor > header button:hover:not(:disabled):not(.is-primary) { border-color: #bfd4ff; background: #f7faff; color: #165dff; }
+.figma-api-scenarios__dataset-editor > header button.is-primary { height: 28px; gap: 4px; padding-right: 6px; padding-left: 6px; border-color: #165dff; background: #165dff; color: #fff; }
+.figma-api-scenarios__dataset-editor > header button.is-primary:hover:not(:disabled) { border-color: #165dff; background: #165dff; color: #fff; }
 .figma-api-scenarios__dataset-editor > header button:disabled { cursor: not-allowed; opacity: .55; }
 .figma-api-scenarios__dataset-editor > header button svg { width: 12px; height: 12px; }
 .figma-api-scenarios__dataset-import-wrap { position: relative; }
@@ -2955,8 +2958,14 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__dataset-table-scroll td:last-child { width: 40px; padding: 0; text-align: center; }
 .figma-api-scenarios__dataset-table-scroll th button,
 .figma-api-scenarios__dataset-table-scroll td:last-child button { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: #f53f3f; }
+.figma-api-scenarios__dataset-column-header { position: relative; }
+.figma-api-scenarios__dataset-column-remove { visibility: hidden; }
+.figma-api-scenarios__dataset-column-header:hover .figma-api-scenarios__dataset-column-remove,
+.figma-api-scenarios__dataset-column-remove:focus-visible { visibility: visible; }
 .figma-api-scenarios__dataset-editor td input { box-sizing: border-box; width: 100%; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #1d2129; font: 400 11px/16px Inter, "Noto Sans SC", sans-serif; }
 .figma-api-scenarios__dataset-editor td input:focus { border-color: #8db5ff; background: #fff; outline: 0; }
+.figma-api-scenarios__dataset-editor td input.is-invalid,
+.figma-api-scenarios__dataset-editor td input.is-invalid:focus { border-color: #ffb3b3; background: transparent; }
 .figma-api-scenarios__dataset-table-scroll svg { width: 13px; height: 13px; }
 .figma-api-scenarios__required-mark { margin-left: 3px; color: #f53f3f; }
 .figma-api-scenarios__dataset-search { position: absolute; z-index: 5; top: 8px; right: 16px; display: flex; width: 180px; height: 28px; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid #e5e6eb; border-radius: 7px; background: #fff; color: #86909c; }
@@ -3005,14 +3014,14 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 :global(.el-dialog.api-scenario-dataset-dialog.app-dialog--standard > .el-dialog__header) { padding: 16px 20px; }
 :global(.el-dialog.api-scenario-dataset-dialog.app-dialog--standard > .el-dialog__body) { flex: 1; overflow: visible; }
 :global(.el-dialog.api-scenario-dataset-dialog.app-dialog--standard > .el-dialog__footer) { padding: 0; border-top: 0; }
-.figma-api-scenarios__settings { box-sizing: border-box; width: auto; min-width: 0; min-height: 0; flex: 1; padding: 21px 22px; background: #f4f6fa; }
-.figma-api-scenarios__settings > .figma-api-scenarios__settings-panel { display: block; box-sizing: border-box; width: 448px; min-height: 0; padding: 0; border: 0; }
-.figma-api-scenarios__settings-panel > article { display: flex; box-sizing: border-box; min-height: 69.75px; align-items: center; justify-content: space-between; margin: 0 0 17.5px; padding: 14px; border: 1px solid #e5e6eb; border-radius: 8px; background: #f4f6fa; }
+.figma-api-scenarios__settings { box-sizing: border-box; width: auto; min-width: 0; min-height: 0; flex: 1; padding: 24px; background: #f4f6fa; }
+.figma-api-scenarios__settings > .figma-api-scenarios__settings-panel { display: block; box-sizing: border-box; width: min(512px, 100%); min-height: 0; padding: 0; border: 0; }
+.figma-api-scenarios__settings-panel > article { display: flex; box-sizing: border-box; min-height: 74px; align-items: center; justify-content: space-between; margin: 0 0 20px; padding: 16px; border: 1px solid #e5e6eb; border-radius: 12px; background: transparent; }
 .figma-api-scenarios__settings-panel > article:last-child { margin-bottom: 0; }
-.figma-api-scenarios__settings-panel > article p { min-width: 0; margin: 0; padding-right: 15px; }
+.figma-api-scenarios__settings-panel > article p { min-width: 0; margin: 0; padding-right: 20px; }
 .figma-api-scenarios__settings-panel b { font: 500 13px/19.5px Inter, "Noto Sans SC", sans-serif; }
 .figma-api-scenarios__settings-panel span { font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__settings-panel input { box-sizing: border-box; width: 84px; height: 28px; padding: 0 11.5px; color: #1d2129; font: 400 13px/19.5px Inter, "Noto Sans SC", sans-serif; text-align: right; }
+.figma-api-scenarios__settings-panel input { box-sizing: border-box; width: 96px; height: 32px; padding: 0 12px; border-radius: 8px; color: #1d2129; font: 400 13px/19.5px Inter, "Noto Sans SC", sans-serif; text-align: right; }
 
 .figma-api-scenarios__last-run { margin-top: auto; padding: 11px 10.5px; border-top: 1px solid #e5e6eb; background: #fff; }
 .figma-api-scenarios__last-run p { margin: 0 0 5px; color: #86909c; font: 500 11px/16px Inter, "Noto Sans SC", sans-serif; }

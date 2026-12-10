@@ -167,6 +167,7 @@ export interface ApiDataFileUpdatePayload {
 export interface ApiScenarioTestDatasetColumn {
   name: string
   sourceType?: string | null
+  required?: boolean | null
 }
 
 export interface ApiScenarioTestDatasetRow {

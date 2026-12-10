@@ -522,6 +522,7 @@ function normalizeScenarioTestDataset(item: ApiScenarioTestDatasetItem): ApiScen
       ? item.columns.map(column => ({
           name: column.name || '',
           sourceType: column.sourceType || 'MANUAL',
+          required: typeof column.required === 'boolean' ? column.required : null,
         })).filter(column => column.name)
       : [],
     createdAt: item.createdAt || null,

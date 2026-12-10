@@ -195,7 +195,11 @@ public class ApiScenarioTestDatasetDomainService {
             if (columns.stream().anyMatch(existing -> existing.name().equals(name))) {
                 throw new BadRequestException("Test dataset column duplicated: " + name);
             }
-            columns.add(new ApiScenarioTestDatasetColumn(name, blankToFallback(column.sourceType(), "MANUAL")));
+            columns.add(new ApiScenarioTestDatasetColumn(
+                    name,
+                    blankToFallback(column.sourceType(), "MANUAL"),
+                    column.required()
+            ));
         }
         if (columns.size() > MAX_DATASET_COLUMNS) {
             throw new BadRequestException("Test dataset cannot exceed 100 columns");
