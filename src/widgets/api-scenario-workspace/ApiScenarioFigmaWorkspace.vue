@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch } from 'vue'
 import {
-  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Clock, Copy, Edit2, FileText, Filter, Globe, GripVertical, Layers,
+  ChevronLeft, ChevronRight, Clock, Copy, Edit2, FileText, Filter, Globe, Layers,
   Link2, MoreHorizontal, Play, Plus, Repeat, Save, Search, Settings, Shield, Terminal, Trash2,
   X,
 } from '@lucide/vue'
@@ -36,7 +36,7 @@ import { AppFigmaActionColumn } from '@/shared/ui/app-figma-action-column'
 import AppFigmaTable from '@/shared/ui/app-figma-table/AppFigmaTable.vue'
 import AppTableColumnSettingsDrawer from '@/shared/ui/app-table-column-settings-drawer/AppTableColumnSettingsDrawer.vue'
 import AppTableSettingsTrigger from '@/shared/ui/app-table-settings-trigger/AppTableSettingsTrigger.vue'
-import { AppDialog, AppSwitch, confirmDelete } from '@/shared/ui'
+import { AppDialog, confirmDelete } from '@/shared/ui'
 
 import {
   copyScenarioApiPostProcessors,
@@ -46,6 +46,12 @@ import {
   type ScenarioResourceSelection,
   type ScenarioResult,
 } from './lib/apiScenarioStepRequestUtils'
+import {
+  isScenarioControllerStep,
+  type ScenarioStepNode,
+  type ScenarioStepType,
+  type ScenarioStepVisualConfig,
+} from './lib/apiScenarioStepTree'
 import {
   buildScenarioTestDatasetPayload,
   getScenarioTestDatasetColumnWidth,
@@ -63,6 +69,7 @@ import {
 } from './lib/apiScenarioTestDataset'
 import ApiScenarioCustomRequestDrawer from './ApiScenarioCustomRequestDrawer.vue'
 import ApiScenarioSettingsPanel from './ApiScenarioSettingsPanel.vue'
+import ApiScenarioStepNode from './ApiScenarioStepNode.vue'
 import ApiScenarioTestDataPanel from './ApiScenarioTestDataPanel.vue'
 import ScenarioConditionStepDrawer from '@/features/api-case-create-edit/ScenarioConditionStepDrawer.vue'
 import ScenarioLoopStepDrawer from '@/features/api-case-create-edit/ScenarioLoopStepDrawer.vue'
@@ -88,18 +95,8 @@ const props = withDefaults(defineProps<{
 
 type ScenarioPriority = 'P0' | 'P1' | 'P2' | 'P3'
 type EditorTab = 'steps' | 'test-data' | 'settings' | 'history'
-type StepType = 'custom' | 'ref-api' | 'ref-case' | 'ref-scene' | 'loop' | 'condition' | 'once' | 'script' | 'wait'
-
-type ScenarioStep = {
-  id: string
-  type: StepType
-  label: string
-  detail: string
-  method?: string
-  enabled: boolean
-  children?: ScenarioStep[]
-  source?: ApiScenarioStep
-}
+type StepType = ScenarioStepType
+type ScenarioStep = ScenarioStepNode
 
 type Scenario = {
   id: number
@@ -132,7 +129,7 @@ type Scenario = {
 
 type Dataset = ScenarioTestDataset
 
-const stepTypeConfig: Record<StepType, { label: string; description: string; color: string; background: string; icon: unknown }> = {
+const stepTypeConfig: ScenarioStepVisualConfig & Record<StepType, { description: string }> = {
   custom: { label: '自定义', description: '配置自定义 HTTP 请求', color: '#165dff', background: '#e8f3ff', icon: Globe },
   'ref-api': { label: '引用接口', description: '引用已有接口定义', color: '#7816ff', background: '#f5e8ff', icon: Link2 },
   'ref-case': { label: '引用用例', description: '引用接口用例', color: '#0fc6c2', background: '#e0f7fa', icon: FileText },
@@ -1195,19 +1192,16 @@ function cloneScenarioStep(step: ScenarioStep): ScenarioStep {
   return copy
 }
 
-function duplicateStep(index: number) {
-  const scenario = activeScenario.value
-  if (!scenario) return
-  const source = scenario.steps[index]
-  if (!source) return
-  scenario.steps.splice(index + 1, 0, cloneScenarioStep(source))
-}
-
 function moveNestedStep(steps: ScenarioStep[] | undefined, index: number, direction: -1 | 1) {
   if (!steps || index < 0 || index + direction < 0 || index + direction >= steps.length) return
   const next = [...steps]
   ;[next[index], next[index + direction]] = [next[index + direction], next[index]]
   steps.splice(0, steps.length, ...next)
+}
+
+function handleStepMove(payload: { steps: ScenarioStep[]; index: number; direction: -1 | 1 }) {
+  if (payload.steps === activeScenario.value?.steps) reorderStep(payload.index, payload.direction)
+  else moveNestedStep(payload.steps, payload.index, payload.direction)
 }
 
 function duplicateNestedStep(steps: ScenarioStep[] | undefined, index: number) {
@@ -1867,7 +1861,7 @@ function stepTypeLabel(type: StepType) {
 }
 
 function isControllerStep(type: StepType) {
-  return ['loop', 'condition', 'once'].includes(type)
+  return isScenarioControllerStep(type)
 }
 
 function findScenarioStepDepthById(stepId: string, steps = activeScenario.value?.steps || [], depth = 1): number | null {
@@ -2090,73 +2084,20 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
             <div class="figma-api-scenarios__steps-toolbar"><p>共 <b>{{ activeScenario.steps.length }}</b> 个步骤</p><div v-if="canEdit || isNewScenario"><button type="button" @click="showAddStep = true"><Plus />添加步骤</button></div></div>
             <div v-if="activeScenario.steps.length" class="figma-api-scenarios__step-list">
               <div v-for="(step, index) in activeScenario.steps" :key="step.id" class="figma-api-scenarios__step-group" :class="{ 'is-controller-group': isControllerStep(step.type) }">
-                <article class="figma-api-scenarios__step-row" :class="{ 'is-disabled': !step.enabled, 'is-controller': isControllerStep(step.type), 'has-actions': canEdit || isNewScenario }" :style="{ '--step-color': stepTypeConfig[step.type].color }">
-                  <div class="figma-api-scenarios__step-row-main">
-                    <GripVertical class="figma-api-scenarios__drag-handle" />
-                    <AppSwitch
-                      :model-value="step.enabled"
-                      label="启用场景步骤"
-                      :disabled="!canEdit && !isNewScenario"
-                      @update:model-value="step.enabled = $event"
-                    />
-                    <span class="figma-api-scenarios__step-index">{{ index + 1 }}</span>
-                    <b class="figma-api-scenarios__step-type" :style="{ color: stepTypeConfig[step.type].color, background: stepTypeConfig[step.type].background }">{{ stepTypeLabel(step.type) }}</b>
-                    <b v-if="step.method" class="figma-api-scenarios__method" :class="`is-${step.method.toLowerCase()}`">{{ step.method }}</b>
-                    <p><strong>{{ step.label }}</strong></p>
-                    <small v-if="step.method && step.detail" class="figma-api-scenarios__step-path">{{ step.detail }}</small>
-                    <em v-if="isControllerStep(step.type)" :style="{ color: stepTypeConfig[step.type].color, background: stepTypeConfig[step.type].background }">{{ step.children?.length || 0 }} 子步骤</em>
-                    <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(step)"><ChevronRight /></button><button type="button" title="上移" :disabled="index === 0" @click="reorderStep(index, -1)"><ArrowUp /></button><button type="button" title="下移" :disabled="index === activeScenario.steps.length - 1" @click="reorderStep(index, 1)"><ArrowDown /></button><button type="button" title="复制" @click="duplicateStep(index)"><Copy /></button><button type="button" title="删除" @click="activeScenario.steps.splice(index, 1)"><Trash2 /></button></div>
-                  </div>
-                </article>
-                <template v-if="isControllerStep(step.type)">
-                  <template v-for="(child, childIndex) in step.children" :key="child.id">
-                  <article class="figma-api-scenarios__step-row figma-api-scenarios__step-row--child" :class="{ 'is-disabled': !child.enabled, 'is-controller': isControllerStep(child.type), 'has-actions': canEdit || isNewScenario }" :style="{ '--step-color': stepTypeConfig[child.type].color }">
-                    <GripVertical class="figma-api-scenarios__drag-handle" />
-                    <AppSwitch
-                      :model-value="child.enabled"
-                      label="启用子步骤"
-                      @update:model-value="child.enabled = $event"
-                    />
-                    <span class="figma-api-scenarios__step-index">{{ childIndex + 1 }}</span>
-                    <b class="figma-api-scenarios__step-type" :style="{ color: stepTypeConfig[child.type].color, background: stepTypeConfig[child.type].background }">{{ stepTypeLabel(child.type) }}</b>
-                    <b v-if="child.method" class="figma-api-scenarios__method" :class="`is-${child.method.toLowerCase()}`">{{ child.method }}</b>
-                    <p><strong>{{ child.label }}</strong></p><small v-if="child.detail" class="figma-api-scenarios__step-path">{{ child.detail }}</small>
-                    <em v-if="isControllerStep(child.type)" :style="{ color: stepTypeConfig[child.type].color, background: stepTypeConfig[child.type].background }">{{ child.children?.length || 0 }} 子步骤</em>
-                    <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(child)"><ChevronRight /></button><button type="button" title="上移" :disabled="childIndex === 0" @click="moveNestedStep(step.children, childIndex, -1)"><ArrowUp /></button><button type="button" title="下移" :disabled="childIndex === (step.children?.length || 0) - 1" @click="moveNestedStep(step.children, childIndex, 1)"><ArrowDown /></button><button type="button" title="复制" @click="duplicateNestedStep(step.children, childIndex)"><Copy /></button><button type="button" title="删除" @click="removeNestedStep(step.children, childIndex)"><Trash2 /></button></div>
-                  </article>
-                  <button v-if="isControllerStep(child.type) && (canEdit || isNewScenario)" class="figma-api-scenarios__add-child figma-api-scenarios__add-child--nested" type="button" :style="{ color: stepTypeConfig[child.type].color }" @click="addChildStep(child)"><Plus />添加子步骤</button>
-                  <template v-if="isControllerStep(child.type)">
-                    <template v-for="(grandchild, grandchildIndex) in child.children" :key="grandchild.id">
-                    <article class="figma-api-scenarios__step-row figma-api-scenarios__step-row--child figma-api-scenarios__step-row--grandchild" :class="{ 'is-disabled': !grandchild.enabled, 'is-controller': isControllerStep(grandchild.type), 'has-actions': canEdit || isNewScenario }" :style="{ '--step-color': stepTypeConfig[grandchild.type].color }">
-                      <GripVertical class="figma-api-scenarios__drag-handle" />
-                      <AppSwitch :model-value="grandchild.enabled" label="启用子步骤" @update:model-value="grandchild.enabled = $event" />
-                      <span class="figma-api-scenarios__step-index">{{ grandchildIndex + 1 }}</span>
-                      <b class="figma-api-scenarios__step-type" :style="{ color: stepTypeConfig[grandchild.type].color, background: stepTypeConfig[grandchild.type].background }">{{ stepTypeLabel(grandchild.type) }}</b>
-                      <b v-if="grandchild.method" class="figma-api-scenarios__method" :class="`is-${grandchild.method.toLowerCase()}`">{{ grandchild.method }}</b>
-                      <p><strong>{{ grandchild.label }}</strong></p><small v-if="grandchild.detail" class="figma-api-scenarios__step-path">{{ grandchild.detail }}</small>
-                      <em v-if="isControllerStep(grandchild.type)" :style="{ color: stepTypeConfig[grandchild.type].color, background: stepTypeConfig[grandchild.type].background }">{{ grandchild.children?.length || 0 }} 子步骤</em>
-                      <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(grandchild)"><ChevronRight /></button><button type="button" title="上移" :disabled="grandchildIndex === 0" @click="moveNestedStep(child.children, grandchildIndex, -1)"><ArrowUp /></button><button type="button" title="下移" :disabled="grandchildIndex === (child.children?.length || 0) - 1" @click="moveNestedStep(child.children, grandchildIndex, 1)"><ArrowDown /></button><button type="button" title="复制" @click="duplicateNestedStep(child.children, grandchildIndex)"><Copy /></button><button type="button" title="删除" @click="removeNestedStep(child.children, grandchildIndex)"><Trash2 /></button></div>
-                    </article>
-                    <template v-if="isControllerStep(grandchild.type)">
-                      <template v-for="(greatGrandchild, greatGrandchildIndex) in grandchild.children" :key="greatGrandchild.id">
-                      <article class="figma-api-scenarios__step-row figma-api-scenarios__step-row--child figma-api-scenarios__step-row--great-grandchild" :class="{ 'is-disabled': !greatGrandchild.enabled, 'is-controller': isControllerStep(greatGrandchild.type), 'has-actions': canEdit || isNewScenario }" :style="{ '--step-color': stepTypeConfig[greatGrandchild.type].color }">
-                        <GripVertical class="figma-api-scenarios__drag-handle" />
-                        <AppSwitch :model-value="greatGrandchild.enabled" label="启用子步骤" @update:model-value="greatGrandchild.enabled = $event" />
-                        <span class="figma-api-scenarios__step-index">{{ greatGrandchildIndex + 1 }}</span>
-                        <b class="figma-api-scenarios__step-type" :style="{ color: stepTypeConfig[greatGrandchild.type].color, background: stepTypeConfig[greatGrandchild.type].background }">{{ stepTypeLabel(greatGrandchild.type) }}</b>
-                        <b v-if="greatGrandchild.method" class="figma-api-scenarios__method" :class="`is-${greatGrandchild.method.toLowerCase()}`">{{ greatGrandchild.method }}</b>
-                        <p><strong>{{ greatGrandchild.label }}</strong></p><small v-if="greatGrandchild.detail" class="figma-api-scenarios__step-path">{{ greatGrandchild.detail }}</small>
-                        <em v-if="isControllerStep(greatGrandchild.type)" :style="{ color: stepTypeConfig[greatGrandchild.type].color, background: stepTypeConfig[greatGrandchild.type].background }">{{ greatGrandchild.children?.length || 0 }} 子步骤</em>
-                        <div v-if="canEdit || isNewScenario" class="figma-api-scenarios__step-actions"><button type="button" title="配置" @click="openStepConfiguration(greatGrandchild)"><ChevronRight /></button><button type="button" title="上移" :disabled="greatGrandchildIndex === 0" @click="moveNestedStep(grandchild.children, greatGrandchildIndex, -1)"><ArrowUp /></button><button type="button" title="下移" :disabled="greatGrandchildIndex === (grandchild.children?.length || 0) - 1" @click="moveNestedStep(grandchild.children, greatGrandchildIndex, 1)"><ArrowDown /></button><button type="button" title="复制" @click="duplicateNestedStep(grandchild.children, greatGrandchildIndex)"><Copy /></button><button type="button" title="删除" @click="removeNestedStep(grandchild.children, greatGrandchildIndex)"><Trash2 /></button></div>
-                      </article>
-                      </template>
-                    </template>
-                    <button v-if="isControllerStep(grandchild.type) && (canEdit || isNewScenario)" class="figma-api-scenarios__add-child figma-api-scenarios__add-child--deep" type="button" :style="{ color: stepTypeConfig[grandchild.type].color }" @click="addChildStep(grandchild)"><Plus />添加子步骤</button>
-                    </template>
-                  </template>
-                  </template>
-                </template>
-                <button v-if="isControllerStep(step.type) && (canEdit || isNewScenario)" class="figma-api-scenarios__add-child" type="button" :style="{ color: stepTypeConfig[step.type].color, '--child-depth': 0 }" @click="addChildStep(step)"><Plus />添加子步骤</button>
+                <ApiScenarioStepNode
+                  :step="step"
+                  :index="index"
+                  :siblings="activeScenario.steps"
+                  :can-edit="canEdit"
+                  :is-new-scenario="isNewScenario"
+                  :step-type-config="stepTypeConfig"
+                  @toggle-enabled="({ step, enabled }) => { step.enabled = enabled }"
+                  @configure="openStepConfiguration"
+                  @move="handleStepMove"
+                  @duplicate="({ steps, index }) => duplicateNestedStep(steps, index)"
+                  @remove="({ steps, index }) => removeNestedStep(steps, index)"
+                  @add-child="addChildStep"
+                />
               </div>
             </div>
             <div v-else class="figma-api-scenarios__step-empty"><Layers /><p>还没有步骤，点击添加开始编排</p><button v-if="canEdit || isNewScenario" type="button" @click="showAddStep = true"><Plus />添加步骤</button></div>
