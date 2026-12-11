@@ -49,6 +49,7 @@ import {
   type ScenarioResult,
 } from './lib/apiScenarioStepRequestUtils'
 import ApiScenarioCustomRequestDrawer from './ApiScenarioCustomRequestDrawer.vue'
+import ApiScenarioSettingsPanel from './ApiScenarioSettingsPanel.vue'
 import ScenarioConditionStepDrawer from '@/features/api-case-create-edit/ScenarioConditionStepDrawer.vue'
 import ScenarioLoopStepDrawer from '@/features/api-case-create-edit/ScenarioLoopStepDrawer.vue'
 import ScenarioSimpleStepDrawer from '@/features/api-case-create-edit/ScenarioSimpleStepDrawer.vue'
@@ -2293,14 +2294,7 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
               </div>
             </section>
           </div>
-          <div v-else-if="activeEditorTab === 'settings'" class="figma-api-scenarios__settings">
-            <div class="figma-api-scenarios__settings-panel">
-              <article><p><b>失败后继续执行</b><span>单步失败后继续执行后续步骤</span></p><AppSwitch v-model="sceneSettings.continueOnFailure" label="失败后继续执行" size="compact" /></article>
-              <article><p><b>全局超时时间 (ms)</b><span>整个场景的最大执行时间</span></p><input v-model.number="sceneSettings.timeout" type="number" /></article>
-              <article><p><b>步骤失败重试次数</b><span>单步失败时自动重试次数，0 表示不重试</span></p><input v-model.number="sceneSettings.retryCount" type="number" /></article>
-              <article><p><b>步骤间默认等待 (ms)</b><span>每个步骤执行前的默认等待时间</span></p><input v-model.number="sceneSettings.waitTime" type="number" /></article>
-            </div>
-          </div>
+          <ApiScenarioSettingsPanel v-else-if="activeEditorTab === 'settings'" v-model="sceneSettings" />
           <ApiScenarioRunHistory
             v-else
             :key="activeScenario.id"
@@ -3014,15 +3008,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 :global(.el-dialog.api-scenario-dataset-dialog.app-dialog--standard > .el-dialog__header) { padding: 16px 20px; }
 :global(.el-dialog.api-scenario-dataset-dialog.app-dialog--standard > .el-dialog__body) { flex: 1; overflow: visible; }
 :global(.el-dialog.api-scenario-dataset-dialog.app-dialog--standard > .el-dialog__footer) { padding: 0; border-top: 0; }
-.figma-api-scenarios__settings { box-sizing: border-box; width: auto; min-width: 0; min-height: 0; flex: 1; padding: 24px; background: #f4f6fa; }
-.figma-api-scenarios__settings > .figma-api-scenarios__settings-panel { display: block; box-sizing: border-box; width: min(512px, 100%); min-height: 0; padding: 0; border: 0; }
-.figma-api-scenarios__settings-panel > article { display: flex; box-sizing: border-box; min-height: 74px; align-items: center; justify-content: space-between; margin: 0 0 20px; padding: 16px; border: 1px solid #e5e6eb; border-radius: 12px; background: transparent; }
-.figma-api-scenarios__settings-panel > article:last-child { margin-bottom: 0; }
-.figma-api-scenarios__settings-panel > article p { min-width: 0; margin: 0; padding-right: 20px; }
-.figma-api-scenarios__settings-panel b { font: 500 13px/19.5px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__settings-panel span { font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__settings-panel input { box-sizing: border-box; width: 96px; height: 32px; padding: 0 12px; border-radius: 8px; color: #1d2129; font: 400 13px/19.5px Inter, "Noto Sans SC", sans-serif; text-align: right; }
-
 .figma-api-scenarios__last-run { margin-top: auto; padding: 11px 10.5px; border-top: 1px solid #e5e6eb; background: #fff; }
 .figma-api-scenarios__last-run p { margin: 0 0 5px; color: #86909c; font: 500 11px/16px Inter, "Noto Sans SC", sans-serif; }
 .figma-api-scenarios__last-run strong { display: inline-flex; align-items: center; gap: 5px; color: #00b42a; font: 500 12px/18px Inter, "Noto Sans SC", sans-serif; }
