@@ -3,16 +3,12 @@ import { ChevronDown as AppSelectChevron } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowDown as LucideArrowDown,
-  ArrowUp as LucideArrowUp,
   Camera,
   CheckCircle,
   ChevronDown,
   ChevronLeft,
   CirclePlus,
-  Copy,
   Globe2,
-  GripVertical,
   MousePointer,
   Play,
   Plus as LucidePlus,
@@ -21,7 +17,6 @@ import {
   SkipForward,
   Sparkles,
   Timer,
-  Trash2,
   Type as LucideType,
   Variable,
 } from '@lucide/vue'
@@ -131,6 +126,7 @@ import {
   type LocalRunnerRecordedStep,
   type LocalRunnerRecordingResult,
 } from '@/entities/web-ui-automation/lib/localRunnerClient'
+import WebUiCaseStepListPanel, { type WebUiCaseStepListItem } from './WebUiCaseStepListPanel.vue'
 
 type RecordingStatus = 'IDLE' | 'RECORDING' | 'PAUSED' | 'STOPPED'
 type RecordingElementMatchStatus = 'MATCHED' | 'CANDIDATE'
@@ -755,6 +751,22 @@ const recordingElapsedText = computed(() => {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
 })
 const enabledStepCount = computed(() => form.value.steps.filter(step => step.enabled).length)
+const figmaStepListItems = computed<WebUiCaseStepListItem[]>(() => form.value.steps.map((step, index) => {
+  const typeMeta = getStepFigmaTypeMeta(step.type)
+  return {
+    key: `${step.id || 'new'}-figma-${index}`,
+    index,
+    order: index + 1,
+    enabled: step.enabled,
+    selected: selectedStepIndex.value === index,
+    summary: getStepSummary(step),
+    secondaryText: step.elementName ? `元素：${step.elementName}` : step.inputValue,
+    typeLabel: getStepCardTypeLabel(step.type),
+    typeIcon: typeMeta.icon,
+    typeColor: typeMeta.color,
+    typeBackground: typeMeta.background,
+  }
+}))
 
 function createEmptyForm(): CaseForm {
   return {
@@ -2822,6 +2834,13 @@ function reorderSteps() {
   stepListSelection.reorder()
 }
 
+function setStepEnabled(index: number, enabled: boolean) {
+  const step = form.value.steps[index]
+  if (step) {
+    step.enabled = enabled
+  }
+}
+
 function handleStepTypeChange(step: EditableStep) {
   if (!requiresLocator(step.type)) {
     step.elementId = null
@@ -3698,51 +3717,15 @@ watch(elementPickerLocatorType, () => {
             </div>
           </div>
 
-          <div v-if="form.steps.length" class="web-ui-case-detail__figma-step-list">
-            <div
-              v-for="(step, index) in form.steps"
-              :key="`${step.id || 'new'}-figma-${index}`"
-              class="web-ui-case-detail__figma-step-row"
-              :class="{ 'is-selected': selectedStepIndex === index, 'is-disabled': !step.enabled }"
-              :style="{ '--step-accent': step.enabled ? getStepFigmaTypeMeta(step.type).color : '#c9cdd4' }"
-              role="button"
-              tabindex="0"
-              @click="toggleFigmaStepSelection(index)"
-              @keydown.enter.prevent="toggleFigmaStepSelection(index)"
-              @keydown.space.prevent="toggleFigmaStepSelection(index)"
-            >
-              <GripVertical class="web-ui-case-detail__drag-handle" aria-hidden="true" />
-              <el-switch
-                class="web-ui-case-detail__figma-step-switch"
-                :model-value="step.enabled"
-                @click.stop
-                @change="step.enabled = Boolean($event)"
-              />
-              <span class="web-ui-case-detail__figma-step-order">{{ index + 1 }}</span>
-              <span
-                class="web-ui-case-detail__figma-step-type"
-              :style="{ color: getStepFigmaTypeMeta(step.type).color, backgroundColor: getStepFigmaTypeMeta(step.type).background }"
-              >
-                <component :is="getStepFigmaTypeMeta(step.type).icon" />
-                {{ getStepCardTypeLabel(step.type) }}
-              </span>
-              <div class="web-ui-case-detail__figma-step-copy">
-                <strong>{{ getStepSummary(step) }}</strong>
-                <small v-if="step.elementName">元素：{{ step.elementName }}</small>
-                <small v-else-if="step.inputValue">{{ step.inputValue }}</small>
-              </div>
-              <div class="web-ui-case-detail__figma-step-actions" aria-label="步骤操作">
-                <button type="button" title="上移" aria-label="上移" :disabled="index === 0" @click.stop="moveStep(index, -1)"><LucideArrowUp /></button>
-                <button type="button" title="下移" aria-label="下移" :disabled="index === form.steps.length - 1" @click.stop="moveStep(index, 1)"><LucideArrowDown /></button>
-                <button type="button" title="复制" aria-label="复制" @click.stop="copyStepAt(index)"><Copy /></button>
-                <button type="button" class="is-danger" title="删除" aria-label="删除" @click.stop="removeStepAt(index)"><Trash2 /></button>
-              </div>
-            </div>
-            <button type="button" class="web-ui-case-detail__figma-add-step" @click="addStep"><LucidePlus />添加测试步骤</button>
-          </div>
-          <AppEmptyState v-else title="还没有步骤" description="新增第一步后即可继续配置。">
-            <template #actions><AppButton type="primary" @click="addStep">添加步骤</AppButton></template>
-          </AppEmptyState>
+          <WebUiCaseStepListPanel
+            :items="figmaStepListItems"
+            @select="toggleFigmaStepSelection"
+            @enabled-change="setStepEnabled($event.index, $event.enabled)"
+            @move="moveStep($event.index, $event.direction)"
+            @copy="copyStepAt"
+            @delete="removeStepAt"
+            @add="addStep"
+          />
         </section>
 
         <aside class="web-ui-case-detail__figma-quick-run web-ui-case-detail__figma-quick-run--legacy" aria-label="快速运行">
@@ -6477,197 +6460,6 @@ watch(elementPickerLocatorType, () => {
 }
 
 .web-ui-case-detail__primary-action svg {
-  width: 14px;
-  height: 14px;
-}
-
-.web-ui-case-detail__figma-step-list {
-  overflow: hidden;
-  border: 1px solid #e5e6eb;
-  border-radius: 12px;
-  background: #ffffff;
-}
-
-.web-ui-case-detail__figma-step-row {
-  display: grid;
-  grid-template-columns: 14px 32px 20px auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px 12px 13px;
-  border-bottom: 1px solid #e5e6eb;
-  border-left: 3px solid var(--step-accent);
-  background: #ffffff;
-  cursor: pointer;
-  transition: background-color .16s ease;
-}
-
-.web-ui-case-detail__figma-step-row:hover {
-  background: #ffffff;
-}
-
-.web-ui-case-detail__figma-step-row.is-selected {
-  background: color-mix(in srgb, var(--step-accent) 2.35%, #ffffff);
-}
-
-.web-ui-case-detail__figma-step-row.is-disabled {
-  opacity: .5;
-}
-
-.web-ui-case-detail__drag-handle {
-  display: block;
-  width: 14px;
-  height: 14px;
-  color: #c9cdd4;
-  cursor: grab;
-}
-
-.web-ui-case-detail__figma-step-switch :deep(.el-switch__core) {
-  width: 28px;
-  min-width: 28px;
-  height: 14px;
-  border: 0;
-}
-
-.web-ui-case-detail__figma-step-switch :deep(.el-switch__action) {
-  width: 12px;
-  height: 12px;
-}
-
-.web-ui-case-detail__figma-step-order {
-  color: #c9cdd4;
-  font-family: var(--app-font-family-mono);
-  font-size: 12px;
-  line-height: 18px;
-  text-align: right;
-}
-
-.web-ui-case-detail__figma-step-type {
-  display: inline-flex;
-  min-width: 0;
-  height: 20px;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 16px;
-  white-space: nowrap;
-}
-
-.web-ui-case-detail__figma-step-type svg {
-  width: 10px;
-  height: 10px;
-}
-
-.web-ui-case-detail__figma-step-copy {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.web-ui-case-detail__figma-step-copy strong,
-.web-ui-case-detail__figma-step-copy small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-case-detail__figma-step-copy strong {
-  color: #1d2129;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 18px;
-}
-
-.web-ui-case-detail__figma-step-copy small {
-  color: #86909c;
-  font-size: 11px;
-  line-height: 16px;
-}
-
-.web-ui-case-detail__figma-step-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.web-ui-case-detail__figma-step-actions button {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: #86909c;
-  cursor: pointer;
-}
-
-.web-ui-case-detail__figma-step-actions button:nth-child(-n + 2) {
-  width: 24px;
-  height: 24px;
-}
-
-.web-ui-case-detail__figma-step-actions button:nth-child(n + 3) {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  color: #c9cdd4;
-}
-
-.web-ui-case-detail__figma-step-actions button:nth-child(-n + 2) svg {
-  width: 12px;
-  height: 12px;
-}
-
-.web-ui-case-detail__figma-step-actions button:nth-child(n + 3) svg {
-  width: 13px;
-  height: 13px;
-}
-
-.web-ui-case-detail__figma-step-actions button:hover:not(:disabled) {
-  background: #f2f3f5;
-  color: #1d2129;
-}
-
-.web-ui-case-detail__figma-step-actions button:nth-child(-n + 2):hover:not(:disabled) {
-  color: #86909c;
-}
-
-.web-ui-case-detail__figma-step-actions button.is-danger:hover:not(:disabled) {
-  background: #fff0f0;
-  color: #f53f3f;
-}
-
-.web-ui-case-detail__figma-step-actions button:disabled {
-  color: #c9cdd4;
-  cursor: not-allowed;
-}
-
-.web-ui-case-detail__figma-add-step {
-  display: flex;
-  width: 100%;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 0;
-  background: #ffffff;
-  color: #86909c;
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.web-ui-case-detail__figma-add-step:hover {
-  background: #f4f6fa;
-  color: #0fc6c2;
-}
-
-.web-ui-case-detail__figma-add-step svg {
   width: 14px;
   height: 14px;
 }
