@@ -51,8 +51,6 @@ import {
   type WebUiBrowserType,
   type WebUiCaseTemplateDetail,
   type WebUiCaseTemplateItem,
-  type WebUiCiTokenCreated,
-  type WebUiCiTokenSummary,
   type WebUiEnvironmentItem,
   type WebUiRunBatchDetail,
   type WebUiRunBatchSummary,
@@ -68,7 +66,7 @@ import {
   type AppTableColumnDefinition,
   useTableColumnSettings,
 } from '@/shared/lib/table'
-import { confirmAction, confirmDelete } from '@/shared/ui'
+import { confirmDelete } from '@/shared/ui'
 import {
   AppFigmaActionColumn,
   getAppFigmaActionColumnWidth,
@@ -83,6 +81,7 @@ import AppTableSettingsTrigger from '@/shared/ui/app-table-settings-trigger/AppT
 
 import WebUiCaseEditorDrawer from './WebUiCaseEditorDrawer.vue'
 import WebUiCaseBasicInfoDialog from './WebUiCaseBasicInfoDialog.vue'
+import WebUiCiTokenPanel from './WebUiCiTokenPanel.vue'
 import WebUiReportShareDialog from './WebUiReportShareDialog.vue'
 import WebUiRunDetailDrawer from './WebUiRunDetailDrawer.vue'
 
@@ -150,6 +149,7 @@ const loadingEnvironments = ref(false)
 const loadingRuns = ref(false)
 const loadingBatches = ref(false)
 const loadingCiTokens = ref(false)
+const ciTokenPanelRefreshKey = ref(0)
 const loadingTemplates = ref(false)
 const loadingVariableSets = ref(false)
 const errorMessage = ref('')
@@ -162,9 +162,7 @@ const environments = ref<WebUiEnvironmentItem[]>([])
 const variableSets = ref<ParamSetItem[]>([])
 const runs = ref<WebUiRunSummary[]>([])
 const batches = ref<WebUiRunBatchSummary[]>([])
-const ciTokens = ref<WebUiCiTokenSummary[]>([])
 const templates = ref<WebUiCaseTemplateItem[]>([])
-const latestCreatedToken = ref<WebUiCiTokenCreated | null>(null)
 
 const pageNo = ref(1)
 const pageSize = ref(10)
@@ -204,10 +202,8 @@ const batchListTotal = ref(0)
 const selectedCases = ref<WebUiCaseItem[]>([])
 const singleRunDialogVisible = ref(false)
 const batchRunDialogVisible = ref(false)
-const ciTokenDialogVisible = ref(false)
 const runSubmitting = ref(false)
 const batchSubmitting = ref(false)
-const ciTokenSubmitting = ref(false)
 const pendingRunCase = ref<WebUiCaseItem | null>(null)
 const batchDetailVisible = ref(false)
 const selectedBatchId = ref<number | null>(null)
@@ -261,9 +257,6 @@ const batchForm = reactive({
   stopOnFailure: false as boolean,
   variableSetId: null as number | null,
 })
-const ciTokenForm = reactive({
-  tokenName: '',
-})
 const templateForm = reactive({
   id: null as number | null,
   name: '',
@@ -284,7 +277,6 @@ let variableSetRequestSeq = 0
 let runListRequestSeq = 0
 let batchListRequestSeq = 0
 let batchDetailRequestSeq = 0
-let ciTokenRequestSeq = 0
 let templateRequestSeq = 0
 let copyCaseRequestSeq = 0
 let basicInfoRequestSeq = 0
@@ -506,28 +498,6 @@ function formatFigmaCaseColumnValue(row: WebUiCaseItem, key: string) {
   if (key === 'workspaceName') return row.workspaceName || row.workspaceCode || '-'
   return String((row as unknown as Record<string, unknown>)[key] ?? '-')
 }
-
-const ciEndpoint = computed(() => '/api/automation/web/ci/batches/run')
-const ciPayloadExample = computed(() => JSON.stringify({
-  workspaceCode: props.workspaceCode === 'ALL' ? 'risk-ops' : props.workspaceCode,
-  batchName: 'Jenkins Web UI',
-  caseIds: selectedCases.value.length ? selectedCases.value.map(item => item.id) : [101, 102],
-  environmentId: enabledEnvironments.value[0]?.id ?? null,
-  variableSetId: enabledVariableSets.value[0]?.id ?? null,
-  headless: true,
-  stopOnFailure: false,
-  externalBuildId: 'jenkins-${BUILD_NUMBER}',
-}, null, 2))
-
-const ciCurlExample = computed(() => {
-  const token = latestCreatedToken.value?.token || '<WEB_UI_CI_TOKEN>'
-  return [
-    `curl -X POST "http://localhost:8080${ciEndpoint.value}" \\`,
-    `  -H "Authorization: Bearer ${token}" \\`,
-    '  -H "Content-Type: application/json" \\',
-    `  -d '${ciPayloadExample.value.replace(/\n/g, '')}'`,
-  ].join('\n')
-})
 
 const batchDetailRuns = computed(() => {
   const runs = batchDetail.value?.runs ?? []
@@ -889,31 +859,6 @@ async function loadBatches() {
   }
 }
 
-async function loadCiTokens() {
-  if (!isWorkspaceReady()) {
-    return
-  }
-
-  const requestId = ++ciTokenRequestSeq
-  const workspaceCode = props.workspaceCode
-
-  loadingCiTokens.value = true
-  try {
-    const page = await webUiAutomationApi.getCiTokens(workspaceCode, { pageNo: 1, pageSize: 50 })
-    if (requestId === ciTokenRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      ciTokens.value = page.items
-    }
-  } catch (error) {
-    if (requestId === ciTokenRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      ElMessage.error(getRequestErrorMessage(error))
-    }
-  } finally {
-    if (requestId === ciTokenRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      loadingCiTokens.value = false
-    }
-  }
-}
-
 async function loadTemplates() {
   if (!isWorkspaceReady()) {
     return
@@ -948,9 +893,13 @@ async function loadWorkspaceData() {
     loadVariableSets(),
     loadRuns(),
     loadBatches(),
-    loadCiTokens(),
   ])
   await syncReportDeepLink()
+}
+
+function refreshWorkspaceData() {
+  ciTokenPanelRefreshKey.value += 1
+  void loadWorkspaceData()
 }
 
 function searchCases() {
@@ -1786,87 +1735,6 @@ async function openBatchDetail(batchId: number) {
   }
 }
 
-function openCiTokenDialog() {
-  ciTokenForm.tokenName = `Jenkins ${new Date().toLocaleDateString()}`
-  latestCreatedToken.value = null
-  ciTokenDialogVisible.value = true
-}
-
-async function createCiToken() {
-  if (!ciTokenForm.tokenName.trim()) {
-    ElMessage.warning('请输入 Token 名称')
-    return
-  }
-  ciTokenSubmitting.value = true
-  try {
-    const token = await webUiAutomationApi.createCiToken(props.workspaceCode, {
-      workspaceCode: props.workspaceCode === 'ALL' ? undefined : props.workspaceCode,
-      tokenName: ciTokenForm.tokenName.trim(),
-    })
-    latestCreatedToken.value = token
-    ElMessage.success('CI Token 已创建，请立即复制保存')
-    await loadCiTokens()
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    ciTokenSubmitting.value = false
-  }
-}
-
-async function disableCiToken(token: WebUiCiTokenSummary) {
-  try {
-    await confirmAction({
-      title: '禁用 CI Token',
-      message: `确认禁用 Token "${token.tokenName}" 吗？`,
-      confirmText: '禁用',
-      cancelText: '取消',
-    })
-    await webUiAutomationApi.disableCiToken(props.workspaceCode, token.id)
-    ElMessage.success('CI Token 已禁用')
-    await loadCiTokens()
-  } catch (error) {
-    if (error !== 'cancel' && error !== 'close') {
-      ElMessage.error(getRequestErrorMessage(error))
-    }
-  }
-}
-
-async function rotateCiToken(token: WebUiCiTokenSummary) {
-  try {
-    await confirmAction({
-      title: '重新生成 CI Token',
-      message: `确认重新生成 Token "${token.tokenName}" 吗？旧 Token 会立即失效。`,
-      confirmText: '重新生成',
-      cancelText: '取消',
-    })
-    latestCreatedToken.value = await webUiAutomationApi.rotateCiToken(props.workspaceCode, token.id)
-    ciTokenDialogVisible.value = true
-    ElMessage.success('CI Token 已重新生成，请立即复制保存')
-    await loadCiTokens()
-  } catch (error) {
-    if (error !== 'cancel' && error !== 'close') {
-      ElMessage.error(getRequestErrorMessage(error))
-    }
-  }
-}
-
-async function deleteCiToken(token: WebUiCiTokenSummary) {
-  try {
-    await confirmDelete({
-      title: '删除 CI Token',
-      message: `确认删除 Token "${token.tokenName}" 吗？删除后不可恢复。`,
-      confirmText: '确认删除',
-    })
-    await webUiAutomationApi.deleteCiToken(props.workspaceCode, token.id)
-    ElMessage.success('CI Token 已删除')
-    await loadCiTokens()
-  } catch (error) {
-    if (error !== 'cancel' && error !== 'close') {
-      ElMessage.error(getRequestErrorMessage(error))
-    }
-  }
-}
-
 async function copyText(text: string, message = '已复制') {
   try {
     await navigator.clipboard.writeText(text)
@@ -2060,7 +1928,6 @@ watch(
     runListRequestSeq += 1
     batchListRequestSeq += 1
     batchDetailRequestSeq += 1
-    ciTokenRequestSeq += 1
     drawerStateSeq += 1
     copyCaseRequestSeq += 1
 
@@ -2085,7 +1952,6 @@ watch(
     selectedBatchId.value = null
     batchDetail.value = null
     selectedCases.value = []
-    latestCreatedToken.value = null
     void loadWorkspaceData()
     if (props.mode === 'templates' || templateDialogVisible.value) {
       void loadTemplates()
@@ -2102,7 +1968,7 @@ watch(
         <p>{{ currentWorkspaceName }}</p>
       </div>
       <div class="web-ui-workspace__actions">
-        <AppButton :icon="RefreshRight" :loading="workspaceLoading" @click="loadWorkspaceData">
+        <AppButton :icon="RefreshRight" :loading="workspaceLoading" @click="refreshWorkspaceData">
           刷新
         </AppButton>
         <AppButton v-if="isCasesMode && canExecute" :icon="VideoPlay" :disabled="!selectedCases.length || batchSubmitting" :loading="batchSubmitting" @click="openBatchRunDialog">
@@ -2440,60 +2306,16 @@ watch(
       </el-tab-pane>
 
       <el-tab-pane v-if="isBatchesMode" label="批次报告" name="batches">
-        <div class="web-ui-ci-panel">
-          <div class="web-ui-ci-panel__header">
-            <div>
-              <strong>CI 触发入口</strong>
-              <p>Jenkins 或流水线可使用 Bearer Token 调用接口触发 Web UI 批量运行。</p>
-            </div>
-            <div class="web-ui-ci-panel__actions">
-              <AppButton :icon="RefreshRight" :loading="loadingCiTokens" @click="loadCiTokens">刷新 Token</AppButton>
-              <AppButton type="primary" :icon="Plus" @click="openCiTokenDialog">创建 Token</AppButton>
-            </div>
-          </div>
-          <code>{{ ciEndpoint }}</code>
-          <pre>{{ ciPayloadExample }}</pre>
-          <pre>{{ ciCurlExample }}</pre>
-
-          <div v-if="latestCreatedToken" class="web-ui-token-once">
-            <strong>新 Token 只显示一次</strong>
-            <code>{{ latestCreatedToken.token }}</code>
-            <AppButton size="small" @click="copyText(latestCreatedToken.token, 'Token 已复制')">复制 Token</AppButton>
-          </div>
-
-          <el-table
-            v-loading="loadingCiTokens"
-            :data="ciTokens"
-            row-key="id"
-            border
-            empty-text="暂无 CI Token"
-          >
-            <el-table-column prop="tokenName" label="Token 名称" min-width="180" show-overflow-tooltip />
-            <el-table-column label="状态" width="88">
-              <template #default="{ row }">
-                <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="light">
-                  {{ row.status === 1 ? '启用' : '停用' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column prop="createdBy" label="创建人" min-width="120" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.createdBy || '-' }}</template>
-            </el-table-column>
-            <el-table-column label="最后使用" width="160">
-              <template #default="{ row }">{{ formatWebUiDateTime(row.lastUsedAt) }}</template>
-            </el-table-column>
-            <el-table-column label="更新时间" width="160">
-              <template #default="{ row }">{{ formatWebUiDateTime(row.updatedAt) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="220" fixed="right">
-              <template #default="{ row }">
-                <el-button link type="primary" :disabled="row.status === 0" @click="disableCiToken(row)">禁用</el-button>
-                <el-button link type="primary" @click="rotateCiToken(row)">重新生成</el-button>
-                <el-button link type="danger" @click="deleteCiToken(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
+        <WebUiCiTokenPanel
+          :workspace-code="workspaceCode"
+          :workspace-ready="workspaceReady"
+          :selected-case-ids="selectedCases.map(item => item.id)"
+          :environment-id="enabledEnvironments[0]?.id ?? null"
+          :variable-set-id="enabledVariableSets[0]?.id ?? null"
+          :refresh-key="ciTokenPanelRefreshKey"
+          @loading-change="loadingCiTokens = $event"
+          @copy-text="copyText"
+        />
 
         <el-table
           v-loading="loadingBatches"
@@ -2732,29 +2554,6 @@ watch(
       <template #footer>
         <AppButton :disabled="batchSubmitting" @click="batchRunDialogVisible = false">取消</AppButton>
         <AppButton type="primary" :loading="batchSubmitting" @click="submitBatchRun">开始批量运行</AppButton>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="ciTokenDialogVisible" title="创建 CI Token" width="560px">
-      <el-form label-width="96px">
-        <el-form-item label="Token 名称">
-          <el-input v-model="ciTokenForm.tokenName" maxlength="80" placeholder="例如 Jenkins 主流水线" />
-        </el-form-item>
-        <el-alert
-          v-if="latestCreatedToken"
-          type="warning"
-          show-icon
-          title="明文 Token 只显示一次，请立即复制到 Jenkins 凭据或安全配置中。"
-          :closable="false"
-        />
-        <div v-if="latestCreatedToken" class="web-ui-token-dialog-value">
-          <code>{{ latestCreatedToken.token }}</code>
-          <AppButton size="small" @click="copyText(latestCreatedToken.token, 'Token 已复制')">复制</AppButton>
-        </div>
-      </el-form>
-      <template #footer>
-        <AppButton @click="ciTokenDialogVisible = false">关闭</AppButton>
-        <AppButton type="primary" :loading="ciTokenSubmitting" @click="createCiToken">创建 Token</AppButton>
       </template>
     </el-dialog>
 
@@ -3357,8 +3156,7 @@ watch(
   font-size: var(--app-font-size-sm);
 }
 
-.web-ui-workspace__actions,
-.web-ui-ci-panel__actions {
+.web-ui-workspace__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -5078,52 +4876,6 @@ watch(
   font-size: var(--app-font-size-xs);
 }
 
-.web-ui-ci-panel {
-  display: grid;
-  gap: var(--app-space-3);
-  margin-bottom: var(--app-space-4);
-  padding: var(--app-space-4);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-bg-panel);
-}
-
-.web-ui-ci-panel__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-}
-
-.web-ui-ci-panel p {
-  margin: var(--app-space-1) 0 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-ci-panel code,
-.web-ui-ci-panel pre,
-.web-ui-token-dialog-value code,
-.web-ui-token-once code {
-  overflow: auto;
-  margin: 0;
-  padding: var(--app-space-3);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg-muted);
-  color: var(--app-text-primary);
-  font-size: 12px;
-}
-
-.web-ui-token-once,
-.web-ui-token-dialog-value {
-  display: grid;
-  gap: var(--app-space-2);
-  padding: var(--app-space-3);
-  border: 1px solid #fde68a;
-  border-radius: var(--app-radius-md);
-  background: #fffbeb;
-}
-
 .web-ui-case-table,
 .web-ui-run-table,
 .web-ui-batch-table {
@@ -5299,13 +5051,11 @@ watch(
 }
 
 @media (max-width: 960px) {
-  .web-ui-workspace__header,
-  .web-ui-ci-panel__header {
+  .web-ui-workspace__header {
     flex-direction: column;
   }
 
   .web-ui-workspace__actions,
-  .web-ui-ci-panel__actions,
   .web-ui-filter-toolbar,
   .web-ui-filter-toolbar__search,
   .web-ui-filter-toolbar__select {
