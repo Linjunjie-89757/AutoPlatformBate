@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch } from 'vue'
 import {
-  ChevronLeft, ChevronRight, Clock, Copy, Edit2, FileText, Filter, Globe, Layers,
-  Link2, MoreHorizontal, Play, Plus, Repeat, Save, Search, Settings, Shield, Terminal, Trash2,
+  ChevronLeft, ChevronRight, Clock, Edit2, FileText, Filter, Globe, Layers,
+  Link2, MoreHorizontal, Play, Plus, Repeat, Save, Settings, Shield, Terminal,
   X,
 } from '@lucide/vue'
 import { ElMessage } from 'element-plus'
@@ -28,14 +28,6 @@ import {
 } from '@/entities/local-runner'
 import { useSession } from '@/entities/session'
 import { getRequestErrorMessage } from '@/shared/api/error'
-import {
-  type AppTableColumnDefinition,
-  useTableColumnSettings,
-} from '@/shared/lib/table'
-import { AppFigmaActionColumn } from '@/shared/ui/app-figma-action-column'
-import AppFigmaTable from '@/shared/ui/app-figma-table/AppFigmaTable.vue'
-import AppTableColumnSettingsDrawer from '@/shared/ui/app-table-column-settings-drawer/AppTableColumnSettingsDrawer.vue'
-import AppTableSettingsTrigger from '@/shared/ui/app-table-settings-trigger/AppTableSettingsTrigger.vue'
 import { AppDialog, confirmDelete } from '@/shared/ui'
 
 import {
@@ -44,7 +36,6 @@ import {
   normalizeScenarioRequestConfig,
   normalizeScenarioRunResult as normalizeResult,
   type ScenarioResourceSelection,
-  type ScenarioResult,
 } from './lib/apiScenarioStepRequestUtils'
 import {
   isScenarioControllerStep,
@@ -52,6 +43,7 @@ import {
   type ScenarioStepType,
   type ScenarioStepVisualConfig,
 } from './lib/apiScenarioStepTree'
+import type { Scenario, ScenarioPriority } from './lib/apiScenarioModel'
 import {
   buildScenarioTestDatasetPayload,
   getScenarioTestDatasetColumnWidth,
@@ -68,6 +60,7 @@ import {
   type ScenarioTestDataset,
 } from './lib/apiScenarioTestDataset'
 import ApiScenarioCustomRequestDrawer from './ApiScenarioCustomRequestDrawer.vue'
+import ApiScenarioListPanel from './ApiScenarioListPanel.vue'
 import ApiScenarioSettingsPanel from './ApiScenarioSettingsPanel.vue'
 import ApiScenarioStepNode from './ApiScenarioStepNode.vue'
 import ApiScenarioTestDataPanel from './ApiScenarioTestDataPanel.vue'
@@ -93,39 +86,9 @@ const props = withDefaults(defineProps<{
   canExport: true,
 })
 
-type ScenarioPriority = 'P0' | 'P1' | 'P2' | 'P3'
 type EditorTab = 'steps' | 'test-data' | 'settings' | 'history'
 type StepType = ScenarioStepType
 type ScenarioStep = ScenarioStepNode
-
-type Scenario = {
-  id: number
-  persistedId: number | null
-  workspaceCode: string
-  name: string
-  priority: ScenarioPriority
-  status: '进行中' | '未激活'
-  rawStatus: string
-  result: ScenarioResult
-  module: string
-  moduleId: number | null
-  tags: string[]
-  steps: ScenarioStep[]
-  stepCount: number
-  environment: string
-  environmentId: number | null
-  testData: string
-  iterations: number
-  threads: number
-  runLocation: 'server' | 'runner'
-  runner: string
-  variableSet: string
-  variableSetId: number | null
-  lastRun?: string
-  lastResult?: ScenarioResult
-  description: string
-  source?: ApiScenarioDetail | ApiScenarioItem
-}
 
 type Dataset = ScenarioTestDataset
 
@@ -258,11 +221,8 @@ const isEditingSceneName = ref(false)
 const sceneNameDraft = ref('')
 const sceneNameInput = ref<HTMLInputElement | null>(null)
 const sceneSettings = ref({ continueOnFailure: false, timeout: 30000, retryCount: 0, waitTime: 0 })
-const sceneTableFrameRef = ref<HTMLElement | null>(null)
-const sceneTableFrameWidth = ref(0)
 const { currentUser } = useSession()
 const router = useRouter()
-let sceneTableFrameObserver: ResizeObserver | null = null
 let scenarioTabsResizeObserver: ResizeObserver | null = null
 let scenarioFilterTimer: ReturnType<typeof window.setTimeout> | null = null
 
@@ -309,9 +269,6 @@ function datasetColumnWidth(columnIndex: number) {
 const visibleDatasetRows = computed(() => {
   return getVisibleScenarioTestDatasetRows(activeDataset.value, datasetSearch.value)
 })
-const filteredScenarios = computed(() => scenarios.value)
-const pagedScenarios = computed(() => scenarios.value)
-const filteredScenarioTotal = computed(() => scenarioTotal.value)
 const flatScenarioModules = computed(() => {
   const result: ApiScenarioModuleItem[] = []
   const visit = (items: ApiScenarioModuleItem[]) => {
@@ -500,71 +457,6 @@ function buildScenarioPayload(item: Scenario): SaveApiScenarioPayload {
   }
 }
 
-const scenarioTableColumns: AppTableColumnDefinition[] = [
-  { key: 'id', label: 'ID', defaultVisible: true, required: true },
-  { key: 'name', label: '场景名称', defaultVisible: true, required: true },
-  { key: 'priority', label: '优先级', defaultVisible: true },
-  { key: 'module', label: '所属模块', defaultVisible: true },
-  { key: 'steps', label: '步骤数', defaultVisible: true },
-  { key: 'result', label: '最近结果', defaultVisible: true },
-  { key: 'status', label: '状态', defaultVisible: false, minWidth: 100 },
-  { key: 'environment', label: '执行环境', defaultVisible: false, minWidth: 120 },
-  { key: 'testData', label: '测试数据', defaultVisible: false, minWidth: 150 },
-  { key: 'iterations', label: '循环次数', defaultVisible: false, minWidth: 100 },
-  { key: 'threads', label: '线程数', defaultVisible: false, minWidth: 90 },
-  { key: 'runLocation', label: '运行于', defaultVisible: false, minWidth: 120 },
-  { key: 'runner', label: 'Runner', defaultVisible: false, minWidth: 150 },
-  { key: 'variableSet', label: '变量集', defaultVisible: false, minWidth: 150 },
-  { key: 'lastRun', label: '最近运行时间', defaultVisible: false, minWidth: 170 },
-]
-
-const scenarioColumnSettings = useTableColumnSettings({
-  columns: scenarioTableColumns,
-  storageKey: computed(() => `app-figma-table:api-scenarios:${currentUser.value?.id || 'anonymous'}:${props.workspaceCode}`),
-  immediate: true,
-})
-
-const scenarioDefaultColumnWeights: Record<string, number> = {
-  id: 0.0657,
-  name: 0.3184,
-  priority: 0.0992,
-  module: 0.1178,
-  steps: 0.0992,
-  result: 0.2317,
-}
-
-const scenarioOperationActionCount = computed(() => [props.canEdit, props.canExecute, props.canCreate, props.canDelete].filter(Boolean).length)
-const scenarioTableBaselineWidth = computed(() => Math.max(960, sceneTableFrameWidth.value || 960))
-const scenarioOperationWidth = computed(() => Math.max(96, Math.round(scenarioTableBaselineWidth.value * 0.068)))
-const hasAdditionalScenarioColumns = computed(() => scenarioColumnSettings.visibleColumns.value.some(column => column.defaultVisible === false))
-const scenarioDefaultColumnWidths = computed<Record<string, number>>(() => {
-  const keys = Object.keys(scenarioDefaultColumnWeights)
-  const targetWidth = scenarioTableBaselineWidth.value - scenarioOperationWidth.value
-  let allocatedWidth = 0
-
-  return keys.reduce<Record<string, number>>((widths, key, index) => {
-    const width = index === keys.length - 1
-      ? targetWidth - allocatedWidth
-      : Math.round(scenarioTableBaselineWidth.value * scenarioDefaultColumnWeights[key])
-    widths[key] = width
-    allocatedWidth += width
-    return widths
-  }, {})
-})
-
-function getScenarioColumnWidth(column: AppTableColumnDefinition) {
-  return scenarioDefaultColumnWidths.value[column.key] || column.width || column.minWidth || 140
-}
-
-function formatScenarioColumn(item: Scenario, key: string) {
-  if (key === 'runLocation') return item.runLocation === 'server' ? '服务端执行' : '本地执行器'
-  return item[key as keyof Scenario] ?? '—'
-}
-
-function scenarioRowClassName({ row }: { row: Scenario }) {
-  return row.id % 2 === 0 ? 'is-alt' : ''
-}
-
 function currentScenarioStatusFilter() {
   if (statusFilter.value === '进行中') return 'ENABLED'
   if (statusFilter.value === '未激活') return 'DISABLED'
@@ -717,21 +609,7 @@ watch(
   { flush: 'post' },
 )
 
-watch(sceneTableFrameRef, element => {
-  sceneTableFrameObserver?.disconnect()
-  sceneTableFrameObserver = null
-  if (!element) return
-
-  const syncWidth = () => {
-    sceneTableFrameWidth.value = element.clientWidth
-  }
-  syncWidth()
-  sceneTableFrameObserver = new ResizeObserver(syncWidth)
-  sceneTableFrameObserver.observe(element)
-})
-
 onBeforeUnmount(() => {
-  sceneTableFrameObserver?.disconnect()
   scenarioTabsResizeObserver?.disconnect()
   if (scenarioFilterTimer) window.clearTimeout(scenarioFilterTimer)
 })
@@ -1852,10 +1730,6 @@ function toggleDatasetRow(index: number) {
   if (dataset) toggleScenarioTestDatasetRow(dataset, index)
 }
 
-function resultLabel(result: ScenarioResult) {
-  return result === 'pass' ? '通过' : result === 'fail' ? '失败' : '未运行'
-}
-
 function stepTypeLabel(type: StepType) {
   return stepTypeConfig[type].label
 }
@@ -1962,105 +1836,32 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
       </el-dropdown>
     </header>
     <main v-if="!activeScenario" class="figma-api-scenarios__list">
-      <header v-if="false" class="figma-api-scenarios__page-head">
-        <h1>接口场景</h1>
-        <p>多接口串联编排，支持数据驱动和场景级断言</p>
-      </header>
-
-      <div v-if="false" class="figma-api-scenarios__toolbar">
-        <label class="figma-api-scenarios__search">
-          <Search />
-          <input v-model="keyword" placeholder="搜索场景名称" />
-        </label>
-        <div class="figma-api-scenarios__toolbar-spacer" />
-        <button class="figma-api-scenarios__primary" type="button" @click="createScenario()"><Plus />新建场景</button>
-      </div>
-
-      <section v-if="false" class="figma-api-scenarios__table" aria-label="接口场景列表">
-        <header class="figma-api-scenarios__table-head">
-          <span>ID</span><span>场景名称</span><span>优先级</span><span>状态</span><span>最近结果</span><span>所属模块</span><span>操作</span>
-        </header>
-        <div class="figma-api-scenarios__table-body">
-          <article v-for="item in filteredScenarios" :key="item.id" class="figma-api-scenarios__row">
-            <span class="is-muted">{{ item.id }}</span>
-            <button class="figma-api-scenarios__name" type="button" @click="openEditor(item)">{{ item.name }}</button>
-            <span><b class="figma-api-scenarios__priority">{{ item.priority }}</b></span>
-            <span class="figma-api-scenarios__status"><i />{{ item.status }}</span>
-            <span class="figma-api-scenarios__result" :class="`is-${item.result}`"><i />{{ resultLabel(item.result) }}</span>
-            <span class="is-muted">{{ item.module }}</span>
-            <span class="figma-api-scenarios__actions">
-              <button type="button" title="编辑" aria-label="编辑" @click.stop="openEditor(item)"><Edit2 /></button>
-              <button type="button" title="执行" aria-label="执行" @click.stop><Play /></button>
-              <button type="button" title="删除" aria-label="删除" @click.stop="removeScenario(item)"><Trash2 /></button>
-            </span>
-          </article>
-          <p v-if="!filteredScenarios.length" class="figma-api-scenarios__empty">暂无场景数据</p>
-        </div>
-        <footer class="figma-api-scenarios__table-footer"><span>共 {{ filteredScenarios.length }} 条</span><button type="button" aria-current="page">1</button></footer>
-      </section>
-      <section class="figma-api-scenarios__scene-list" aria-label="接口场景列表">
-        <div class="figma-api-scenarios__scene-filters">
-          <label class="figma-api-scenarios__scene-search"><Search /><input v-model="keyword" placeholder="搜索场景名称" /></label>
-          <select class="app-native-select" v-model="moduleFilter" aria-label="所属模块筛选"><option>全部</option><option v-for="module in flatScenarioModules" :key="module.id" :value="module.name">{{ module.name }}</option></select>
-          <select class="app-native-select" v-model="statusFilter" aria-label="场景状态筛选"><option>全部</option><option>进行中</option><option>未激活</option></select>
-          <span /><button v-if="canCreate" class="figma-api-scenarios__primary" type="button" @click="createScenario()"><Plus />新建场景</button>
-        </div>
-        <div ref="sceneTableFrameRef" class="figma-api-scenarios__scene-table">
-          <AppFigmaTable
-            class="figma-api-scenarios__scene-data-table"
-            :data="pagedScenarios"
-            :loading="scenarioLoading"
-            :page-no="scenarioPageNo"
-            :page-size="scenarioPageSize"
-            :total="filteredScenarioTotal"
-            show-page-size
-            show-jumper
-            :header-height="36"
-            :row-height="65"
-            :row-class-name="scenarioRowClassName"
-            row-key="id"
-            empty-text="暂无符合条件的场景"
-            @page-change="setScenarioPage"
-            @page-size-change="setScenarioPageSize"
-          >
-            <el-table-column
-              v-for="column in scenarioColumnSettings.visibleColumns.value"
-              :key="column.key"
-              :label="column.label"
-              :width="getScenarioColumnWidth(column)"
-              show-overflow-tooltip
-            >
-              <template #default="{ row: item }">
-                <span v-if="column.key === 'id'" class="figma-api-scenarios__scene-id">s{{ item.id }}</span>
-                <div v-else-if="column.key === 'name'" class="figma-api-scenarios__scene-name"><button type="button" @click.stop="openEditor(item)">{{ item.name }}</button><div><em v-for="tag in item.tags" :key="tag">{{ tag }}</em></div></div>
-                <b v-else-if="column.key === 'priority'" class="figma-api-scenarios__scene-priority" :class="`is-${item.priority.toLowerCase()}`">{{ item.priority }}</b>
-                <span v-else-if="column.key === 'module'" class="figma-api-scenarios__scene-module">{{ item.module }}</span>
-                <span v-else-if="column.key === 'steps'" class="figma-api-scenarios__scene-step-count">{{ item.stepCount }} 个</span>
-                <span v-else-if="column.key === 'result'" class="figma-api-scenarios__scene-result" :class="`is-${item.result}`"><i v-if="item.result !== 'idle'" />{{ resultLabel(item.result) }}</span>
-                <span v-else class="figma-api-scenarios__scene-extra">{{ formatScenarioColumn(item, column.key) }}</span>
-              </template>
-            </el-table-column>
-
-            <AppFigmaActionColumn
-              :action-count="scenarioOperationActionCount"
-              :width="scenarioOperationWidth"
-              :button-size="21"
-              :action-gap="1.75"
-              :scroll-shadow="hasAdditionalScenarioColumns"
-            >
-              <template #settings>
-                <AppTableSettingsTrigger variant="figma" :size="13" label="字段展示" @click.stop="scenarioColumnSettings.open()" />
-              </template>
-              <template #default="{ row: item }">
-                <button v-if="canEdit" type="button" title="编辑" aria-label="编辑" @click.stop="openEditor(item)"><Edit2 /></button>
-                <button v-if="canExecute" type="button" title="执行" aria-label="执行" :disabled="scenarioRunning" @click.stop="runScenarioFromList(item)"><Play /></button>
-                <button v-if="canCreate" type="button" title="复制" aria-label="复制" :disabled="scenarioCopyingId === item.id" @click.stop="copyScenario(item)"><Copy /></button>
-                <button v-if="canDelete" type="button" data-danger="true" title="删除" aria-label="删除" @click.stop="removeScenario(item)"><Trash2 /></button>
-              </template>
-            </AppFigmaActionColumn>
-          </AppFigmaTable>
-        </div>
-      </section>
+      <ApiScenarioListPanel
+        v-model:keyword="keyword"
+        v-model:module-filter="moduleFilter"
+        v-model:status-filter="statusFilter"
+        :scenarios="scenarios"
+        :modules="flatScenarioModules"
+        :loading="scenarioLoading"
+        :total="scenarioTotal"
+        :page-no="scenarioPageNo"
+        :page-size="scenarioPageSize"
+        :workspace-code="props.workspaceCode"
+        :current-user-id="currentUser?.id"
+        :scenario-running="scenarioRunning"
+        :scenario-copying-id="scenarioCopyingId"
+        :can-create="canCreate"
+        :can-edit="canEdit"
+        :can-execute="canExecute"
+        :can-delete="canDelete"
+        @create="createScenario()"
+        @open="openEditor"
+        @execute="runScenarioFromList"
+        @copy="copyScenario"
+        @delete="removeScenario"
+        @page-change="setScenarioPage"
+        @page-size-change="setScenarioPageSize"
+      />
     </main>
 
     <main v-else class="figma-api-scenarios__editor">
@@ -2396,19 +2197,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
       <input ref="jsonDatasetInput" type="file" accept=".json,application/json" hidden @change="importDatasetJson" />
     </main>
 
-    <AppTableColumnSettingsDrawer
-      :model-value="scenarioColumnSettings.drawerVisible.value"
-      title="字段展示"
-      visual-variant="figma"
-      :columns="scenarioColumnSettings.drawerColumns.value"
-      :dragging-key="scenarioColumnSettings.draggingKey.value"
-      @update:model-value="value => { if (!value) scenarioColumnSettings.cancel() }"
-      @toggle-column="scenarioColumnSettings.toggleColumn"
-      @drag-start="scenarioColumnSettings.dragStart"
-      @drag-end="scenarioColumnSettings.dragEnd"
-      @drop-column="scenarioColumnSettings.dropColumn"
-      @reset="scenarioColumnSettings.resetDraft"
-    />
   </section>
 </template>
 
@@ -2424,9 +2212,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__search svg { width: 13px; height: 13px; margin-left: 8.75px; color: #86909c; }
 .figma-api-scenarios__search input { min-width: 0; width: 100%; height: 100%; padding: 0 8px; border: 0; outline: 0; background: transparent; color: #1d2129; font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
 .figma-api-scenarios__search input::placeholder { color: rgba(29, 33, 41, .5); }
-.figma-api-scenarios__primary { display: inline-flex; box-sizing: border-box; width: 98.25px; height: 32px; align-items: center; justify-content: center; gap: 5.25px; padding: 0; border: 0; border-radius: 7px; background: #165dff; color: #fff; cursor: pointer; font: 500 13px/20px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__primary svg { width: 13px; height: 13px; }
-.figma-api-scenarios__primary:hover { background: #0e4fd8; }
 .figma-api-scenarios__table { overflow: hidden; margin-top: 14px; border: 1px solid #e5e6eb; border-radius: 11px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .04); }
 .figma-api-scenarios__table-head, .figma-api-scenarios__row { display: grid; grid-template-columns: 8% 30% 7% 8% 8% 14% 25%; align-items: center; }
 .figma-api-scenarios__table-head { box-sizing: border-box; height: 34.5px; border-bottom: 1px solid #e5e6eb; background: #fafafa; color: #86909c; font-size: 11px; font-weight: 600; letter-spacing: .275px; line-height: 16.5px; }
@@ -2556,47 +2341,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__tab-scroll svg { width: 14px; height: 14px; }
 .figma-api-scenarios__tab-scroll:hover:not(:disabled) { background: var(--app-bg-muted); color: var(--app-primary); }
 .figma-api-scenarios__tab-scroll:disabled { cursor: not-allowed; opacity: .45; }
-.figma-api-scenarios__scene-list { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: auto; background: #f4f6fa; }
-.figma-api-scenarios__scene-filters { display: flex; box-sizing: border-box; height: 54px; flex: 0 0 54px; align-items: center; gap: 7px; padding: 11px 14px; border-bottom: 1px solid #e5e6eb; background: #f4f6fa; }
-.figma-api-scenarios__scene-search { display: flex; box-sizing: border-box; width: 220px; height: 28px; align-items: center; border: 1px solid #e5e6eb; border-radius: 7px; background: #fff; }
-.figma-api-scenarios__scene-search svg { width: 13px; height: 13px; flex: 0 0 auto; margin-left: 8.75px; color: #86909c; }
-.figma-api-scenarios__scene-search input { min-width: 0; width: 100%; height: 100%; padding: 0 8px; border: 0; outline: 0; background: transparent; color: #1d2129; font: 400 12px/normal Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__scene-search input::placeholder { color: rgba(29, 33, 41, .5); }
-.figma-api-scenarios__scene-filters > select { box-sizing: border-box; width: 120px; height: 24.5px; padding: 0 24px 0 8px; border: 1px solid #e5e6eb; border-radius: 7px; outline: 0; appearance: auto; background: #fff; color: #4e5969; font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__scene-filters > select:nth-of-type(2) { width: 100px; }
-.figma-api-scenarios__scene-filters > span { flex: 1; }
-.figma-api-scenarios__scene-list > .figma-api-scenarios__scene-filters .figma-api-scenarios__primary { flex: 0 0 98.25px; }
-.figma-api-scenarios__scene-table { min-width: 0; flex: 0 0 auto; }
-.figma-api-scenarios__scene-table > header, .figma-api-scenarios__scene-table > article { display: grid; grid-template-columns: 6.57% 31.84% 9.92% 11.78% 9.92% 23.17% 6.8%; min-width: 960px; align-items: center; }
-.figma-api-scenarios__scene-table > header { box-sizing: border-box; height: 36px; border-bottom: 1px solid #e5e6eb; background: #f4f6fa; color: #86909c; font: 500 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__scene-table > header span { padding: 0 14px; }
-.figma-api-scenarios__scene-table > header span:last-child { padding-right: 14px; text-align: right; }
-.figma-api-scenarios__scene-table > article { box-sizing: border-box; min-height: 65px; border-bottom: 1px solid #e5e6eb; background: #fff; }
-.figma-api-scenarios__scene-table > article.is-alt { background: #fafbfe; }
-.figma-api-scenarios__scene-table > article:hover { background: #f5f8ff; }
-.figma-api-scenarios__scene-table > article > span { min-width: 0; padding: 0 14px; }
-.figma-api-scenarios__scene-id { color: #86909c; font: 400 12px/18px "JetBrains Mono", Consolas, monospace; }
-.figma-api-scenarios__scene-name { min-width: 0; padding: 9px 0 8px 14px; }
-.figma-api-scenarios__scene-name > button { display: block; max-width: 100%; overflow: hidden; padding: 0; border: 0; background: transparent; color: #165dff; cursor: pointer; font: 500 14px/21px Inter, "Noto Sans SC", sans-serif; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.figma-api-scenarios__scene-name > button:hover { text-decoration: underline; }
-.figma-api-scenarios__scene-name > div { display: flex; gap: 3.5px; min-height: 18.5px; margin-top: 3.5px; overflow: hidden; }
-.figma-api-scenarios__scene-name em { display: inline-flex; box-sizing: border-box; height: 18.5px; align-items: center; padding: 0 5.25px; border-radius: 3.5px; background: #f2f3f5; color: #86909c; font: 400 10px/15px Inter, "Noto Sans SC", sans-serif; font-style: normal; white-space: nowrap; }
-.figma-api-scenarios__scene-priority { display: inline-flex; box-sizing: border-box; height: 17.5px; align-items: center; padding: 0 5.25px; border-radius: 3.5px; font: 700 11px/16.5px Inter, sans-serif; }
-.figma-api-scenarios__scene-priority.is-p0 { background: #fee; color: #f53f3f; }
-.figma-api-scenarios__scene-priority.is-p1 { background: #fff3e8; color: #ff7d00; }
-.figma-api-scenarios__scene-priority.is-p2 { background: #e8f3ff; color: #165dff; }
-.figma-api-scenarios__scene-module, .figma-api-scenarios__scene-step-count { color: #4e5969; font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__scene-result { display: inline-flex; align-items: center; gap: 5.25px; color: #00b42a; font: 500 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__scene-result i { width: 5.25px; height: 5.25px; border-radius: 50%; background: currentColor; }
-.figma-api-scenarios__scene-result.is-fail { color: #f53f3f; }
-.figma-api-scenarios__scene-result.is-idle { color: #c9cdd4; font-size: 11px; font-weight: 400; line-height: 16.5px; }
-.figma-api-scenarios__scene-actions { display: inline-flex; justify-content: flex-end; gap: 1.75px; padding-right: 14px !important; opacity: 1; }
-.figma-api-scenarios__scene-actions button { display: inline-flex; width: 21px; height: 21px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #86909c; cursor: pointer; }
-.figma-api-scenarios__scene-actions button:hover { background: #f2f3f5; color: #4e5969; }
-.figma-api-scenarios__scene-actions button:last-child:hover { background: #fff0f0; color: #f53f3f; }
-.figma-api-scenarios__scene-actions svg { width: 13px; height: 13px; }
-.figma-api-scenarios__scene-empty { margin: 0; padding: 60px 0; color: #86909c; font-size: 13px; text-align: center; }
-
 /* Figma node 1120:1403: scene metadata uses the same 24px first row in every state. */
 .figma-api-scenarios__scene-info { box-sizing: border-box; min-height: 71.5px; height: auto; padding: 12px 16px; border-bottom: 1px solid #e5e6eb; background: #fafbfe; }
 .figma-api-scenarios__scene-info > div { display: flex; align-items: center; gap: 8px; height: 24px; margin: 0 0 6px; }
@@ -2910,36 +2654,4 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__debug-response p { margin: 0; padding: 14px; color: #86909c; font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
 .figma-api-scenarios__step-drawer footer { z-index: 1; flex: 0 0 53px; }
 
-/* The shared table preserves the Figma 214:320 list measurements through page-scoped tokens. */
-.figma-api-scenarios__scene-table { width: 100%; min-width: 960px; }
-.figma-api-scenarios__scene-table :deep(.app-figma-table) {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-.figma-api-scenarios :deep(.figma-api-scenarios__scene-data-table) {
-  --app-figma-table-border: 0;
-  --app-figma-table-radius: 0;
-  --app-figma-table-shadow: none;
-  --app-figma-table-header-background: #f4f6fa;
-  --app-figma-table-header-color: #86909c;
-  --app-figma-table-header-font-size: 12px;
-  --app-figma-table-header-font-weight: 500;
-  --app-figma-table-header-letter-spacing: 0;
-  --app-figma-table-header-line-height: 18px;
-  --app-figma-table-text-color: #4e5969;
-  --app-figma-table-font-size: 12px;
-  --app-figma-table-line-height: 18px;
-  --app-figma-table-cell-padding: 14px;
-  --app-figma-table-row-hover-background: #f5f8ff;
-  --app-figma-table-muted-color: #86909c;
-  --app-figma-table-primary-color: #165dff;
-  font-family: Inter, "Noto Sans SC", sans-serif;
-}
-.figma-api-scenarios :deep(.figma-api-scenarios__scene-data-table .el-table__fixed-right-patch) { background: #f4f6fa; }
-.figma-api-scenarios :deep(.figma-api-scenarios__scene-data-table .el-table__body tr.is-alt > td.el-table__cell) { background: #fafbfe; }
-.figma-api-scenarios :deep(.figma-api-scenarios__scene-data-table .el-table__body tr:hover > td.el-table__cell) { background: #f5f8ff; }
-.figma-api-scenarios :deep(.figma-api-scenarios__scene-data-table .app-figma-action-column__actions button) { color: #86909c; }
-.figma-api-scenarios__scene-name { padding-left: 0; }
-.figma-api-scenarios__scene-extra { display: block; overflow: hidden; color: #4e5969; text-overflow: ellipsis; white-space: nowrap; }
 </style>
