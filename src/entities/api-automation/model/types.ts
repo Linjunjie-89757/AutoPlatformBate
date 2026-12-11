@@ -6,6 +6,109 @@ export interface PageResponse<T> {
   totalPages: number
 }
 
+export interface ApiRequestAssertionItemConfig {
+  id?: string
+  enabled?: boolean
+  header?: string | null
+  variableName?: string | null
+  expression?: string | null
+  expectedValue?: string | null
+  description?: string | null
+  condition?: string | null
+  operator?: string | null
+}
+
+export interface ApiRequestAssertionGroupConfig {
+  responseFormat?: string | null
+  assertions?: ApiRequestAssertionItemConfig[]
+}
+
+export interface ApiRequestAssertionConfig {
+  id?: string
+  assertionType?: string
+  type?: string
+  name?: string
+  enabled?: boolean
+  subject?: string | null
+  condition?: string | null
+  operator?: string | null
+  expression?: string | null
+  expressionType?: string | null
+  expectedValue?: string | null
+  script?: string | null
+  scriptLanguage?: string | null
+  assertionBodyType?: string | null
+  assertions?: ApiRequestAssertionItemConfig[]
+  jsonPathAssertion?: ApiRequestAssertionGroupConfig
+  xpathAssertion?: ApiRequestAssertionGroupConfig
+  regexAssertion?: ApiRequestAssertionGroupConfig
+  variableAssertionItems?: ApiRequestAssertionItemConfig[]
+}
+
+export interface ApiRequestProcessorSqlExtractParam {
+  key?: string | null
+  value?: string | null
+  enabled?: boolean
+}
+
+export interface ApiRequestProcessorExtractItem {
+  id?: string
+  enabled?: boolean
+  name?: string | null
+  variableName?: string | null
+  description?: string | null
+  variableType?: string | null
+  sourceType?: string | null
+  extractScope?: string | null
+  extractType?: string | null
+  expression?: string | null
+  expressionMatchingRule?: string | null
+  resultMatchingRule?: string | null
+  resultMatchingRuleNum?: number | null
+  responseFormat?: string | null
+}
+
+export interface ApiRequestProcessorConfig {
+  id?: string
+  processorType?: string
+  type?: string
+  name?: string
+  enabled?: boolean
+  scriptLanguage?: string | null
+  script?: string | null
+  sql?: string | null
+  dataSourceId?: string | number | null
+  dataSourceName?: string | null
+  queryTimeout?: number | null
+  variableNames?: string | null
+  resultVariable?: string | null
+  fullResultVariable?: string | null
+  extractParams?: ApiRequestProcessorSqlExtractParam[]
+  delayMs?: number | null
+  expression?: string | null
+  variableName?: string | null
+  sourceType?: string | null
+  extractType?: string | null
+  description?: string | null
+  extractors?: ApiRequestProcessorExtractItem[]
+}
+
+export interface ApiRequestExtractorConfig {
+  id?: string | null
+  name?: string
+  enabled?: boolean
+  source?: string
+  sourceType?: string
+  extractType?: string
+  expressionType?: string
+  expression?: string
+  variableName?: string
+  defaultValue?: string | null
+  required?: boolean
+  failOnMissing?: boolean
+  description?: string | null
+}
+
 export interface ApiDefinitionItem {
   id: number
   workspaceCode: string
@@ -205,10 +308,10 @@ export interface ApiScenarioTestDatasetSavePayload {
 
 export interface ApiDefinitionDetail extends ApiDefinitionItem {
   requestConfig: ApiRequestConfigInput
-  assertions: unknown[]
-  extractors: unknown[]
-  preProcessors: unknown[]
-  postProcessors: unknown[]
+  assertions: ApiRequestAssertionConfig[]
+  extractors: ApiRequestExtractorConfig[]
+  preProcessors: ApiRequestProcessorConfig[]
+  postProcessors: ApiRequestProcessorConfig[]
   createdAt: string | null
 }
 
@@ -219,10 +322,10 @@ export interface SaveApiDefinitionPayload {
   description?: string | null
   tags: string[]
   requestConfig: ApiRequestConfigInput
-  assertions: unknown[]
-  extractors: unknown[]
-  preProcessors: unknown[]
-  postProcessors: unknown[]
+  assertions: ApiRequestAssertionConfig[]
+  extractors: ApiRequestExtractorConfig[]
+  preProcessors: ApiRequestProcessorConfig[]
+  postProcessors: ApiRequestProcessorConfig[]
 }
 
 export type ApiDefinitionImportMode = 'swagger' | 'postman' | 'har'
@@ -293,7 +396,12 @@ export interface ApiDefinitionCaseItem {
   workspaceName: string | null
   definitionId: number
   definitionName: string
+  directoryName?: string | null
   name: string
+  casePriority?: string | null
+  priority?: string | null
+  caseStatus?: string | null
+  status?: string | null
   method: string
   path: string
   description: string | null
@@ -305,10 +413,10 @@ export interface ApiDefinitionCaseItem {
 
 export interface ApiDefinitionCaseDetail extends ApiDefinitionCaseItem {
   requestConfig: ApiRequestConfigInput
-  assertions: unknown[]
-  extractors: unknown[]
-  preProcessors: unknown[]
-  postProcessors: unknown[]
+  assertions: ApiRequestAssertionConfig[]
+  extractors: ApiRequestExtractorConfig[]
+  preProcessors: ApiRequestProcessorConfig[]
+  postProcessors: ApiRequestProcessorConfig[]
   createdAt: string | null
 }
 
@@ -319,9 +427,9 @@ export interface SaveApiDefinitionCasePayload {
   description?: string | null
   tags: string[]
   requestConfig: ApiRequestConfigInput
-  assertions: unknown[]
-  preProcessors: unknown[]
-  postProcessors: unknown[]
+  assertions: ApiRequestAssertionConfig[]
+  preProcessors: ApiRequestProcessorConfig[]
+  postProcessors: ApiRequestProcessorConfig[]
 }
 
 export type ApiScenarioStepResourceType = 'DEFINITION' | 'CASE' | null
@@ -382,9 +490,9 @@ export interface ApiScenarioStep {
   resourceId: number | null
   enabled?: boolean
   requestConfig?: ApiRequestConfigInput | null
-  assertions?: unknown[]
-  preProcessors?: unknown[]
-  postProcessors?: unknown[]
+  assertions?: ApiRequestAssertionConfig[]
+  preProcessors?: ApiRequestProcessorConfig[]
+  postProcessors?: ApiRequestProcessorConfig[]
   delayMs?: number | null
   conditionType?: 'EXPRESSION' | 'SCRIPT' | string
   conditionExpression?: string | null
@@ -492,9 +600,9 @@ export interface ApiAiGeneratedCaseDraft {
   typeKey?: string | null
   expected?: string | null
   requestConfig?: ApiRequestConfigInput | null
-  assertions?: unknown[] | null
-  preProcessors?: unknown[] | null
-  postProcessors?: unknown[] | null
+  assertions?: ApiRequestAssertionConfig[] | null
+  preProcessors?: ApiRequestProcessorConfig[] | null
+  postProcessors?: ApiRequestProcessorConfig[] | null
 }
 
 export interface ApiAiGeneratedCaseOutline {
@@ -523,9 +631,9 @@ export interface ApiAiCaseGenerationPayload {
   prompt?: string | null
   options: ApiAiCaseGenerationOptionPayload[]
   requestConfig: ApiRequestConfigInput
-  assertions: unknown[]
-  preProcessors: unknown[]
-  postProcessors: unknown[]
+  assertions: ApiRequestAssertionConfig[]
+  preProcessors: ApiRequestProcessorConfig[]
+  postProcessors: ApiRequestProcessorConfig[]
   existingCases: ApiAiExistingCaseSummary[]
 }
 

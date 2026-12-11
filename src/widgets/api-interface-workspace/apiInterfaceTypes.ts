@@ -1,4 +1,10 @@
-import type { ApiAiCaseGenerationOptionPayload, ApiAiGeneratedCaseDraft, ApiRequestConfigInput } from '@/entities/api-automation'
+import type {
+  ApiAiCaseGenerationOptionPayload,
+  ApiAiGeneratedCaseDraft,
+  ApiRequestAssertionConfig,
+  ApiRequestConfigInput,
+  ApiRequestProcessorConfig,
+} from '@/entities/api-automation'
 
 export type RequestContentTab = 'headers' | 'body' | 'params' | 'cookies' | 'auth' | 'pre' | 'post' | 'extractors' | 'tests' | 'settings' | 'cases' | 'definition'
 export type BodyType = 'NONE' | 'FORM_DATA' | 'FORM_URLENCODED' | 'RAW_JSON' | 'RAW_XML' | 'RAW_TEXT' | 'BINARY'
@@ -6,6 +12,7 @@ export type RawBodyType = Extract<BodyType, 'RAW_JSON' | 'RAW_XML' | 'RAW_TEXT'>
 export type ApiBodyLanguage = 'json' | 'xml' | 'text'
 export type BodyJsonViewMode = 'json' | 'schema'
 export type DefinitionSchemaViewMode = 'schema' | 'json'
+export type ApiImportInputMode = 'url' | 'file'
 export type ResponseTab = 'body' | 'header' | 'cookies' | 'assertions' | 'console' | 'actualRequest'
 export type ApiAiGeneratedCaseStatus = 'generating' | 'pending' | 'accepted' | 'discarded' | 'failed'
 export type ApiAiCaseResultFilter = 'all' | 'pending' | 'accepted' | 'discarded'
@@ -14,6 +21,13 @@ export interface ApiRequestContentTabItem {
   label: string
   value: RequestContentTab
   count?: number
+}
+
+export interface ApiServiceOption {
+  key: string
+  name: string
+  baseUrl: string
+  isDefault?: boolean
 }
 
 export interface ApiAiCaseGenerationGroup {
@@ -39,9 +53,9 @@ export interface AiCaseGenerationTabState {
   path: string
   description: string | null
   requestConfig: ApiRequestConfigInput
-  assertions: unknown[]
-  preProcessors: unknown[]
-  postProcessors: unknown[]
+  assertions: ApiRequestAssertionConfig[]
+  preProcessors: ApiRequestProcessorConfig[]
+  postProcessors: ApiRequestProcessorConfig[]
   results: ApiAiGeneratedCaseResult[]
   generating: boolean
   message: string

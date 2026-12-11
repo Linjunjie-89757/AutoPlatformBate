@@ -3,9 +3,13 @@ import type {
   ApiDefinitionCaseItem,
   ApiDefinitionItem,
   ApiKeyValueInput,
+  ApiRequestAssertionConfig,
   ApiRequestConfigInput,
+  ApiRequestExtractorConfig,
+  ApiRequestProcessorConfig,
   SaveApiDefinitionCasePayload,
 } from '@/entities/api-automation'
+import { normalizeApiRequestConfig } from '../../entities/api-automation/model/requestConfig.ts'
 
 export type ApiCaseDialogMode = 'create' | 'edit'
 
@@ -26,10 +30,10 @@ export interface ApiCaseForm {
   lastRunAt: string | null
   lastRunResult: string | null
   baseRequestConfig: ApiRequestConfigInput | null
-  assertions: unknown[]
-  extractors: unknown[]
-  preProcessors: unknown[]
-  postProcessors: unknown[]
+  assertions: ApiRequestAssertionConfig[]
+  extractors: ApiRequestExtractorConfig[]
+  preProcessors: ApiRequestProcessorConfig[]
+  postProcessors: ApiRequestProcessorConfig[]
 }
 
 function createDefaultRequestConfig(method = 'GET', path = '', timeoutMs = 60000): ApiRequestConfigInput {
@@ -65,23 +69,7 @@ function cloneRequestConfig(config: ApiRequestConfigInput | null | undefined): A
   const fallback = createDefaultRequestConfig()
   const source = config || fallback
   const cloned = JSON.parse(JSON.stringify(source)) as ApiRequestConfigInput
-
-  return {
-    ...fallback,
-    ...cloned,
-    queryParams: Array.isArray(cloned.queryParams) ? cloned.queryParams : [],
-    headers: Array.isArray(cloned.headers) ? cloned.headers : [],
-    cookies: Array.isArray(cloned.cookies) ? cloned.cookies : [],
-    body: {
-      ...fallback.body,
-      ...(cloned.body || {}),
-      formItems: Array.isArray(cloned.body?.formItems) ? cloned.body.formItems : [],
-    },
-    authConfig: {
-      ...fallback.authConfig,
-      ...(cloned.authConfig || {}),
-    },
-  }
+  return normalizeApiRequestConfig(cloned, fallback)
 }
 
 function isKeyValueRowEmpty(item: ApiKeyValueInput) {
@@ -159,8 +147,8 @@ export function createApiCaseFormFromSummary(
     definitionName: item.definitionName || definition?.name || '',
     directoryName: definition?.directoryName || '',
     name: item.name || '',
-    priority: (item as any).casePriority || (item as any).priority || 'P0',
-    status: (item as any).caseStatus || (item as any).status || '进行中',
+    priority: item.casePriority || item.priority || 'P0',
+    status: item.caseStatus || item.status || '进行中',
     method: item.method || definition?.method || 'GET',
     path: item.path || definition?.path || '',
     description: item.description || '',
@@ -185,10 +173,10 @@ export function createApiCaseFormFromDetail(item: ApiDefinitionCaseDetail): ApiC
     workspaceName: item.workspaceName || '',
     definitionId: item.definitionId,
     definitionName: item.definitionName || '',
-    directoryName: (item as any).directoryName || '',
+    directoryName: item.directoryName || '',
     name: item.name || '',
-    priority: (item as any).casePriority || (item as any).priority || 'P0',
-    status: (item as any).caseStatus || (item as any).status || '进行中',
+    priority: item.casePriority || item.priority || 'P0',
+    status: item.caseStatus || item.status || '进行中',
     method: item.requestConfig?.method || item.method || 'GET',
     path: item.requestConfig?.path || item.path || '',
     description: item.description || '',

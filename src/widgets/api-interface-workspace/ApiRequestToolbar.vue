@@ -4,16 +4,10 @@ import { computed, ref } from 'vue'
 import { Globe, Play, Save } from '@lucide/vue'
 
 import type { ApiAutomationEnvironmentItem } from '@/entities/api-automation'
+import type { ApiServiceOption } from './apiInterfaceTypes'
 
 const pathInputRef = ref<{ focus: () => void } | null>(null)
 const urlFocused = ref(false)
-
-interface ApiServiceOption {
-  key: string
-  name: string
-  baseUrl: string
-  isDefault?: boolean
-}
 
 const props = defineProps<{
   method: string

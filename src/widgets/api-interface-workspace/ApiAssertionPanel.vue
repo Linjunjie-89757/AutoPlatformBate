@@ -7,50 +7,16 @@ import { nextTick, ref, watch } from 'vue'
 import { AppSwitch } from '@/shared/ui'
 
 import ApiCodeEditor from './ApiCodeEditor.vue'
+import type { ApiAssertionConfig, ApiAssertionGroupConfig, ApiAssertionItemConfig } from './lib/useApiAssertionWorkspace'
 
 interface AssertionOption {
   label: string
   value: string
 }
 
-export interface ApiAssertionItemRow {
-  enabled?: boolean
-  header?: string | null
-  variableName?: string | null
-  expression?: string | null
-  condition?: string | null
-  operator?: string | null
-  expectedValue?: string | null
-  description?: string | null
-}
-
-export interface ApiAssertionGroupRow {
-  assertions: ApiAssertionItemRow[]
-  responseFormat?: string | null
-}
-
-export interface ApiAssertionPanelRow {
-  id?: string
-  assertionType?: string
-  type?: string
-  name?: string
-  enabled?: boolean
-  subject?: string
-  expressionType?: string
-  expression?: string
-  condition?: string
-  operator?: string
-  expectedValue?: string
-  script?: string | null
-  description?: string | null
-  assertionBodyType?: 'JSON_PATH' | 'X_PATH' | 'REGEX' | 'HEADER' | 'VARIABLE' | 'SCRIPT'
-  scriptLanguage?: string | null
-  assertions?: ApiAssertionItemRow[]
-  jsonPathAssertion?: ApiAssertionGroupRow
-  xpathAssertion?: ApiAssertionGroupRow
-  regexAssertion?: ApiAssertionGroupRow
-  variableAssertionItems?: ApiAssertionItemRow[]
-}
+export type ApiAssertionItemRow = ApiAssertionItemConfig
+export type ApiAssertionGroupRow = ApiAssertionGroupConfig
+export type ApiAssertionPanelRow = ApiAssertionConfig & { description?: string | null }
 
 interface ApiAssertionResultRow {
   id?: string | null
@@ -61,7 +27,6 @@ interface ApiAssertionResultRow {
 
 const props = defineProps<{
   rows: ApiAssertionPanelRow[]
-  activeAssertion: ApiAssertionPanelRow | null
   assertionTypeOptions: AssertionOption[]
   assertionConditionOptions: AssertionOption[]
   assertionResults: ApiAssertionResultRow[]
@@ -71,6 +36,8 @@ const props = defineProps<{
   activeAssertionBodyGroup: (assertion: ApiAssertionPanelRow) => ApiAssertionGroupRow
   defaultAssertionExpression: (type?: string | null) => string
 }>()
+
+const activeAssertion = defineModel<ApiAssertionPanelRow | null>('activeAssertion', { default: null })
 
 const emit = defineEmits<{
   batchAdd: []
@@ -113,7 +80,7 @@ function emitUpdateResponseTime(assertion: ApiAssertionPanelRow | null, value: n
 }
 
 function emitActiveResponseTime(value: number | undefined) {
-  emitUpdateResponseTime(props.activeAssertion, value)
+  emitUpdateResponseTime(activeAssertion.value, value)
 }
 
 function assertionTone(type?: string | null) {
@@ -132,7 +99,7 @@ function toggleAssertion(assertion: ApiAssertionPanelRow) {
 }
 
 const detailBodyRef = ref<HTMLElement | null>(null)
-watch(() => props.activeAssertion?.id, async () => {
+watch(() => activeAssertion.value?.id, async () => {
   await nextTick()
   detailBodyRef.value?.scrollTo({ top: 0, left: 0 })
 })

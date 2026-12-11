@@ -3,7 +3,12 @@ import { defineAsyncComponent, nextTick, ref } from 'vue'
 
 import type {
   ApiDefinitionCaseItem,
+  ApiDefinitionImportMode,
+  SaveApiDefinitionCasePayload,
 } from '@/entities/api-automation'
+import type { FastExtractionConfig } from './fastExtraction'
+import type { ApiImportInputMode } from './apiInterfaceTypes'
+import type { ApiDefinitionSaveDraft } from './lib/apiDefinitionSaveDialog'
 const ApiBatchAddDialog = defineAsyncComponent(() => import('./ApiBatchAddDialog.vue'))
 const ApiCaseCreateEditDialog = defineAsyncComponent(
   () => import('@/features/api-case-create-edit/ApiCaseCreateEditDialog.vue'),
@@ -19,8 +24,8 @@ const ApiSoftPromptDialog = defineAsyncComponent(() => import('./ApiSoftPromptDi
 const softPromptVisible = defineModel<boolean>('softPromptVisible', { required: true })
 const softPromptValue = defineModel<string>('softPromptValue', { required: true })
 const importDialogVisible = defineModel<boolean>('importDialogVisible', { required: true })
-const importMode = defineModel<any>('importMode', { required: true })
-const importInputMode = defineModel<any>('importInputMode', { required: true })
+const importMode = defineModel<ApiDefinitionImportMode>('importMode', { required: true })
+const importInputMode = defineModel<ApiImportInputMode>('importInputMode', { required: true })
 const importUrl = defineModel<string>('importUrl', { required: true })
 const importDirectoryName = defineModel<string>('importDirectoryName', { required: true })
 const definitionSaveDialogVisible = defineModel<boolean>('definitionSaveDialogVisible', { required: true })
@@ -112,13 +117,13 @@ const emit = defineEmits<{
   importFileChange: [file: File | null]
   closeImport: []
   submitImport: []
-  confirmDefinitionCreate: [payload: any]
-  createModuleFromSaveDialog: [payload: any]
+  confirmDefinitionCreate: [payload: ApiDefinitionSaveDraft]
+  createModuleFromSaveDialog: [payload: { name: string; parentId: number | null }]
   applyBatchAdd: []
-  submitCaseDialog: [payload: any]
-  debugCaseDialog: [payload: any]
+  submitCaseDialog: [payload: SaveApiDefinitionCasePayload]
+  debugCaseDialog: [payload: SaveApiDefinitionCasePayload]
   retryCaseDetail: []
-  applyFastExtraction: [config: any, matchResult: string[]]
+  applyFastExtraction: [config: FastExtractionConfig, matchResult: string[]]
   configRunEnvironment: []
 }>()
 

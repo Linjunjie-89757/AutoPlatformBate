@@ -2,35 +2,16 @@
 import { ArrowDown, ArrowUp, ChevronDown, Code, Copy, FileText, Hash, Plus, Server, Timer, Trash2, Variable } from '@lucide/vue'
 import { computed } from 'vue'
 
+import type {
+  ApiRequestAssertionConfig,
+  ApiRequestAssertionItemConfig,
+} from '@/entities/api-automation'
 import { AppSwitch } from '@/shared/ui'
 
-interface AssertionRule {
-  header?: string
-  variableName?: string
-  expression?: string
-  condition?: string
-  expectedValue?: string
-}
-
-interface AssertionRow {
-  id?: string
-  assertionType?: string
-  name?: string
-  enabled?: boolean
-  condition?: string
-  expectedValue?: string
-  assertionBodyType?: string
-  expressionType?: string
-  assertions?: AssertionRule[]
-  variableAssertionItems?: AssertionRule[]
-  jsonPathAssertion?: { assertions: AssertionRule[] }
-  xpathAssertion?: { assertions: AssertionRule[] }
-  regexAssertion?: { assertions: AssertionRule[] }
-  script?: string
-}
+type AssertionRule = ApiRequestAssertionItemConfig
 
 const props = defineProps<{
-  rows: AssertionRow[]
+  rows: ApiRequestAssertionConfig[]
   activeIndex: number
   conditions: Array<{ label: string; value: string }>
 }>()
@@ -75,7 +56,7 @@ const bodyRules = computed(() => {
 })
 const bodyPlaceholder = computed(() => bodyTypes.find(type => type.value === activeRow.value?.assertionBodyType)?.placeholder)
 
-function selectBodyType(row: AssertionRow, type: string) {
+function selectBodyType(row: ApiRequestAssertionConfig, type: string) {
   row.assertionBodyType = type
   row.expressionType = type
 }

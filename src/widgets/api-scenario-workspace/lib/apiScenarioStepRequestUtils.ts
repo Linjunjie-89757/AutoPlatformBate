@@ -1,16 +1,18 @@
-import {
-  type ApiDefinitionDetail,
-  type ApiDefinitionItem,
-  type ApiDefinitionCaseDetail,
-  type ApiDefinitionCaseItem,
-  type ApiKeyValueInput,
-  type ApiRequestConfigInput,
-  type ApiScenarioItem,
-  type ApiScenarioStep,
-  type ApiScenarioStepType,
+import type {
+  ApiDefinitionDetail,
+  ApiDefinitionItem,
+  ApiDefinitionCaseDetail,
+  ApiDefinitionCaseItem,
+  ApiKeyValueInput,
+  ApiRequestConfigInput,
+  ApiRequestProcessorConfig,
+  ApiScenarioItem,
+  ApiScenarioStep,
+  ApiScenarioStepType,
 } from '@/entities/api-automation'
+import { normalizeApiRequestConfig } from '../../../entities/api-automation/model/requestConfig.ts'
 
-import { normalizeSwaggerPathVariables } from './apiRequestPathTemplate'
+import { normalizeSwaggerPathVariables } from './apiRequestPathTemplate.ts'
 
 export type ScenarioBodyType = 'NONE' | 'FORM_DATA' | 'FORM_URLENCODED' | 'RAW_JSON' | 'RAW_XML' | 'RAW_TEXT' | 'BINARY'
 export type ScenarioResourceKind = 'api' | 'case' | 'scene'
@@ -114,6 +116,8 @@ export function createEmptyRequestConfig(): ApiRequestConfigInput {
     method: 'GET',
     path: '',
     timeoutMs: 30000,
+    connectTimeoutMs: 10000,
+    followRedirects: true,
     queryParams: [],
     headers: [],
     cookies: [],
@@ -133,13 +137,14 @@ export function createEmptyRequestConfig(): ApiRequestConfigInput {
       authType: 'NONE',
       basicAuth: { userName: '', password: '' },
       digestAuth: { userName: '', password: '' },
+      apiKeyLocation: 'header',
     },
   }
 }
 
 export function normalizeScenarioRequestConfig(config?: ApiRequestConfigInput | null): ApiRequestConfigInput {
-  const next = config || createEmptyRequestConfig()
-  const body = next.body || createEmptyRequestConfig().body
+  const next = normalizeApiRequestConfig(config, createEmptyRequestConfig())
+  const body = next.body
   const bodyType = normalizeScenarioBodyType(body.type)
   const rawText = body.rawText ?? ''
   return {
@@ -147,16 +152,15 @@ export function normalizeScenarioRequestConfig(config?: ApiRequestConfigInput | 
     method: String(next.method || 'GET').toUpperCase(),
     path: normalizeSwaggerPathVariables(next.path),
     timeoutMs: Number(next.timeoutMs || 30000),
-    queryParams: Array.isArray(next.queryParams) ? next.queryParams : [],
-    headers: Array.isArray(next.headers) ? next.headers : [],
-    cookies: Array.isArray(next.cookies) ? next.cookies : [],
+    connectTimeoutMs: next.connectTimeoutMs ?? 10000,
+    followRedirects: next.followRedirects ?? true,
     body: {
       type: bodyType,
       rawText,
       jsonText: bodyType === 'RAW_JSON' && !body.jsonText ? rawText : (body.jsonText || ''),
       xmlText: bodyType === 'RAW_XML' && !body.xmlText ? rawText : (body.xmlText || ''),
       plainText: bodyType === 'RAW_TEXT' && !body.plainText ? rawText : (body.plainText || ''),
-      formItems: Array.isArray(body.formItems) ? body.formItems : [],
+      formItems: body.formItems,
       contentType: body.contentType || null,
       fileName: body.fileName || null,
       fileSize: body.fileSize ?? null,
@@ -164,17 +168,18 @@ export function normalizeScenarioRequestConfig(config?: ApiRequestConfigInput | 
     },
     authConfig: {
       ...next.authConfig,
-      authType: next.authConfig?.authType || 'NONE',
-      basicAuth: next.authConfig?.basicAuth || { userName: '', password: '' },
-      digestAuth: next.authConfig?.digestAuth || { userName: '', password: '' },
+      apiKeyLocation: next.authConfig.apiKeyLocation || 'header',
+      basicAuth: next.authConfig.basicAuth || { userName: '', password: '' },
+      digestAuth: next.authConfig.digestAuth || { userName: '', password: '' },
     },
   }
 }
 
-export function copyScenarioApiPostProcessors(definition: Pick<ApiDefinitionDetail, 'extractors' | 'postProcessors'>): unknown[] {
+export function copyScenarioApiPostProcessors(definition: Pick<ApiDefinitionDetail, 'extractors' | 'postProcessors'>): ApiRequestProcessorConfig[] {
   if (!definition.extractors.length) return definition.postProcessors
 
-  const extractors = definition.extractors as Array<{ name: string; sourceType: string; expression: string }>
+  const extractors = definition.extractors.filter(isLegacyExtractor)
+  if (!extractors.length) return definition.postProcessors
   return [...definition.postProcessors, {
     id: 'legacy-extract',
     processorType: 'EXTRACT',
@@ -187,6 +192,14 @@ export function copyScenarioApiPostProcessors(definition: Pick<ApiDefinitionDeta
       enabled: true,
     })),
   }]
+}
+
+function isLegacyExtractor(value: unknown): value is { name: string; sourceType: string; expression: string } {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const extractor = value as Record<string, unknown>
+  return typeof extractor.name === 'string'
+    && typeof extractor.sourceType === 'string'
+    && typeof extractor.expression === 'string'
 }
 
 export function normalizeScenarioBodyType(type?: string | null): ScenarioBodyType {

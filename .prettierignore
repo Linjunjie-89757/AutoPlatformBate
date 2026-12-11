@@ -1,0 +1,9 @@
+node_modules/
+dist/
+output/
+release/
+设计/
+server/
+.playwright-cli/
+.tmp-*.png
+.codex-runner-backup-*/

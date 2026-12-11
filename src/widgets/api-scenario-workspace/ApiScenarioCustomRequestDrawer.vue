@@ -36,9 +36,6 @@ const draft = ref({
   assertions: initialStep.assertions || [],
 })
 const request = ref(normalizeScenarioRequestConfig(draft.value.requestConfig))
-request.value.connectTimeoutMs ??= 10000
-request.value.followRedirects ??= true
-request.value.authConfig.apiKeyLocation ??= 'header'
 const methods = Array.from(new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH', request.value.method]))
 if (request.value.authConfig.authType === 'DIGEST') authModes.push({ value: 'DIGEST', label: 'Digest Auth' })
 const activeTab = ref<typeof tabs[number]>('Params')
@@ -75,10 +72,8 @@ function tryClose() {
   else emit('close')
 }
 
-function enabledRows(value: unknown) {
-  const rows: unknown[] = Array.isArray(value) ? value : []
-  return rows.filter((row): row is Record<string, unknown> => Boolean(row && typeof row === 'object'))
-    .filter(row => row.enabled !== false)
+function enabledRows<T extends { enabled?: boolean | null }>(value?: Array<T | null> | null): T[] {
+  return value?.filter((row): row is T => row !== null && row.enabled !== false) ?? []
 }
 
 function validate(): string {
@@ -113,7 +108,7 @@ function validate(): string {
     }
     if (assertion.assertionType === 'RESPONSE_BODY') {
       const group = assertion.assertionBodyType === 'REGEX' ? assertion.regexAssertion : assertion.assertionBodyType === 'X_PATH' ? assertion.xpathAssertion : assertion.jsonPathAssertion
-      const expressions = enabledRows((group as { assertions?: unknown[] } | undefined)?.assertions)
+      const expressions = enabledRows(group?.assertions)
       if (!expressions.length || expressions.some(row => !String(row.expression || '').trim())) return '请至少填写一条完整的响应体断言表达式。'
     }
     if (assertion.assertionType === 'SCRIPT' && !String(assertion.script || '').trim()) return '请输入断言脚本。'

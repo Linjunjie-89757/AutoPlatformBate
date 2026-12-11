@@ -3,8 +3,11 @@ import { ElMessage } from 'element-plus'
 
 import {
   apiAutomationApi,
+  type ApiDefinitionImportMode,
   type ApiDefinitionItem,
   type ApiKeyValueInput,
+  type ApiRequestAssertionConfig,
+  type ApiRequestExtractorConfig,
 } from '@/entities/api-automation'
 import { getRequestErrorMessage } from '@/shared/api/error'
 import {
@@ -16,15 +19,13 @@ import {
   type BatchAddTarget,
 } from './apiBatchAdd'
 import type { EditorTab } from './useApiRequestEditor'
-
-type ApiImportMode = 'swagger' | 'postman' | 'har'
-type ApiImportInputMode = 'url' | 'file'
+import type { ApiImportInputMode } from '../apiInterfaceTypes'
 
 interface UseApiBatchAddDialogOptions {
   activeEditor: ComputedRef<EditorTab | null>
   emptyKeyValue: (extra?: Partial<ApiKeyValueInput>) => ApiKeyValueInput
-  createAssertion: (type: string, name?: string, expectedValue?: string) => unknown
-  createExtractor: (name?: string, expression?: string, variableName?: string) => unknown
+  createAssertion: (type: string, name?: string, expectedValue?: string) => ApiRequestAssertionConfig
+  createExtractor: (name?: string, expression?: string, variableName?: string) => ApiRequestExtractorConfig
   markDirty: () => void
 }
 
@@ -67,10 +68,10 @@ export function useApiBatchAddDialog(options: UseApiBatchAddDialogOptions) {
     }
 
     if (batchAddTarget.value === 'assertion') {
-      const assertions = editor.detail.assertions as unknown[]
+      const assertions = editor.detail.assertions
       assertions.push(...rows.map(row => options.createAssertion(row.key, row.value)))
     } else if (batchAddTarget.value === 'extractor') {
-      const extractors = editor.detail.extractors as unknown[]
+      const extractors = editor.detail.extractors
       extractors.push(...rows.map(row => options.createExtractor(row.key, row.value, row.key)))
     } else {
       const targetRows = batchAddTarget.value === 'query'
@@ -102,7 +103,7 @@ export function useApiBatchAddDialog(options: UseApiBatchAddDialogOptions) {
 
 export function useApiImportDialog(options: UseApiImportDialogOptions) {
   const importDialogVisible = ref(false)
-  const importMode = ref<ApiImportMode>('swagger')
+  const importMode = ref<ApiDefinitionImportMode>('swagger')
   const importInputMode = ref<ApiImportInputMode>('url')
   const importUrl = ref('')
   const importFileName = ref('')

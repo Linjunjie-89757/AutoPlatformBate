@@ -2,31 +2,31 @@
 import { ArrowDown, ArrowUp, ChevronDown, Clock, Code, Copy, Database, Layers, Plus, Trash2 } from '@lucide/vue'
 import { computed } from 'vue'
 
-import type { ApiKeyValueInput } from '@/entities/api-automation'
+import type { ApiRequestProcessorSqlExtractParam } from '@/entities/api-automation'
 import type { DbConnectionItem } from '@/entities/config'
 import { AppSwitch } from '@/shared/ui'
 import { processorExtractTypeOptions, processorRegexExtractScopeOptions } from '@/widgets/api-interface-workspace/lib/apiWorkspaceOptions'
 
 interface ScenarioExtractRule {
   id?: string
-  extractScope?: string
-  extractType?: string
-  variableName?: string
-  expression?: string
+  extractScope?: string | null
+  extractType?: string | null
+  variableName?: string | null
+  expression?: string | null
 }
 
 interface ScenarioProcessor {
   id?: string
   processorType?: string
-  name?: string
+  name?: string | null
   enabled?: boolean
-  script?: string
-  dataSourceId?: number | null
-  dataSourceName?: string
-  queryTimeout?: number
-  resultVariable?: string
-  extractParams?: ApiKeyValueInput[]
-  delayMs?: number
+  script?: string | null
+  dataSourceId?: string | number | null
+  dataSourceName?: string | null
+  queryTimeout?: number | null
+  resultVariable?: string | null
+  extractParams?: ApiRequestProcessorSqlExtractParam[]
+  delayMs?: number | null
   extractors?: ScenarioExtractRule[]
 }
 
@@ -112,7 +112,7 @@ function removeMapping(row: ScenarioProcessor, index: number) {
             @click="emit('select', index)"
           >
             <span class="scenario-pre__dot" :class="{ 'is-enabled': row.enabled !== false }" aria-hidden="true" />
-            <span class="scenario-pre__name" :title="row.name">{{ row.name || '未命名处理器' }}</span>
+            <span class="scenario-pre__name" :title="row.name || undefined">{{ row.name || '未命名处理器' }}</span>
           </button>
           <div class="scenario-pre__row-actions">
             <button type="button" aria-label="上移处理器" title="上移" :disabled="index === 0" @click="emit('move', index, -1)"><ArrowUp :size="13" /></button>

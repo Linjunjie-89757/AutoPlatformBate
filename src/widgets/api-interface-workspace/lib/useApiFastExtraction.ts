@@ -6,48 +6,21 @@ import type {
   FastExtractionMode,
   FastExtractionResponseFormat,
 } from '../fastExtraction'
-
-interface ApiAssertionConfig {
-  assertionType?: string
-  type?: string
-  expressionType?: string
-  expression?: string
-  expectedValue?: string
-  assertionBodyType?: ApiAssertionExpressionType
-  jsonPathAssertion?: ApiAssertionGroupConfig
-  xpathAssertion?: ApiAssertionGroupConfig
-  regexAssertion?: ApiAssertionGroupConfig
-}
-
-type ApiAssertionExpressionType = 'JSON_PATH' | 'X_PATH' | 'REGEX' | 'HEADER' | 'VARIABLE' | 'SCRIPT'
-
-interface ApiAssertionItemConfig {
-  expression?: string | null
-  expectedValue?: string | null
-}
-
-interface ApiAssertionGroupConfig {
-  assertions: ApiAssertionItemConfig[]
-  responseFormat?: string | null
-}
-
-interface ApiProcessorConfig {
-  expression?: string | null
-}
-
-interface ApiProcessorExtractItem {
-  extractType?: string | null
-  expression?: string | null
-}
+import type { ApiProcessorExtractItemRow, ApiProcessorPanelRow } from '../apiProcessorTypes'
+import type {
+  ApiAssertionConfig,
+  ApiAssertionGroupConfig,
+  ApiAssertionItemConfig,
+} from './useApiAssertionWorkspace'
 
 type FastExtractionTarget =
   | { kind: 'assertionBody'; assertion: ApiAssertionConfig; item: ApiAssertionItemConfig }
-  | { kind: 'processorExtract'; processor: ApiProcessorConfig; item: ApiProcessorExtractItem }
+  | { kind: 'processorExtract'; processor: ApiProcessorPanelRow; item: ApiProcessorExtractItemRow }
 
 interface UseApiFastExtractionOptions {
   hasLatestResponseBody: ComputedRef<boolean>
   activeAssertionBodyGroup: (assertion: ApiAssertionConfig) => ApiAssertionGroupConfig
-  syncProcessorScript: (processor: ApiProcessorConfig) => void
+  syncProcessorScript: (processor: ApiProcessorPanelRow) => void
   markDirty: () => void
 }
 
@@ -101,7 +74,7 @@ export function useApiFastExtraction(options: UseApiFastExtractionOptions) {
     fastExtractionVisible.value = true
   }
 
-  function openProcessorFastExtraction(processor: ApiProcessorConfig, item: ApiProcessorExtractItem) {
+  function openProcessorFastExtraction(processor: ApiProcessorPanelRow, item: ApiProcessorExtractItemRow) {
     if (!options.hasLatestResponseBody.value) return
     fastExtractionTarget.value = { kind: 'processorExtract', processor, item }
     fastExtractionVisible.value = true

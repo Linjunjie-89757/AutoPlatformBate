@@ -9,15 +9,43 @@ import ApiRequestContentTabs from './ApiRequestContentTabs.vue'
 import ApiRequestToolbar from './ApiRequestToolbar.vue'
 import ApiRequestSettingsPanel from './ApiRequestSettingsPanel.vue'
 import ApiResponsePanel from './ApiResponsePanel.vue'
+import type {
+  ApiAssertionResult,
+  ApiAutomationEnvironmentItem,
+  ApiDefinitionCaseItem,
+  ApiDefinitionDetail,
+  ApiKeyValueInput,
+  ApiRequestBodyInput,
+  ApiRequestProcessorExtractItem,
+  ApiRequestProcessorSqlExtractParam,
+  ApiSchemaFieldInput,
+} from '@/entities/api-automation'
+import type { ApiRequestContentTabItem, ApiServiceOption, ApiBodyLanguage, BodyJsonViewMode, BodyType, DefinitionSchemaViewMode, RequestContentTab, ResponseTab } from './apiInterfaceTypes'
+import type { ApiAssertionConfig, ApiAssertionGroupConfig, ApiAssertionItemConfig } from './lib/useApiAssertionWorkspace'
+import type { ApiExtractorConfig } from './lib/useApiExtractorWorkspace'
+import type { DefinitionResponseSchemaGroup, DefinitionSchemaGroup } from './lib/useApiBodySchemaWorkspace'
+import type { ApiProcessorOption, ApiProcessorPanelRow } from './apiProcessorTypes'
+import type { EditorTab } from './lib/useApiRequestEditor'
+import type { AssertionRunResultPresentation } from './lib/apiRunPreview'
+import type { BatchAddTarget } from './lib/apiBatchAdd'
 
-type AnyFn = (...args: any[]) => any
+type Action = () => void | Promise<void>
+type RequestProcessorStage = 'pre' | 'post'
+
+const emit = defineEmits<{
+  'update:activeTab': [tab: RequestContentTab]
+  'update:responseTab': [tab: ResponseTab]
+  'update:responseCollapsed': [collapsed: boolean]
+  'update:method': [method: string]
+  'update:path': [path: string]
+}>()
 
 defineProps<{
-  activeEditor: any
-  environments: any[]
+  activeEditor: EditorTab
+  environments: ApiAutomationEnvironmentItem[]
   serviceKey: string | null
-  services: any[]
-  selectedEnvironment: any
+  services: ApiServiceOption[]
+  selectedEnvironment: ApiAutomationEnvironmentItem | null
   runOptionsLoading: boolean
   sending: boolean
   saving: boolean
@@ -26,158 +54,158 @@ defineProps<{
   canDelete?: boolean
   canExecute?: boolean
   canExport?: boolean
-  contentTabs: any[]
-  paramTypeOptions: any[]
-  bodyModes: any[]
-  activeBodyLanguage: any
-  bodySchemaFields: any[]
+  contentTabs: ApiRequestContentTabItem[]
+  paramTypeOptions: string[]
+  bodyModes: Array<{ label: string; value: BodyType }>
+  activeBodyLanguage: ApiBodyLanguage
+  bodySchemaFields: ApiSchemaFieldInput[]
   currentDefinitionWorkspaceLabel: string
   currentEnvironmentName: string
   currentVariableSetName: string
-  activeDefinitionCases: any[]
-  pagedDefinitionCases: any[]
+  activeDefinitionCases: ApiDefinitionCaseItem[]
+  pagedDefinitionCases: ApiDefinitionCaseItem[]
   caseListTotalPages: number
   caseListLoading: boolean
   caseListError: string
   refreshDefinitionCases: () => Promise<void>
   caseRunningId: number | null
-  definitionRequestSchemaGroups: any[]
-  responseSchemaFields: any[]
-  responseSchemaGroups: any[]
-  activeResponseSchemaGroup: any
-  activeResponseSchemaFields: any[]
+  definitionRequestSchemaGroups: DefinitionSchemaGroup[]
+  responseSchemaFields: ApiSchemaFieldInput[]
+  responseSchemaGroups: DefinitionResponseSchemaGroup[]
+  activeResponseSchemaGroup: DefinitionResponseSchemaGroup | null
+  activeResponseSchemaFields: ApiSchemaFieldInput[]
   definitionRequestExampleJson: string
   definitionResponseExampleJson: string
-  extractorSourceOptions: any[]
-  extractorExpressionTypeOptions: any[]
-  activeAssertion: any
-  assertionTypeOptions: any[]
-  assertionConditionOptions: any[]
+  extractorSourceOptions: ApiProcessorOption[]
+  extractorExpressionTypeOptions: ApiProcessorOption[]
+  activeAssertion: ApiAssertionConfig | null
+  assertionTypeOptions: ApiProcessorOption[]
+  assertionConditionOptions: ApiProcessorOption[]
   hasLatestResponseBody: boolean
   fastExtractionTitle: string
-  activeAssertionBodyGroup: any
-  defaultAssertionExpression: AnyFn
-  activeProcessor: any
-  processorExtractVariableTypeOptions: any[]
-  processorExtractTypeOptions: any[]
+  activeAssertionBodyGroup: (assertion: ApiAssertionConfig) => ApiAssertionGroupConfig
+  defaultAssertionExpression: (type?: string | null) => string
+  activeProcessor: ApiProcessorPanelRow | null
+  processorExtractVariableTypeOptions: ApiProcessorOption[]
+  processorExtractTypeOptions: ApiProcessorOption[]
   processorExtractMoreSettingsVisibleKey: string | null
-  processorExtractScopeOptions: AnyFn
+  processorExtractScopeOptions: (item: ApiRequestProcessorExtractItem) => ApiProcessorOption[]
   shouldShowResponsePanel: boolean
   responsePanelHeight: number
   showResponseEmpty: boolean
-  responseAssertionPresentation: any
+  responseAssertionPresentation: AssertionRunResultPresentation
   responseStatus: number | null
   responseDuration: number | null
   responseSize: string
   responseBodyPretty: string
-  responseBodyLanguage: any
+  responseBodyLanguage: ApiBodyLanguage
   responseHeaders: string
   responseConsole: string
   actualRequest: string
-  assertionRows: any[]
-  requestMethodClass: AnyFn
-  schemaFieldDepth: AnyFn
-  schemaFieldName: AnyFn
-  schemaFieldDisplayName: AnyFn
-  schemaFieldTypeClass: AnyFn
-  schemaFieldType: AnyFn
-  schemaEditableValue: AnyFn
-  schemaFieldEnum: AnyFn
-  schemaFieldLimit: AnyFn
-  schemaFieldDescription: AnyFn
-  schemaFieldExampleText: AnyFn
-  schemaFieldRuleText: AnyFn
-  formatFileSize: AnyFn
-  statusTone: AnyFn
-  caseProtocolLabel: AnyFn
-  casePriorityLabel: AnyFn
-  caseStatusLabel: AnyFn
-  formatCaseTags: AnyFn
-  extractorRowsFor: AnyFn
-  assertionRowsFor: AnyFn
-  assertionTypeLabel: AnyFn
-  assertionConditionLabel: AnyFn
-  assertionResultClass: AnyFn
-  assertionResultLabel: AnyFn
-  activeProcessorStage: AnyFn
-  activeProcessorRows: AnyFn
-  processorTypeOptionsFor: AnyFn
-  processorDefaultName: AnyFn
-  processorTypeLabel: AnyFn
-  normalizeSqlExtractParams: AnyFn
-  normalizeProcessorExtractItems: AnyFn
-  processorExtractExpressionPlaceholder: AnyFn
-  showProcessorExtractSpecificIndex: AnyFn
-  showProcessorExtractRegexSettings: AnyFn
-  showProcessorExtractXPathSettings: AnyFn
-  markDirty: AnyFn
-  promptImportCurl: AnyFn
-  openRunEnvironmentDrawer: AnyFn
-  persistRunOptions: AnyFn
-  setSelectedServiceKey: AnyFn
-  sendActiveEditor: AnyFn
-  saveActiveEditor: AnyFn
-  saveAsCase: AnyFn
-  duplicateActiveEditor: AnyFn
-  deleteActiveEditor: AnyFn
-  addRow: AnyFn
-  removeRow: AnyFn
-  setRowsEnabled: AnyFn
-  openBatchAdd: AnyFn
-  setBodyMode: AnyFn
-  generateBodySchemaFromJson: AnyFn
-  generateJsonFromBodySchema: AnyFn
-  updateSchemaRequired: AnyFn
-  updateSchemaFieldValue: AnyFn
-  handleFormFileChange: AnyFn
-  clearFormFile: AnyFn
-  handleBinaryFileChange: AnyFn
-  clearBinaryFile: AnyFn
-  openCreateCaseDialog: AnyFn
-  openAiCaseDrawer: AnyFn
-  openEditCaseDialog: AnyFn
-  runCase: AnyFn
-  openCaseDetailDrawer: AnyFn
-  duplicateCase: AnyFn
-  deleteCase: AnyFn
-  addExtractor: AnyFn
-  removeExtractor: AnyFn
-  addAssertionFromCommand: AnyFn
-  selectAssertion: AnyFn
-  moveAssertion: AnyFn
-  copyAssertion: AnyFn
-  removeAssertion: AnyFn
-  addAssertionItem: AnyFn
-  copyAssertionItem: AnyFn
-  removeAssertionItem: AnyFn
-  updateAssertionResponseTime: AnyFn
-  testAssertionExpression: AnyFn
-  openAssertionFastExtraction: AnyFn
-  addProcessorFromCommand: AnyFn
-  selectProcessor: AnyFn
-  moveProcessor: AnyFn
-  copyProcessor: AnyFn
-  removeProcessor: AnyFn
-  syncProcessorScript: AnyFn
-  addSqlExtractParam: AnyFn
-  removeSqlExtractParam: AnyFn
-  addProcessorExtractItem: AnyFn
-  copyProcessorExtractItem: AnyFn
-  removeProcessorExtractItem: AnyFn
-  handleProcessorExtractTypeChange: AnyFn
-  handleProcessorExtractScopeChange: AnyFn
-  setProcessorExtractMoreSettingsVisible: AnyFn
-  openProcessorFastExtraction: AnyFn
-  startResponseResize: AnyFn
+  assertionRows: ApiAssertionResult[]
+  requestMethodClass: (method?: string) => string
+  schemaFieldDepth: (field: ApiSchemaFieldInput) => number
+  schemaFieldName: (field: ApiSchemaFieldInput) => string
+  schemaFieldDisplayName: (field: ApiSchemaFieldInput) => string
+  schemaFieldTypeClass: (field: ApiSchemaFieldInput) => string
+  schemaFieldType: (field: ApiSchemaFieldInput) => string
+  schemaEditableValue: (value: unknown) => string
+  schemaFieldEnum: (field: ApiSchemaFieldInput) => string
+  schemaFieldLimit: (field: ApiSchemaFieldInput) => string
+  schemaFieldDescription: (field: ApiSchemaFieldInput) => string
+  schemaFieldExampleText: (field: ApiSchemaFieldInput) => string
+  schemaFieldRuleText: (field: ApiSchemaFieldInput) => string
+  formatFileSize: (size?: number | null) => string
+  statusTone: (status: number | null) => string
+  caseProtocolLabel: () => string
+  casePriorityLabel: (row?: ApiDefinitionCaseItem) => string
+  caseStatusLabel: (row?: ApiDefinitionCaseItem) => string
+  formatCaseTags: (tags?: string[] | null) => string
+  extractorRowsFor: (detail: ApiDefinitionDetail) => ApiExtractorConfig[]
+  assertionRowsFor: (detail: ApiDefinitionDetail) => ApiAssertionConfig[]
+  assertionTypeLabel: (type?: string | null) => string
+  assertionConditionLabel: (condition?: string | null) => string
+  assertionResultClass: (success?: boolean | null) => string
+  assertionResultLabel: (success?: boolean | null) => string
+  activeProcessorStage: () => RequestProcessorStage
+  activeProcessorRows: () => ApiProcessorPanelRow[]
+  processorTypeOptionsFor: (stage: RequestProcessorStage) => ApiProcessorOption[]
+  processorDefaultName: (stage: RequestProcessorStage, type?: string) => string
+  processorTypeLabel: (type?: string | null) => string
+  normalizeSqlExtractParams: (items?: ApiRequestProcessorSqlExtractParam[]) => ApiRequestProcessorSqlExtractParam[]
+  normalizeProcessorExtractItems: (items: ApiRequestProcessorExtractItem[] | undefined, processor: ApiProcessorPanelRow) => ApiRequestProcessorExtractItem[]
+  processorExtractExpressionPlaceholder: (item: ApiRequestProcessorExtractItem) => string
+  showProcessorExtractSpecificIndex: (item: ApiRequestProcessorExtractItem) => boolean
+  showProcessorExtractRegexSettings: (item: ApiRequestProcessorExtractItem) => boolean
+  showProcessorExtractXPathSettings: (item: ApiRequestProcessorExtractItem) => boolean
+  markDirty: () => void
+  promptImportCurl: Action
+  openRunEnvironmentDrawer: Action
+  persistRunOptions: () => void
+  setSelectedServiceKey: (key: string | null) => void
+  sendActiveEditor: Action
+  saveActiveEditor: Action
+  saveAsCase: Action
+  duplicateActiveEditor: () => void
+  deleteActiveEditor: Action
+  addRow: (rows: ApiKeyValueInput[]) => void
+  removeRow: (rows: ApiKeyValueInput[], index: number) => void
+  setRowsEnabled: (rows: ApiKeyValueInput[], checked: unknown) => void
+  openBatchAdd: (target: BatchAddTarget) => void
+  setBodyMode: (mode: ApiRequestBodyInput['type']) => void
+  generateBodySchemaFromJson: Action
+  generateJsonFromBodySchema: Action
+  updateSchemaRequired: (field: ApiSchemaFieldInput, required: unknown) => void
+  updateSchemaFieldValue: (field: ApiSchemaFieldInput, key: 'description' | 'example' | 'defaultValue', value: string) => void
+  handleFormFileChange: (row: ApiKeyValueInput, event: Event) => void
+  clearFormFile: (row: ApiKeyValueInput) => void
+  handleBinaryFileChange: (event: Event) => void
+  clearBinaryFile: () => void
+  openCreateCaseDialog: () => void
+  openAiCaseDrawer: () => void
+  openEditCaseDialog: (item: ApiDefinitionCaseItem) => void | Promise<void>
+  runCase: (item: ApiDefinitionCaseItem) => void | Promise<void>
+  openCaseDetailDrawer: (item: ApiDefinitionCaseItem) => void
+  duplicateCase: (item: ApiDefinitionCaseItem) => void | Promise<void>
+  deleteCase: (item: ApiDefinitionCaseItem) => void | Promise<void>
+  addExtractor: () => void
+  removeExtractor: (index: number) => void
+  addAssertionFromCommand: (command: string | number | object) => void
+  selectAssertion: (assertion: ApiAssertionConfig) => void
+  moveAssertion: (index: number, direction: -1 | 1) => void
+  copyAssertion: (index: number) => void
+  removeAssertion: (index: number) => void
+  addAssertionItem: (items: ApiAssertionItemConfig[], fallback?: ApiAssertionItemConfig) => void
+  copyAssertionItem: (items: ApiAssertionItemConfig[], index: number) => void
+  removeAssertionItem: (items: ApiAssertionItemConfig[], index: number, fallback: ApiAssertionItemConfig) => void
+  updateAssertionResponseTime: (assertion: ApiAssertionConfig | null, value: number | undefined) => void
+  testAssertionExpression: (assertion: ApiAssertionConfig, item?: ApiAssertionItemConfig) => void
+  openAssertionFastExtraction: (assertion: ApiAssertionConfig, item: ApiAssertionItemConfig) => void
+  addProcessorFromCommand: (stage: RequestProcessorStage, command: string | number | object) => void
+  selectProcessor: (processor: ApiProcessorPanelRow) => void
+  moveProcessor: (stage: RequestProcessorStage, index: number, direction: -1 | 1) => void
+  copyProcessor: (stage: RequestProcessorStage, index: number) => void
+  removeProcessor: (stage: RequestProcessorStage, index: number) => void
+  syncProcessorScript: (processor: ApiProcessorPanelRow) => void
+  addSqlExtractParam: (processor: ApiProcessorPanelRow) => void
+  removeSqlExtractParam: (processor: ApiProcessorPanelRow, index: number) => void
+  addProcessorExtractItem: (processor: ApiProcessorPanelRow) => void
+  copyProcessorExtractItem: (processor: ApiProcessorPanelRow, index: number) => void
+  removeProcessorExtractItem: (processor: ApiProcessorPanelRow, index: number) => void
+  handleProcessorExtractTypeChange: (processor: ApiProcessorPanelRow, item: ApiRequestProcessorExtractItem) => void
+  handleProcessorExtractScopeChange: (processor: ApiProcessorPanelRow, item: ApiRequestProcessorExtractItem) => void
+  setProcessorExtractMoreSettingsVisible: (processorId: string | undefined, index: number, visible: boolean) => void
+  openProcessorFastExtraction: (processor: ApiProcessorPanelRow, item: ApiRequestProcessorExtractItem) => void
+  startResponseResize: (event: PointerEvent) => void
 }>()
 
 const selectedEnvironmentId = defineModel<number | null>('selectedEnvironmentId', { default: null })
 const activeBodyRawText = defineModel<string>('activeBodyRawText', { default: '' })
-const bodyJsonViewMode = defineModel<any>('bodyJsonViewMode')
+const bodyJsonViewMode = defineModel<BodyJsonViewMode>('bodyJsonViewMode', { default: 'json' })
 const caseListCurrentPage = defineModel<number>('caseListCurrentPage', { default: 1 })
 const caseListPageSize = defineModel<number>('caseListPageSize', { default: 10 })
-const definitionBodyViewMode = defineModel<any>('definitionBodyViewMode')
-const definitionResponseViewMode = defineModel<any>('definitionResponseViewMode')
+const definitionBodyViewMode = defineModel<DefinitionSchemaViewMode>('definitionBodyViewMode', { default: 'schema' })
+const definitionResponseViewMode = defineModel<DefinitionSchemaViewMode>('definitionResponseViewMode', { default: 'schema' })
 const activeDefinitionResponseCode = defineModel<string>('activeDefinitionResponseCode')
 </script>
 
@@ -198,8 +226,8 @@ const activeDefinitionResponseCode = defineModel<string>('activeDefinitionRespon
   :can-edit="canEdit"
   :can-delete="canDelete"
   :can-execute="canExecute"
-  @update:method="activeEditor.detail.requestConfig.method = $event"
-  @update:path="activeEditor.detail.requestConfig.path = $event"
+  @update:method="emit('update:method', $event)"
+  @update:path="emit('update:path', $event)"
   @update:environment-id="selectedEnvironmentId = $event"
   @update:service-key="setSelectedServiceKey($event)"
   @dirty="markDirty"
@@ -216,7 +244,7 @@ const activeDefinitionResponseCode = defineModel<string>('activeDefinitionRespon
 <ApiRequestContentTabs
   :tabs="contentTabs"
   :active-tab="activeEditor.activeTab"
-  @update:active-tab="activeEditor.activeTab = $event"
+  @update:active-tab="emit('update:activeTab', $event)"
 />
 
 <div class="api-editor-scroll">
@@ -438,8 +466,8 @@ const activeDefinitionResponseCode = defineModel<string>('activeDefinitionRespon
     :assertion-result-class="assertionResultClass"
     :assertion-result-label="assertionResultLabel"
     @resize-start="startResponseResize"
-    @toggle-collapsed="activeEditor.responseCollapsed = !activeEditor.responseCollapsed"
-    @update:active-tab="activeEditor.responseTab = $event"
+    @toggle-collapsed="emit('update:responseCollapsed', !activeEditor.responseCollapsed)"
+    @update:active-tab="emit('update:responseTab', $event)"
   />
 </div>
 </template>

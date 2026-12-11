@@ -4,6 +4,8 @@ import {
   apiAutomationApi,
   type ApiDefinitionCaseDetail,
   type ApiDefinitionCaseItem,
+  type ApiKeyValueInput,
+  type ApiRequestBodyInput,
   type ApiRunHistoryDetail,
   type ApiRunHistoryItem,
   type ApiRunStepResult,
@@ -12,6 +14,7 @@ import { getRequestErrorMessage } from '@/shared/api/error'
 
 import ApiCaseDetailDrawer from './ApiCaseDetailDrawer.vue'
 import ApiCaseDetailDrawerContent from './ApiCaseDetailDrawerContent.vue'
+import type { ApiBodyLanguage, BodyType, RawBodyType } from './apiInterfaceTypes'
 import {
   actualRequestPreviewFromConfig,
   assertionRunResultPresentation,
@@ -21,8 +24,6 @@ import {
   pickPreferredRunStep,
   runStepDebugError,
 } from './lib/apiRunPreview'
-
-type AnyFn = (...args: any[]) => any
 
 type ApiCaseDrawerTab = 'detail' | 'history' | 'changes'
 type ApiCaseDetailRequestTab = 'headers' | 'body' | 'params' | 'auth' | 'pre' | 'post' | 'tests' | 'settings'
@@ -36,26 +37,26 @@ const CASE_RUN_HISTORY_TABLE_ROW_HEIGHT = 54
 const props = defineProps<{
   workspaceCode: string
   activeEditorName: string
-  bodyModes: any[]
-  paramTypeOptions: any[]
-  assertionConditionLabel: AnyFn
-  assertionResultClass: AnyFn
-  assertionResultLabel: AnyFn
-  assertionTypeLabel: AnyFn
-  bodyLanguage: AnyFn
-  enabledRows: AnyFn
-  formatCaseTags: AnyFn
-  formatDateTime: AnyFn
-  formatDuration: AnyFn
-  formatFileSize: AnyFn
-  formatResponseSize: AnyFn
-  getModeBodyText: AnyFn
-  isRawBodyType: AnyFn
-  pickCaseDetailDefaultRequestTab: AnyFn
-  runResultClass: AnyFn
-  runResultLabel: AnyFn
-  statusTone: AnyFn
-  toPrettyJson: AnyFn
+  bodyModes: Array<{ label: string; value: BodyType }>
+  paramTypeOptions: string[]
+  assertionConditionLabel: (condition?: string | null) => string
+  assertionResultClass: (success?: boolean | null) => string
+  assertionResultLabel: (success?: boolean | null) => string
+  assertionTypeLabel: (type?: string | null) => string
+  bodyLanguage: (type?: string | null) => ApiBodyLanguage
+  enabledRows: (rows?: ApiKeyValueInput[]) => ApiKeyValueInput[]
+  formatCaseTags: (tags?: string[] | null) => string
+  formatDateTime: (value?: string | null) => string
+  formatDuration: (value?: number | null) => string
+  formatFileSize: (size?: number | null) => string
+  formatResponseSize: (size?: number | null) => string
+  getModeBodyText: (body: ApiRequestBodyInput) => string
+  isRawBodyType: (type?: string | null) => type is RawBodyType
+  pickCaseDetailDefaultRequestTab: (detail: ApiDefinitionCaseDetail) => ApiCaseDetailRequestTab
+  runResultClass: (result?: string | null) => string
+  runResultLabel: (result?: string | null) => string
+  statusTone: (status: number | null) => string
+  toPrettyJson: (value: unknown) => string
 }>()
 
 const caseDetailDrawerVisible = ref(false)

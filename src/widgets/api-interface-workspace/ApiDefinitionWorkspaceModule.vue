@@ -16,7 +16,7 @@ import ApiDefinitionWorkspaceOverlays from './ApiDefinitionWorkspaceOverlays.vue
 import ApiEditorTabBar from './ApiEditorTabBar.vue'
 import ApiDirectorySidebar from './ApiDirectorySidebar.vue'
 import ApiRequestEditorMain from './ApiRequestEditorMain.vue'
-import type { AiCaseGenerationTabState, ApiAiGeneratedCaseResult, ApiRequestContentTabItem } from './apiInterfaceTypes'
+import type { AiCaseGenerationTabState, ApiAiGeneratedCaseResult, ApiRequestContentTabItem, ResponseTab } from './apiInterfaceTypes'
 import {
   type DirectoryNode,
 } from './lib/apiDirectoryTree'
@@ -743,6 +743,26 @@ function markDirty() {
   }
 }
 
+function setActiveRequestTab(tab: (typeof contentTabs.value)[number]['value']) {
+  if (activeEditor.value) activeEditor.value.activeTab = tab
+}
+
+function setActiveResponseTab(tab: ResponseTab) {
+  if (activeEditor.value) activeEditor.value.responseTab = tab
+}
+
+function setActiveResponseCollapsed(collapsed: boolean) {
+  if (activeEditor.value) activeEditor.value.responseCollapsed = collapsed
+}
+
+function setActiveRequestMethod(method: string) {
+  if (activeEditor.value) activeEditor.value.detail.requestConfig.method = method
+}
+
+function setActiveRequestPath(path: string) {
+  if (activeEditor.value) activeEditor.value.detail.requestConfig.path = path
+}
+
 useApiDefinitionWorkspaceLifecycle({
   workspaceCode: computed(() => props.workspaceCode),
   workspaceReady: computed(() => props.workspaceReady),
@@ -999,6 +1019,11 @@ useApiDefinitionWorkspaceLifecycle({
           :set-processor-extract-more-settings-visible="setProcessorExtractMoreSettingsVisible"
           :open-processor-fast-extraction="openProcessorFastExtraction"
           :start-response-resize="startResponseResize"
+          @update:active-tab="setActiveRequestTab"
+          @update:response-tab="setActiveResponseTab"
+          @update:response-collapsed="setActiveResponseCollapsed"
+          @update:method="setActiveRequestMethod"
+          @update:path="setActiveRequestPath"
         />
       </section>
     </div>

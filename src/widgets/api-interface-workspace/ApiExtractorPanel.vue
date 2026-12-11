@@ -1,25 +1,13 @@
 <script setup lang="ts">
 import { ChevronDown as AppSelectChevron } from '@lucide/vue'
+import type { ApiRequestExtractorConfig } from '@/entities/api-automation'
+
 interface ExtractorOption {
   label: string
   value: string
 }
 
-export interface ApiExtractorPanelRow {
-  id?: string | null
-  enabled?: boolean
-  name?: string
-  source?: string
-  sourceType?: string
-  extractType?: string
-  expressionType?: string
-  expression?: string
-  variableName?: string
-  defaultValue?: string | null
-  required?: boolean
-  failOnMissing?: boolean
-  description?: string | null
-}
+type ApiExtractorPanelRow = ApiRequestExtractorConfig
 
 defineProps<{
   rows: ApiExtractorPanelRow[]

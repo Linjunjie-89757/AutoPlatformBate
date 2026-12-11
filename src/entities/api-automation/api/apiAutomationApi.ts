@@ -45,6 +45,7 @@ import type {
   SaveApiScenarioModulePayload,
   SaveApiScenarioPayload,
 } from '../model/types'
+import { normalizeApiRequestConfig } from '../model/requestConfig'
 
 function workspaceHeaders(workspaceCode = 'ALL') {
   return {
@@ -102,38 +103,38 @@ function normalizeDefinition(item: ApiDefinitionItem): ApiDefinitionItem {
 }
 
 function normalizeRequestConfig(config: ApiDefinitionDetail['requestConfig']): ApiDefinitionDetail['requestConfig'] {
-  return {
-    method: String(config?.method || 'GET').toUpperCase(),
-    path: config?.path || '',
-    timeoutMs: Number(config?.timeoutMs || 10000),
-    connectTimeoutMs: config?.connectTimeoutMs ?? 10000,
-    followRedirects: config?.followRedirects ?? true,
-    queryParams: Array.isArray(config?.queryParams) ? config.queryParams : [],
-    headers: Array.isArray(config?.headers) ? config.headers : [],
-    cookies: Array.isArray(config?.cookies) ? config.cookies : [],
+  return normalizeApiRequestConfig(config, {
+    method: 'GET',
+    path: '',
+    timeoutMs: 10000,
+    connectTimeoutMs: 10000,
+    followRedirects: true,
+    queryParams: [],
+    headers: [],
+    cookies: [],
     body: {
-      type: config?.body?.type || 'NONE',
-      rawText: config?.body?.rawText || null,
-      jsonText: config?.body?.jsonText || null,
-      xmlText: config?.body?.xmlText || null,
-      plainText: config?.body?.plainText || null,
-      formItems: Array.isArray(config?.body?.formItems) ? config.body.formItems : [],
-      contentType: config?.body?.contentType || null,
-      fileName: config?.body?.fileName || null,
-      fileSize: config?.body?.fileSize ?? null,
-      binaryBase64: config?.body?.binaryBase64 || null,
+      type: 'NONE',
+      rawText: null,
+      jsonText: null,
+      xmlText: null,
+      plainText: null,
+      formItems: [],
+      contentType: null,
+      fileName: null,
+      fileSize: null,
+      binaryBase64: null,
     },
     authConfig: {
-      authType: config?.authConfig?.authType || 'NONE',
-      basicAuth: config?.authConfig?.basicAuth || null,
-      digestAuth: config?.authConfig?.digestAuth || null,
-      bearerToken: config?.authConfig?.bearerToken || '',
-      apiKeyName: config?.authConfig?.apiKeyName || '',
-      apiKeyValue: config?.authConfig?.apiKeyValue || '',
-      apiKeyLocation: config?.authConfig?.apiKeyLocation || 'header',
+      authType: 'NONE',
+      basicAuth: null,
+      digestAuth: null,
+      bearerToken: '',
+      apiKeyName: '',
+      apiKeyValue: '',
+      apiKeyLocation: 'header',
     },
-    schemaFields: Array.isArray(config?.schemaFields) ? config.schemaFields : [],
-  }
+    schemaFields: [],
+  })
 }
 
 function normalizeDefinitionDetail(item: ApiDefinitionDetail): ApiDefinitionDetail {

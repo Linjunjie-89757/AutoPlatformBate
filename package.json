@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "lint": "eslint \"src/**/*.{vue,ts,tsx}\" \"tools/**/*.{js,mjs,ts,tsx}\" \"tests/**/*.{js,mjs,ts,tsx}\" \"vite.config.ts\"",
+    "lint:files": "eslint",
+    "format:check": "prettier --check \"src/**/*.{vue,ts,tsx,js,json,css,scss}\" \"tools/**/*.{js,mjs,ts,tsx,json,css}\" \"tests/**/*.{js,mjs,ts,tsx,json}\" \"vite.config.ts\"",
+    "format:check:files": "prettier --check",
     "runner": "node tools/web-ui-runner/server.mjs",
     "runner:desktop": "electron tools/local-runner-desktop/main.mjs",
     "runner:desktop:pack": "node tools/local-runner-desktop/packagePortable.mjs",
@@ -19,6 +23,7 @@
     "runner:e2e:recording-upload-context": "node tools/web-ui-runner/recordingPlatformUploadClosure.e2e.mjs",
     "runner:e2e:real-business": "node tools/web-ui-runner/realBusinessAcceptance.e2e.mjs",
     "runner:test": "node --test --test-concurrency=1 tools/web-ui-runner/*.test.mjs tests/local-runner-client.test.ts tests/local-runner-node-view.test.ts tests/local-runner-task-detail-view.test.ts tests/web-ui-recorded-steps.test.ts tests/web-ui-step-list-selection.test.ts tests/web-ui-recording-draft.test.ts tests/web-ui-recording-draft-persistence.test.ts tests/web-ui-recording-replay-diagnostics.test.ts tests/web-ui-recording-assertions.test.ts tests/web-ui-recording-quality.test.ts tests/web-ui-file-upload-artifacts.test.ts tests/api-runner-task-view.test.ts tests/api-suite-local-run-view.test.ts tests/api-report-evidence.test.ts tests/api-definition-save-dialog.test.ts tests/recording-platform-closure-script.test.mjs tests/recording-platform-upload-closure-script.test.mjs",
+    "test:api-contracts": "node --test tests/api-case-create-edit-model.test.mjs tests/api-request-config-normalization.test.mjs tests/api-ai-processor-normalization.test.mjs",
     "typecheck": "vue-tsc -b",
     "build": "vue-tsc -b && vite build",
     "quality:large-files": "node tools/quality/scan-large-files.mjs",
@@ -49,12 +54,19 @@
     "vue-router": "^5.1.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": "^24.12.3",
     "@vitejs/plugin-vue": "^6.0.6",
     "@vue/tsconfig": "^0.9.1",
     "electron": "^43.2.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
     "playwright": "^1.57.0",
+    "prettier": "^3.10.2",
     "typescript": "~6.0.2",
+    "typescript-eslint": "^8.75.0",
     "unplugin-vue-components": "^32.1.0",
     "vite": "^8.0.12",
     "vue-tsc": "^3.2.8"

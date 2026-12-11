@@ -14,11 +14,12 @@ import type {
   DefinitionSchemaViewMode,
   RawBodyType,
 } from '../apiInterfaceTypes'
+import type { EditorTab } from './useApiRequestEditor'
 
 const rawBodyTypes: RawBodyType[] = ['RAW_JSON', 'RAW_XML', 'RAW_TEXT']
 const maxDebugFileBytes = 5 * 1024 * 1024
 
-interface DefinitionSchemaGroup {
+export interface DefinitionSchemaGroup {
   key: 'path' | 'query' | 'header' | 'body'
   title: string
   description: string
@@ -26,13 +27,13 @@ interface DefinitionSchemaGroup {
   emptyText: string
 }
 
-interface DefinitionResponseSchemaGroup {
+export interface DefinitionResponseSchemaGroup {
   code: string
   fields: ApiSchemaFieldInput[]
 }
 
 interface UseApiBodySchemaWorkspaceOptions {
-  activeEditor: ComputedRef<any>
+  activeEditor: ComputedRef<EditorTab | null>
   activeDetail: ComputedRef<ApiDefinitionDetail | null>
   confirmApiAction: (message: string, title: string, options?: { danger?: boolean; confirmText?: string }) => Promise<boolean>
   markDirty: () => void

@@ -5,52 +5,16 @@ import {
   processorBodyExtractScopeOptions,
   processorRegexExtractScopeOptions,
 } from './apiWorkspaceOptions'
+import type {
+  ApiProcessorExtractItemRow,
+  ApiProcessorPanelRow,
+  ApiProcessorSqlExtractParamRow,
+} from '../apiProcessorTypes'
 import type { EditorTab } from './useApiRequestEditor'
 
-export interface ApiProcessorConfig {
-  id?: string
-  processorType?: string
-  name?: string
-  enabled?: boolean
-  script?: string | null
-  sql?: string | null
-  dataSourceId?: string | number | null
-  dataSourceName?: string | null
-  queryTimeout?: number | null
-  variableNames?: string | null
-  resultVariable?: string | null
-  extractParams?: ApiProcessorSqlExtractParam[]
-  delayMs?: number | null
-  expression?: string | null
-  variableName?: string | null
-  sourceType?: string | null
-  extractType?: string | null
-  description?: string | null
-  extractors?: ApiProcessorExtractItem[]
-}
-
-export interface ApiProcessorSqlExtractParam {
-  key?: string | null
-  value?: string | null
-  enabled?: boolean
-}
-
-export interface ApiProcessorExtractItem {
-  id?: string
-  enabled?: boolean
-  name?: string | null
-  variableName?: string | null
-  description?: string | null
-  variableType?: string | null
-  sourceType?: string | null
-  extractScope?: string | null
-  extractType?: string | null
-  expression?: string | null
-  expressionMatchingRule?: string | null
-  resultMatchingRule?: string | null
-  resultMatchingRuleNum?: number | null
-  responseFormat?: string | null
-}
+export type ApiProcessorConfig = ApiProcessorPanelRow
+export type ApiProcessorSqlExtractParam = ApiProcessorSqlExtractParamRow
+export type ApiProcessorExtractItem = ApiProcessorExtractItemRow
 
 interface UseApiProcessorWorkspaceOptions {
   activeEditor: ComputedRef<EditorTab | null>
@@ -211,7 +175,7 @@ export function useApiProcessorWorkspace(options: UseApiProcessorWorkspaceOption
 
   function processorExtractExpressionPlaceholder(item: ApiProcessorExtractItem) {
     if (item.extractType === 'X_PATH') return '例如 /response/data/token'
-    if (item.extractType === 'REGEX') return '例如 \"token\":\"([^\"]+)\"'
+    if (item.extractType === 'REGEX') return '例如 "token":"([^"]+)"'
     return '例如 $.data.token'
   }
 

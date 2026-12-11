@@ -162,11 +162,11 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   }
 
   function casePriorityLabel(row?: ApiDefinitionCaseItem) {
-    return (row as any)?.casePriority || (row as any)?.priority || '-'
+    return row?.casePriority || row?.priority || '-'
   }
 
   function caseStatusLabel(row?: ApiDefinitionCaseItem) {
-    return (row as any)?.caseStatus || (row as any)?.status || '-'
+    return row?.caseStatus || row?.status || '-'
   }
 
   function formatCaseTags(tags?: string[] | null) {

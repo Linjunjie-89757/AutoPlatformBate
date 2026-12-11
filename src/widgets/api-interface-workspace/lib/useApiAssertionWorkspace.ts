@@ -1,57 +1,34 @@
 import { computed, ref, type ComputedRef } from 'vue'
 import { ElMessage } from 'element-plus'
 
-import type { ApiDefinitionDetail } from '@/entities/api-automation'
+import type {
+  ApiDefinitionDetail,
+  ApiRequestAssertionConfig,
+  ApiRequestAssertionGroupConfig,
+  ApiRequestAssertionItemConfig,
+  ApiRunStepResult,
+} from '@/entities/api-automation'
 import {
   assertionConditionOptions,
   assertionTypeOptions,
 } from './apiWorkspaceOptions'
 import type { EditorTab } from './useApiRequestEditor'
 
-export interface ApiAssertionConfig {
-  id?: string
-  assertionType?: string
-  type?: string
-  name?: string
-  enabled?: boolean
-  subject?: string
-  expressionType?: string
-  expression?: string
-  condition?: string
-  operator?: string
-  expectedValue?: string
-  script?: string | null
-  description?: string | null
+export type ApiAssertionExpressionType = 'JSON_PATH' | 'X_PATH' | 'REGEX' | 'HEADER' | 'VARIABLE' | 'SCRIPT'
+
+export type ApiAssertionConfig = ApiRequestAssertionConfig & {
   assertionBodyType?: ApiAssertionExpressionType
-  scriptLanguage?: string | null
-  assertions?: ApiAssertionItemConfig[]
   jsonPathAssertion?: ApiAssertionGroupConfig
   xpathAssertion?: ApiAssertionGroupConfig
   regexAssertion?: ApiAssertionGroupConfig
-  variableAssertionItems?: ApiAssertionItemConfig[]
 }
 
-export type ApiAssertionExpressionType = 'JSON_PATH' | 'X_PATH' | 'REGEX' | 'HEADER' | 'VARIABLE' | 'SCRIPT'
-
-export interface ApiAssertionItemConfig {
-  enabled?: boolean
-  header?: string | null
-  variableName?: string | null
-  expression?: string | null
-  condition?: string | null
-  operator?: string | null
-  expectedValue?: string | null
-  description?: string | null
-}
-
-export interface ApiAssertionGroupConfig {
-  assertions: ApiAssertionItemConfig[]
-  responseFormat?: string | null
-}
+export type ApiAssertionItemConfig = ApiRequestAssertionItemConfig
+export type ApiAssertionGroupConfig = ApiRequestAssertionGroupConfig & { assertions: ApiAssertionItemConfig[] }
 
 interface UseApiAssertionWorkspaceOptions {
   activeEditor: ComputedRef<EditorTab | null>
-  currentStep: ComputedRef<any>
+  currentStep: ComputedRef<ApiRunStepResult | null>
   clone: <T>(value: T) => T
   markDirty: () => void
 }

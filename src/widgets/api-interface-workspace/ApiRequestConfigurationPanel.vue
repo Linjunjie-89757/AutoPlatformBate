@@ -3,46 +3,48 @@ import ApiKeyValueTable from './ApiKeyValueTable.vue'
 import ApiRequestAuthPanel from './ApiRequestAuthPanel.vue'
 import ApiRequestBodyPanel from './ApiRequestBodyPanel.vue'
 import ApiRequestSettingsPanel from './ApiRequestSettingsPanel.vue'
-
-type AnyFn = (...args: any[]) => any
+import type { ApiKeyValueInput, ApiRequestBodyInput, ApiSchemaFieldInput } from '@/entities/api-automation'
+import type { ApiBodyLanguage, BodyJsonViewMode, BodyType } from './apiInterfaceTypes'
+import type { EditorTab } from './lib/useApiRequestEditor'
+import type { BatchAddTarget } from './lib/apiBatchAdd'
 
 defineProps<{
-  activeEditor: any
+  activeEditor: EditorTab
   saving?: boolean
   canEdit?: boolean
-  activeBodyLanguage: any
-  bodyModes: any[]
-  bodySchemaFields: any[]
-  paramTypeOptions: any[]
+  activeBodyLanguage: ApiBodyLanguage
+  bodyModes: Array<{ label: string; value: BodyType }>
+  bodySchemaFields: ApiSchemaFieldInput[]
+  paramTypeOptions: string[]
   currentDefinitionWorkspaceLabel: string
   currentEnvironmentName: string
   currentVariableSetName: string
-  schemaFieldDepth: AnyFn
-  schemaFieldName: AnyFn
-  schemaFieldTypeClass: AnyFn
-  schemaFieldType: AnyFn
-  schemaEditableValue: AnyFn
-  schemaFieldEnum: AnyFn
-  schemaFieldLimit: AnyFn
-  formatFileSize: AnyFn
-  markDirty: AnyFn
-  addRow: AnyFn
-  removeRow: AnyFn
-  setRowsEnabled: AnyFn
-  openBatchAdd: AnyFn
-  setBodyMode: AnyFn
-  generateBodySchemaFromJson: AnyFn
-  generateJsonFromBodySchema: AnyFn
-  updateSchemaRequired: AnyFn
-  updateSchemaFieldValue: AnyFn
-  handleFormFileChange: AnyFn
-  clearFormFile: AnyFn
-  handleBinaryFileChange: AnyFn
-  clearBinaryFile: AnyFn
+  schemaFieldDepth: (field: ApiSchemaFieldInput) => number
+  schemaFieldName: (field: ApiSchemaFieldInput) => string
+  schemaFieldTypeClass: (field: ApiSchemaFieldInput) => string
+  schemaFieldType: (field: ApiSchemaFieldInput) => string
+  schemaEditableValue: (value: unknown) => string
+  schemaFieldEnum: (field: ApiSchemaFieldInput) => string
+  schemaFieldLimit: (field: ApiSchemaFieldInput) => string
+  formatFileSize: (size?: number | null) => string
+  markDirty: () => void
+  addRow: (rows: ApiKeyValueInput[]) => void
+  removeRow: (rows: ApiKeyValueInput[], index: number) => void
+  setRowsEnabled: (rows: ApiKeyValueInput[], checked: unknown) => void
+  openBatchAdd: (target: BatchAddTarget) => void
+  setBodyMode: (mode: ApiRequestBodyInput['type']) => void
+  generateBodySchemaFromJson: () => void | Promise<void>
+  generateJsonFromBodySchema: () => void | Promise<void>
+  updateSchemaRequired: (field: ApiSchemaFieldInput, required: unknown) => void
+  updateSchemaFieldValue: (field: ApiSchemaFieldInput, key: 'description' | 'example' | 'defaultValue', value: string) => void
+  handleFormFileChange: (row: ApiKeyValueInput, event: Event) => void | Promise<void>
+  clearFormFile: (row: ApiKeyValueInput) => void
+  handleBinaryFileChange: (event: Event) => void | Promise<void>
+  clearBinaryFile: () => void
 }>()
 
 const activeBodyRawText = defineModel<string>('activeBodyRawText', { default: '' })
-const bodyJsonViewMode = defineModel<any>('bodyJsonViewMode')
+const bodyJsonViewMode = defineModel<BodyJsonViewMode>('bodyJsonViewMode', { default: 'json' })
 </script>
 
 <template>

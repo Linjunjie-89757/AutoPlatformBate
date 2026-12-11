@@ -1,23 +1,9 @@
 import type { ComputedRef } from 'vue'
 
-import type { ApiDefinitionDetail } from '@/entities/api-automation'
+import type { ApiDefinitionDetail, ApiRequestExtractorConfig } from '@/entities/api-automation'
 import type { EditorTab } from './useApiRequestEditor'
 
-export interface ApiExtractorConfig {
-  id?: string
-  name?: string
-  enabled?: boolean
-  source?: string
-  sourceType?: string
-  extractType?: string
-  expressionType?: string
-  expression?: string
-  variableName?: string
-  defaultValue?: string | null
-  required?: boolean
-  failOnMissing?: boolean
-  description?: string | null
-}
+export type ApiExtractorConfig = ApiRequestExtractorConfig
 
 interface UseApiExtractorWorkspaceOptions {
   activeEditor: ComputedRef<EditorTab | null>
@@ -26,7 +12,7 @@ interface UseApiExtractorWorkspaceOptions {
 
 export function useApiExtractorWorkspace(options: UseApiExtractorWorkspaceOptions) {
   function extractorRowsFor(detail: ApiDefinitionDetail): ApiExtractorConfig[] {
-    const rows = detail.extractors as ApiExtractorConfig[]
+    const rows = detail.extractors
     rows.forEach(normalizeExtractor)
     return rows
   }

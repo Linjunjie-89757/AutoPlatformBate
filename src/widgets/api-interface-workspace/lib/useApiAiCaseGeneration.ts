@@ -8,6 +8,8 @@ import {
   type ApiAiGeneratedCaseDraft,
   type ApiDefinitionCaseDetail,
   type ApiDefinitionCaseItem,
+  type ApiRequestAssertionConfig as ApiAssertionConfig,
+  type ApiRequestAssertionItemConfig as ApiAssertionItemConfig,
   type ApiRequestConfigInput,
   type ApiRunPayload,
   type SaveApiDefinitionCasePayload,
@@ -16,35 +18,14 @@ import { getRequestErrorMessage } from '@/shared/api/error'
 import type { AiCaseGenerationTabState, ApiAiGeneratedCaseResult } from '../apiInterfaceTypes'
 import type { ApiAiCaseBatchPayload, ApiAiCaseGenerationSubmitPayload } from '../apiAiCaseModuleTypes'
 import { aiCaseGenerationOptions } from './apiWorkspaceOptions'
+import {
+  normalizeAiGeneratedProcessors,
+  normalizeAiGeneratedRequestConfig,
+} from './apiAiCaseNormalization'
 import type { EditorTab } from './useApiRequestEditor'
 
 type ApiAiCaseGenerationStatus = 'idle' | 'running' | 'done' | 'failed'
 type ApiCaseDialogMode = 'create' | 'edit'
-
-interface ApiAssertionConfig {
-  assertionType?: string
-  type?: string
-  name?: string
-  enabled?: boolean
-  subject?: string
-  expression?: string
-  expectedValue?: string
-  script?: string | null
-  assertions?: ApiAssertionItemConfig[]
-  jsonPathAssertion?: { assertions?: ApiAssertionItemConfig[] }
-  xpathAssertion?: { assertions?: ApiAssertionItemConfig[] }
-  regexAssertion?: { assertions?: ApiAssertionItemConfig[] }
-  variableAssertionItems?: ApiAssertionItemConfig[]
-}
-
-interface ApiAssertionItemConfig {
-  enabled?: boolean
-  header?: string | null
-  variableName?: string | null
-  expression?: string | null
-  expectedValue?: string | null
-  description?: string | null
-}
 
 interface UseApiAiCaseGenerationOptions {
   workspaceCode: ComputedRef<string>
@@ -214,28 +195,6 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
       : `${cleanType} – ${cleanName}`
   }
 
-  function prettyJsonText(value: unknown) {
-    if (typeof value !== 'string') return value
-    const text = value.trim()
-    if (!text || (!text.startsWith('{') && !text.startsWith('['))) return value
-    try {
-      return JSON.stringify(JSON.parse(text), null, 2)
-    } catch {
-      return value
-    }
-  }
-
-  function normalizeAiGeneratedRequestConfig(config: ApiRequestConfigInput) {
-    const nextConfig = options.clone(config || options.emptyRequestConfig())
-    const body = nextConfig.body
-    if (body?.type === 'RAW_JSON') {
-      const formatted = prettyJsonText(body.jsonText || body.rawText || '')
-      body.jsonText = String(formatted || '')
-      body.rawText = String(formatted || '')
-    }
-    return nextConfig
-  }
-
   function hasMeaningfulAssertionItem(item: ApiAssertionItemConfig | null | undefined) {
     if (!item || item.enabled === false) return false
     return Boolean(
@@ -270,26 +229,15 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
     )
   }
 
-  function hasMeaningfulAiProcessor(processor: any) {
-    if (!processor || processor.enabled === false) return false
-    return Boolean(
-      processor.name
-      || processor.script
-      || processor.sql
-      || processor.expression
-      || processor.variableName
-      || processor.delayMs
-      || processor.processorType
-      || processor.type,
-    )
-  }
-
   function normalizeAiGeneratedDraft(draft: ApiAiGeneratedCaseDraft) {
     const nextDraft = options.clone(draft)
-    nextDraft.requestConfig = normalizeAiGeneratedRequestConfig(nextDraft.requestConfig || options.emptyRequestConfig())
-    nextDraft.assertions = (options.clone(nextDraft.assertions || []) as ApiAssertionConfig[]).filter(hasMeaningfulAiAssertion)
-    nextDraft.preProcessors = (options.clone(nextDraft.preProcessors || []) as any[]).filter(hasMeaningfulAiProcessor)
-    nextDraft.postProcessors = (options.clone(nextDraft.postProcessors || []) as any[]).filter(hasMeaningfulAiProcessor)
+    nextDraft.requestConfig = normalizeAiGeneratedRequestConfig(
+      options.clone(nextDraft.requestConfig || options.emptyRequestConfig()),
+      options.emptyRequestConfig(),
+    )
+    nextDraft.assertions = options.clone(nextDraft.assertions || []).filter(hasMeaningfulAiAssertion)
+    nextDraft.preProcessors = normalizeAiGeneratedProcessors(options.clone(nextDraft.preProcessors || []))
+    nextDraft.postProcessors = normalizeAiGeneratedProcessors(options.clone(nextDraft.postProcessors || []))
     return nextDraft
   }
 
@@ -317,7 +265,10 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
     nextDraft.type = nextDraft.type || target.draft.type
     nextDraft.typeKey = nextDraft.typeKey || target.draft.typeKey
     nextDraft.expected = nextDraft.expected || target.draft.expected
-    nextDraft.requestConfig = normalizeAiGeneratedRequestConfig(nextDraft.requestConfig || target.draft.requestConfig || options.emptyRequestConfig())
+    nextDraft.requestConfig = normalizeAiGeneratedRequestConfig(
+      options.clone(nextDraft.requestConfig || target.draft.requestConfig || options.emptyRequestConfig()),
+      options.emptyRequestConfig(),
+    )
     target.draft = nextDraft
     target.status = 'pending'
     target.message = null

@@ -4,16 +4,55 @@ import { computed, ref, watch } from 'vue'
 import { ChevronDown, ChevronUp, Code2, Copy, Database, FileText, Hash, Plus, Server, Shield, Timer, Trash2, Variable } from '@lucide/vue'
 
 import { configApi, type DbConnectionItem } from '@/entities/config'
+import type {
+  ApiRequestAssertionConfig,
+  ApiRequestAssertionGroupConfig,
+  ApiRequestAssertionItemConfig,
+  ApiRequestProcessorConfig,
+  ApiRequestProcessorExtractItem,
+  ApiRequestProcessorSqlExtractParam,
+} from '@/entities/api-automation'
 import ApiCodeEditor from '@/widgets/api-interface-workspace/ApiCodeEditor.vue'
 import ApiFastExtractionDrawer from '@/widgets/api-interface-workspace/ApiFastExtractionDrawer.vue'
-import type { FastExtractionConfig, FastExtractionMode } from '@/widgets/api-interface-workspace/fastExtraction'
+import type {
+  FastExtractionConfig,
+  FastExtractionExpressionRule,
+  FastExtractionMode,
+  FastExtractionResponseFormat,
+} from '@/widgets/api-interface-workspace/fastExtraction'
 
 import ScenarioRequestAssertionPanel from './ScenarioRequestAssertionPanel.vue'
 import ScenarioRequestProcessorPanel from './ScenarioRequestProcessorPanel.vue'
 
 type EditorKind = 'processor' | 'assertion'
 type ProcessorStage = 'pre' | 'post'
-type LooseConfig = Record<string, any>
+interface LooseConfig extends ApiRequestAssertionConfig, ApiRequestProcessorConfig {
+  header?: string | null
+  jsonPathAssertion?: AdvancedAssertionGroup
+  xpathAssertion?: AdvancedAssertionGroup
+  regexAssertion?: AdvancedAssertionGroup
+  assertions?: AdvancedAssertionItem[]
+  variableAssertionItems?: AdvancedAssertionItem[]
+  extractors?: AdvancedExtractItem[]
+}
+
+type AdvancedAssertionItem = ApiRequestAssertionItemConfig & {
+  header?: string | null
+  variableName?: string | null
+  responseFormat?: string | null
+  expressionMatchingRule?: string | null
+  resultMatchingRule?: string | null
+  resultMatchingRuleNum?: number | null
+}
+
+type AdvancedAssertionGroup = Omit<ApiRequestAssertionGroupConfig, 'assertions'> & {
+  assertions?: AdvancedAssertionItem[]
+}
+
+type AdvancedExtractItem = ApiRequestProcessorExtractItem & {
+  expressionMatchingRule?: string | null
+  responseFormat?: string | null
+}
 
 const PROCESSOR_LABELS: Record<string, string> = {
   SCRIPT: '脚本处理器',
@@ -79,7 +118,7 @@ const RESPONSE_TIME_PRESETS = [
 ]
 
 const props = withDefaults(defineProps<{
-  modelValue: unknown[]
+  modelValue: LooseConfig[]
   kind: EditorKind
   stage?: ProcessorStage
   workspaceCode?: string
@@ -92,7 +131,7 @@ const props = withDefaults(defineProps<{
 })
 
 const emit = defineEmits<{
-  'update:modelValue': [value: unknown[]]
+  'update:modelValue': [value: LooseConfig[]]
 }>()
 
 const activeId = ref('')
@@ -100,7 +139,7 @@ const databaseConnectionOptions = ref<Array<Pick<DbConnectionItem, 'id' | 'conne
 let databaseRequestId = 0
 
 const rows = computed<LooseConfig[]>({
-  get: () => props.modelValue as LooseConfig[],
+  get: () => props.modelValue,
   set: value => emit('update:modelValue', value),
 })
 const scenarioProcessor = computed(() => props.scenarioRequest && props.kind === 'processor')
@@ -153,8 +192,8 @@ const activeFastExtractionConfig = computed<FastExtractionConfig>(() => {
     return {
       expression: extractor?.expression || defaultFastExpression(extractor?.extractType),
       extractType: normalizeFastMode(extractor?.extractType),
-      expressionMatchingRule: extractor?.expressionMatchingRule || 'EXPRESSION',
-      responseFormat: extractor?.responseFormat || (extractor?.extractType === 'X_PATH' ? 'XML' : 'JSON'),
+      expressionMatchingRule: normalizeFastExpressionRule(extractor?.expressionMatchingRule),
+      responseFormat: normalizeFastResponseFormat(extractor?.responseFormat),
     }
   }
   const group = activeBodyGroup(row)
@@ -162,7 +201,7 @@ const activeFastExtractionConfig = computed<FastExtractionConfig>(() => {
   return {
     expression: item?.expression || defaultFastExpression(row.assertionBodyType),
     extractType: normalizeFastMode(row.assertionBodyType),
-    responseFormat: group?.responseFormat || (row.assertionBodyType === 'X_PATH' ? 'XML' : 'JSON'),
+    responseFormat: normalizeFastResponseFormat(group?.responseFormat),
   }
 })
 
@@ -175,7 +214,7 @@ watch(
       return
     }
     if (!activeId.value || !value.some(row => row.id === activeId.value)) {
-      activeId.value = value[0].id
+      activeId.value = value[0].id || ''
     }
   },
   { immediate: true },
@@ -345,7 +384,7 @@ function defaultAssertionExpression(type?: string | null) {
   return '$.data'
 }
 
-function normalizeAssertionItem(item: LooseConfig) {
+function normalizeAssertionItem(item: AdvancedAssertionItem): AdvancedAssertionItem {
   return createAssertionItem({
     ...item,
     condition: normalizeCondition(item.condition),
@@ -353,7 +392,7 @@ function normalizeAssertionItem(item: LooseConfig) {
   })
 }
 
-function normalizeAssertionGroup(group: LooseConfig | undefined, assertion: LooseConfig, type: 'JSON_PATH' | 'X_PATH' | 'REGEX', rawType?: string | null) {
+function normalizeAssertionGroup(group: AdvancedAssertionGroup | undefined, assertion: LooseConfig, type: 'JSON_PATH' | 'X_PATH' | 'REGEX', rawType?: string | null): AdvancedAssertionGroup {
   const normalizedRawType = String(rawType || '').toUpperCase()
   const isLegacyJson = type === 'JSON_PATH' && ['JSON_PATH', 'JSONPATH', 'BODY_JSONPATH_EQUALS', 'BODY_JSONPATH_CONTAINS'].includes(normalizedRawType)
   if (group?.assertions?.length) {
@@ -418,7 +457,7 @@ function selectDatabaseConnection(value: string | number | null | undefined) {
     row.dataSourceId = connection?.id ?? null
     row.dataSourceName = connection?.connectionName ?? ''
   } else {
-    row.dataSourceName = value ?? ''
+    row.dataSourceName = value == null ? '' : String(value)
   }
 }
 
@@ -463,7 +502,7 @@ function addByCommand(command: string | number | object) {
   const type = String(command)
   const row = props.kind === 'assertion' ? createAssertion(type, rows.value.length) : createProcessor(type)
   updateRows([...rows.value, row])
-  activeId.value = row.id
+  activeId.value = row.id || ''
 }
 
 function duplicateRow(index: number) {
@@ -475,7 +514,7 @@ function duplicateRow(index: number) {
   const nextRows = [...rows.value]
   nextRows.splice(index + 1, 0, copied)
   updateRows(nextRows)
-  activeId.value = copied.id
+  activeId.value = copied.id || ''
 }
 
 function removeRow(index: number) {
@@ -497,7 +536,7 @@ function moveRow(index: number, delta: -1 | 1) {
   updateRows(nextRows)
 }
 
-function createAssertionItem(seed: LooseConfig = {}) {
+function createAssertionItem(seed: Partial<AdvancedAssertionItem> = {}): AdvancedAssertionItem {
   return {
     enabled: true,
     condition: 'EQUALS',
@@ -506,7 +545,28 @@ function createAssertionItem(seed: LooseConfig = {}) {
   }
 }
 
-function createExtractItem(seed: LooseConfig = {}) {
+function assertionItemsFor(row: LooseConfig): AdvancedAssertionItem[] {
+  return row.assertions ?? (row.assertions = [])
+}
+
+function variableAssertionItemsFor(row: LooseConfig): AdvancedAssertionItem[] {
+  return row.variableAssertionItems ?? (row.variableAssertionItems = [])
+}
+
+function bodyAssertionItemsFor(row: LooseConfig): AdvancedAssertionItem[] {
+  const group = activeBodyGroup(row)
+  return group ? (group.assertions ?? (group.assertions = [])) : []
+}
+
+function processorExtractParamsFor(row: LooseConfig): ApiRequestProcessorSqlExtractParam[] {
+  return row.extractParams ?? (row.extractParams = [])
+}
+
+function processorExtractorsFor(row: LooseConfig): AdvancedExtractItem[] {
+  return row.extractors ?? (row.extractors = [])
+}
+
+function createExtractItem(seed: Partial<AdvancedExtractItem> = {}): AdvancedExtractItem {
   return {
     id: createId('extract-item'),
     enabled: true,
@@ -521,28 +581,37 @@ function createExtractItem(seed: LooseConfig = {}) {
   }
 }
 
-function addItem(items: LooseConfig[], seed: LooseConfig = {}) {
+function addItem(items: AdvancedAssertionItem[], seed: Partial<AdvancedAssertionItem> = {}) {
   items.push(createAssertionItem(seed))
 }
 
-function removeItem(items: LooseConfig[], index: number, seed: LooseConfig = {}) {
+function removeItem(items: AdvancedAssertionItem[], index: number, seed: Partial<AdvancedAssertionItem> = {}) {
   items.splice(index, 1)
   if (!items.length) items.push(createAssertionItem(seed))
 }
 
-function activeBodyGroup(assertion: LooseConfig) {
+function activeBodyGroup(assertion: LooseConfig): AdvancedAssertionGroup | undefined {
   if (assertion.assertionBodyType === 'X_PATH') return assertion.xpathAssertion
   if (assertion.assertionBodyType === 'REGEX') return assertion.regexAssertion
   return assertion.jsonPathAssertion
 }
 
-function normalizeFastMode(value: string | undefined): FastExtractionMode {
+function normalizeFastExpressionRule(value?: string | null): FastExtractionExpressionRule {
+  return value === 'GROUP' ? 'GROUP' : 'EXPRESSION'
+}
+
+function normalizeFastResponseFormat(value?: string | null): FastExtractionResponseFormat {
+  if (value === 'HTML' || value === 'XML') return value
+  return 'JSON'
+}
+
+function normalizeFastMode(value?: string | null): FastExtractionMode {
   if (value === 'X_PATH') return 'X_PATH'
   if (value === 'REGEX') return 'REGEX'
   return 'JSON_PATH'
 }
 
-function defaultFastExpression(value: string | undefined) {
+function defaultFastExpression(value?: string | null) {
   if (value === 'X_PATH') return '/root'
   if (value === 'REGEX') return '.+'
   return '$'
@@ -632,8 +701,8 @@ function toIndex(index: string | number) {
           role="button"
           tabindex="0"
           :class="['api-case-advanced-list-item', { active: activeId === row.id }]"
-          @click="activeId = row.id"
-          @keydown.enter.prevent="activeId = row.id"
+          @click="activeId = row.id || ''"
+          @keydown.enter.prevent="activeId = row.id || ''"
         >
           <span class="api-case-advanced-list-main">
             <button
@@ -735,12 +804,12 @@ function toIndex(index: string | number) {
                   <span>写入变量名</span>
                   <span></span>
                 </div>
-                <div v-for="(param, index) in activeRow.extractParams" :key="`${activeRow.id}-sql-${index}`" class="sql-extract-row">
+                <div v-for="(param, index) in processorExtractParamsFor(activeRow)" :key="`${activeRow.id}-${index}`" class="sql-extract-row">
                   <el-input v-model="param.value" placeholder="列名" />
                   <el-input v-model="param.key" placeholder="写入变量名" />
-                  <button type="button" class="sql-extract-delete" aria-label="删除映射" title="删除映射" @click="activeRow.extractParams.splice(toIndex(index), 1)"><Trash2 :size="12" /></button>
+                  <button type="button" class="sql-extract-delete" aria-label="删除映射" title="删除映射" @click="processorExtractParamsFor(activeRow).splice(toIndex(index), 1)"><Trash2 :size="12" /></button>
                 </div>
-                <button type="button" class="add-row-button" @click="activeRow.extractParams.push({ key: '', value: '', enabled: true })"><Plus :size="11" />添加列映射</button>
+                <button type="button" class="add-row-button" @click="processorExtractParamsFor(activeRow).push({ key: '', value: '', enabled: true })"><Plus :size="11" />添加列映射</button>
               </div>
             </div>
             <label class="span-2 sql-result-variable"><span>完整结果变量 <em>(选填)</em></span><el-input v-model="activeRow.resultVariable" placeholder="将查询结果数组整体存入此变量，如 sql_rows" /></label>
@@ -761,7 +830,7 @@ function toIndex(index: string | number) {
           </div>
 
           <div v-else class="api-case-advanced-extract">
-            <template v-for="(item, index) in activeRow.extractors.slice(0, 1)" :key="item.id || index">
+            <template v-for="(item, index) in processorExtractorsFor(activeRow).slice(0, 1)" :key="item.id || index">
               <div class="api-case-advanced-field-block">
                 <div class="api-case-advanced-field-label">提取方式</div>
                 <div class="api-case-advanced-segmented">
@@ -799,13 +868,13 @@ function toIndex(index: string | number) {
               <span>期望值</span>
               <span></span>
             </div>
-            <div v-for="(item, index) in activeRow.assertions" :key="index" class="response-header-grid response-header-row">
+            <div v-for="(item, index) in assertionItemsFor(activeRow)" :key="index" class="response-header-grid response-header-row">
               <el-input v-model="item.header" placeholder="响应头名称" />
               <el-select :suffix-icon="AppSelectChevron" v-model="item.condition"><el-option v-for="option in CONDITION_OPTIONS" :key="option.value" :label="option.label" :value="option.value" /></el-select>
               <el-input v-model="item.expectedValue" placeholder="期望值" />
-              <button type="button" class="response-header-delete" aria-label="删除响应头断言" title="删除" @click="removeItem(activeRow.assertions, toIndex(index), { header: '', condition: 'EQUALS', expectedValue: '' })"><Trash2 :size="12" /></button>
+              <button type="button" class="response-header-delete" aria-label="删除响应头断言" title="删除" @click="removeItem(assertionItemsFor(activeRow), toIndex(index), { header: '', condition: 'EQUALS', expectedValue: '' })"><Trash2 :size="12" /></button>
             </div>
-            <button type="button" class="response-header-add add-row-button" @click="addItem(activeRow.assertions, { header: '' })"><Plus :size="11" />添加项</button>
+            <button type="button" class="response-header-add add-row-button" @click="addItem(assertionItemsFor(activeRow), { header: '' })"><Plus :size="11" />添加项</button>
           </div>
 
           <div v-else-if="activeRow.assertionType === 'RESPONSE_BODY'" class="response-body-panel">
@@ -824,13 +893,13 @@ function toIndex(index: string | number) {
                 <span>期望值</span>
                 <span></span>
               </div>
-              <div v-for="(item, index) in activeBodyGroup(activeRow).assertions" :key="index" class="response-body-grid response-body-row">
+              <div v-for="(item, index) in bodyAssertionItemsFor(activeRow)" :key="index" class="response-body-grid response-body-row">
                 <el-input v-model="item.expression" placeholder="表达式" />
               <el-select :suffix-icon="AppSelectChevron" v-model="item.condition"><el-option v-for="option in CONDITION_OPTIONS" :key="option.value" :label="option.label" :value="option.value" /></el-select>
               <el-input v-model="item.expectedValue" placeholder="期望值" />
-                <button type="button" class="response-body-delete" aria-label="删除响应体断言" title="删除" @click="removeItem(activeBodyGroup(activeRow).assertions, toIndex(index), { expression: '$.data' })"><Trash2 :size="12" /></button>
+                <button type="button" class="response-body-delete" aria-label="删除响应体断言" title="删除" @click="removeItem(bodyAssertionItemsFor(activeRow), toIndex(index), { expression: '$.data' })"><Trash2 :size="12" /></button>
               </div>
-              <button type="button" class="response-body-add add-row-button" @click="addItem(activeBodyGroup(activeRow).assertions, { expression: '$.data' })"><Plus :size="11" />添加项</button>
+              <button type="button" class="response-body-add add-row-button" @click="addItem(bodyAssertionItemsFor(activeRow), { expression: '$.data' })"><Plus :size="11" />添加项</button>
             </div>
           </div>
 
@@ -866,13 +935,13 @@ function toIndex(index: string | number) {
               <span>期望值</span>
               <span></span>
             </div>
-            <div v-for="(item, index) in activeRow.variableAssertionItems" :key="index" class="variable-assertion-grid variable-assertion-row">
+            <div v-for="(item, index) in variableAssertionItemsFor(activeRow)" :key="index" class="variable-assertion-grid variable-assertion-row">
               <el-input v-model="item.variableName" placeholder="变量名" />
               <el-select :suffix-icon="AppSelectChevron" v-model="item.condition"><el-option v-for="option in CONDITION_OPTIONS" :key="option.value" :label="option.label" :value="option.value" /></el-select>
               <el-input v-model="item.expectedValue" placeholder="期望值" />
-              <button type="button" class="variable-assertion-delete" aria-label="删除变量断言" title="删除" @click="removeItem(activeRow.variableAssertionItems, toIndex(index), { variableName: '', condition: 'NOT_EMPTY' })"><Trash2 :size="12" /></button>
+              <button type="button" class="variable-assertion-delete" aria-label="删除变量断言" title="删除" @click="removeItem(variableAssertionItemsFor(activeRow), toIndex(index), { variableName: '', condition: 'NOT_EMPTY' })"><Trash2 :size="12" /></button>
             </div>
-            <button type="button" class="variable-assertion-add add-row-button" @click="addItem(activeRow.variableAssertionItems, { variableName: '', condition: 'NOT_EMPTY' })"><Plus :size="11" />添加变量</button>
+            <button type="button" class="variable-assertion-add add-row-button" @click="addItem(variableAssertionItemsFor(activeRow), { variableName: '', condition: 'NOT_EMPTY' })"><Plus :size="11" />添加变量</button>
           </div>
 
           <div v-else class="api-case-advanced-code-panel is-assertion-script">

@@ -18,6 +18,12 @@ output/
 # Playwright CLI artifacts
 .playwright-cli/
 
+# Local Figma and browser inspection artifacts
+.tmp-figma-*.png
+.tmp-workbench-design-*.png
+JSON.stringify*
+.codex-runner-backup-*/
+
 # Local Runner release artifacts
 release/local-runner/portable*/
 release/local-runner/*.zip

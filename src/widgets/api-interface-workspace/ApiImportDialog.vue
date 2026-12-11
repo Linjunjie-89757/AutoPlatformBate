@@ -11,9 +11,10 @@ import {
 } from '@lucide/vue'
 
 import AppDialog from '@/shared/ui/app-dialog/AppDialog.vue'
+import type { ApiDefinitionImportMode } from '@/entities/api-automation'
+import type { ApiImportInputMode } from './apiInterfaceTypes'
 
-type ApiImportMode = 'swagger' | 'postman' | 'har'
-type ApiImportInputMode = 'url' | 'file'
+type ApiImportMode = ApiDefinitionImportMode
 
 interface ImportModuleOption {
   label: string
