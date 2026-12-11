@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, toRaw, watch } from 'vue'
 import {
-  ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Clock, Copy, Database, Edit2, FileText, Filter, Globe, GripVertical, Layers,
+  ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Clock, Copy, Edit2, FileText, Filter, Globe, GripVertical, Layers,
   Link2, MoreHorizontal, Play, Plus, Repeat, Save, Search, Settings, Shield, Terminal, Trash2,
-  Upload, X,
+  X,
 } from '@lucide/vue'
 import { ElMessage } from 'element-plus'
 import { useRouter } from 'vue-router'
@@ -16,8 +16,6 @@ import {
   type ApiScenarioItem,
   type ApiScenarioModuleItem,
   type ApiScenarioStep,
-  type ApiScenarioTestDatasetDetail,
-  type ApiScenarioTestDatasetSavePayload,
   type SaveApiScenarioPayload,
 } from '@/entities/api-automation'
 import {
@@ -48,8 +46,24 @@ import {
   type ScenarioResourceSelection,
   type ScenarioResult,
 } from './lib/apiScenarioStepRequestUtils'
+import {
+  buildScenarioTestDatasetPayload,
+  getScenarioTestDatasetColumnWidth,
+  getVisibleScenarioTestDatasetRows,
+  hasInvalidScenarioTestDatasetRows,
+  isScenarioTestDatasetCellInvalid,
+  mapScenarioTestDataset,
+  appendScenarioTestDatasetColumn,
+  appendScenarioTestDatasetRow,
+  removeScenarioTestDatasetColumn,
+  removeScenarioTestDatasetRow,
+  toggleScenarioTestDatasetRow,
+  type DatasetColumnDefinition,
+  type ScenarioTestDataset,
+} from './lib/apiScenarioTestDataset'
 import ApiScenarioCustomRequestDrawer from './ApiScenarioCustomRequestDrawer.vue'
 import ApiScenarioSettingsPanel from './ApiScenarioSettingsPanel.vue'
+import ApiScenarioTestDataPanel from './ApiScenarioTestDataPanel.vue'
 import ScenarioConditionStepDrawer from '@/features/api-case-create-edit/ScenarioConditionStepDrawer.vue'
 import ScenarioLoopStepDrawer from '@/features/api-case-create-edit/ScenarioLoopStepDrawer.vue'
 import ScenarioSimpleStepDrawer from '@/features/api-case-create-edit/ScenarioSimpleStepDrawer.vue'
@@ -116,26 +130,7 @@ type Scenario = {
   source?: ApiScenarioDetail | ApiScenarioItem
 }
 
-type Dataset = {
-  id: string | number
-  name: string
-  description?: string
-  enabled: boolean
-  columns: string[]
-  columnDefinitions?: DatasetColumnDefinition[]
-  rows: string[][]
-  rowEnabled: boolean[]
-  source?: ApiScenarioTestDatasetDetail
-}
-
-type DatasetColumnType = 'STRING' | 'NUMBER' | 'BOOLEAN' | 'JSON'
-
-type DatasetColumnDefinition = {
-  name: string
-  key: string
-  type: DatasetColumnType
-  required: boolean
-}
+type Dataset = ScenarioTestDataset
 
 const stepTypeConfig: Record<StepType, { label: string; description: string; color: string; background: string; icon: unknown }> = {
   custom: { label: '自定义', description: '配置自定义 HTTP 请求', color: '#165dff', background: '#e8f3ff', icon: Globe },
@@ -310,25 +305,12 @@ const isNewScenario = computed(() => activeScenario.value?.persistedId == null)
 const activeScenarioAuthor = computed(() => currentUser.value?.displayName || currentUser.value?.username || '当前用户')
 const activeScenarioUpdatedAt = computed(() => formatDateTime(activeScenario.value?.source?.updatedAt) || '尚未保存')
 // Compatibility aliases keep the inactive legacy markup type-safe while its visual state is replaced below.
-const editingScenario = activeScenario
 const datasetColumns = computed(() => activeDataset.value?.columns || [])
-const datasetRows = computed(() => activeDataset.value?.rows || [])
 function datasetColumnWidth(columnIndex: number) {
-  const dataset = activeDataset.value
-  if (!dataset) return '160px'
-  const column = dataset.columnDefinitions?.[columnIndex]
-  const values = dataset.rows.slice(0, 100).map(row => row[columnIndex] || '')
-  const contentWidth = Math.max(...[column?.name || dataset.columns[columnIndex] || '', ...values]
-    .map(value => Array.from(value).reduce((width, char) => width + (/[^\x00-\xff]/.test(char) ? 12 : 7), 0)))
-  return `${Math.min(320, Math.max(120, contentWidth + 48))}px`
+  return activeDataset.value ? getScenarioTestDatasetColumnWidth(activeDataset.value, columnIndex) : '160px'
 }
 const visibleDatasetRows = computed(() => {
-  const dataset = activeDataset.value
-  if (!dataset) return []
-  const query = datasetSearch.value.trim().toLocaleLowerCase()
-  return dataset.rows
-    .map((values, index) => ({ values, index, enabled: dataset.rowEnabled[index] !== false }))
-    .filter(({ values }) => !query || values.some(value => value.toLocaleLowerCase().includes(query)))
+  return getVisibleScenarioTestDatasetRows(activeDataset.value, datasetSearch.value)
 })
 const filteredScenarios = computed(() => scenarios.value)
 const pagedScenarios = computed(() => scenarios.value)
@@ -429,38 +411,12 @@ function mapScenario(item: ApiScenarioItem | ApiScenarioDetail): Scenario {
   }
 }
 
-function mapDataset(item: ApiScenarioTestDatasetDetail): Dataset {
-  const columns = item.columns.map(column => column.name)
-  return {
-    id: item.id,
-    name: item.datasetName,
-    description: '',
-    enabled: item.enabled,
-    columns,
-    columnDefinitions: item.columns.map(column => ({
-      name: column.name,
-      key: column.name,
-      type: 'STRING',
-      required: typeof column.required === 'boolean'
-        ? column.required
-        : column.name === (item.caseDescColumn || columns[0]),
-    })),
-    rows: item.rows.map(row => columns.map(column => row.values[column] ?? '')),
-    rowEnabled: item.rows.map(() => true),
-    source: item,
-  }
-}
-
-function datasetCellIsRequired(dataset: Dataset, columnIndex: number) {
-  return Boolean(dataset.columnDefinitions?.[columnIndex]?.required)
-}
-
 function datasetCellIsInvalid(dataset: Dataset, rowIndex: number, columnIndex: number) {
-  return datasetCellIsRequired(dataset, columnIndex) && !String(dataset.rows[rowIndex]?.[columnIndex] || '').trim()
+  return isScenarioTestDatasetCellInvalid(dataset, rowIndex, columnIndex)
 }
 
 function hasInvalidDatasetRows(dataset: Dataset) {
-  return dataset.rows.some((_, rowIndex) => dataset.columns.some((_, columnIndex) => datasetCellIsInvalid(dataset, rowIndex, columnIndex)))
+  return hasInvalidScenarioTestDatasetRows(dataset)
 }
 
 function scenarioStepType(type: StepType): ApiScenarioStep['stepType'] {
@@ -794,7 +750,7 @@ async function loadScenarioDatasets(item: Scenario) {
     const details = await Promise.all(summaries.map(summary => (
       apiAutomationApi.getScenarioTestDataset(item.workspaceCode, item.persistedId as number, summary.id)
     )))
-    datasets.value = details.map(mapDataset)
+    datasets.value = details.map(mapScenarioTestDataset)
     selectedDataset.value = datasets.value[0]?.id ?? null
   } catch (error) {
     datasets.value = []
@@ -996,22 +952,6 @@ function validateScenarioBeforeSave(item: Scenario) {
   return true
 }
 
-function buildDatasetPayload(dataset: Dataset): ApiScenarioTestDatasetSavePayload {
-  const columns = dataset.columns.map(column => column.trim()).filter(Boolean)
-  return {
-    datasetName: dataset.name.trim() || '未命名数据集',
-    enabled: dataset.enabled,
-    sourceType: dataset.source?.sourceType || 'MANUAL',
-    sourceFileId: dataset.source?.sourceFileId ?? null,
-    caseDescColumn: dataset.source?.caseDescColumn || columns[0] || null,
-    columns: columns.map((name, index) => ({ name, required: dataset.columnDefinitions?.[index]?.required ?? index === 0 })),
-    rows: dataset.rows.map((row, rowIndex) => ({
-      rowIndex: rowIndex + 1,
-      values: Object.fromEntries(columns.map((column, columnIndex) => [column, row[columnIndex] ?? ''])),
-    })),
-  }
-}
-
 async function saveScenarioDatasets(item: Scenario): Promise<boolean> {
   if (!item.persistedId) return true
   if (datasets.value.some(hasInvalidDatasetRows)) {
@@ -1020,14 +960,14 @@ async function saveScenarioDatasets(item: Scenario): Promise<boolean> {
   }
   const previousDefinitions = new Map(datasets.value.map(dataset => [dataset.name, dataset.columnDefinitions || []]))
   const savedDatasets = await Promise.all(datasets.value.map((dataset) => {
-    const payload = buildDatasetPayload(dataset)
+    const payload = buildScenarioTestDatasetPayload(dataset)
     if (dataset.source?.id) {
       return apiAutomationApi.updateScenarioTestDataset(item.workspaceCode, item.persistedId as number, dataset.source.id, payload)
     }
     return apiAutomationApi.createScenarioTestDataset(item.workspaceCode, item.persistedId as number, payload)
   }))
   datasets.value = savedDatasets.map(item => {
-    const mapped = mapDataset(item)
+    const mapped = mapScenarioTestDataset(item)
     const definitions = previousDefinitions.get(mapped.name)
     if (definitions?.length) {
       mapped.columnDefinitions = mapped.columns.map((name, index) => definitions.find(column => column.name === name || column.key === name) || {
@@ -1888,26 +1828,20 @@ function saveDatasetColumn() {
     ElMessage.warning('变量 Key 不能重复')
     return
   }
-  dataset.columns.push(name)
-  dataset.columnDefinitions ||= dataset.columns.slice(0, -1).map(column => ({ name: column, key: column, type: 'STRING', required: false }))
-  dataset.columnDefinitions.push({ ...datasetColumnDraft.value, name, key })
-  dataset.rows.forEach(row => row.push(''))
+  appendScenarioTestDatasetColumn(dataset, { ...datasetColumnDraft.value, name, key })
   datasetColumnDialogOpen.value = false
 }
 
 function removeDatasetColumn(index: number) {
   const dataset = activeDataset.value
-  if (!dataset || dataset.columns.length === 1) return
-  dataset.columns.splice(index, 1)
-  dataset.columnDefinitions?.splice(index, 1)
-  dataset.rows.forEach(row => row.splice(index, 1))
+  if (!dataset) return
+  removeScenarioTestDatasetColumn(dataset, index)
 }
 
 function addDatasetRow() {
   const dataset = activeDataset.value
   if (dataset) {
-    dataset.rows.push(dataset.columns.map(() => ''))
-    dataset.rowEnabled.push(true)
+    appendScenarioTestDatasetRow(dataset)
     ElMessage.success('已添加 1 行空白数据')
   }
 }
@@ -1915,14 +1849,13 @@ function addDatasetRow() {
 function removeDatasetRow(index: number) {
   const dataset = activeDataset.value
   if (dataset) {
-    dataset.rows.splice(index, 1)
-    dataset.rowEnabled.splice(index, 1)
+    removeScenarioTestDatasetRow(dataset, index)
   }
 }
 
 function toggleDatasetRow(index: number) {
   const dataset = activeDataset.value
-  if (dataset) dataset.rowEnabled[index] = dataset.rowEnabled[index] === false
+  if (dataset) toggleScenarioTestDatasetRow(dataset, index)
 }
 
 function resultLabel(result: ScenarioResult) {
@@ -2145,21 +2078,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
             <button :class="{ 'is-active': activeEditorTab === 'settings' }" type="button" @click="activeEditorTab = 'settings'">设置</button>
             <button :class="{ 'is-active': activeEditorTab === 'history' }" type="button" @click="activeEditorTab = 'history'">运行历史</button>
           </nav>
-          <div v-if="false" class="figma-api-scenarios__steps">
-            <div class="figma-api-scenarios__scene-info"><div><select class="app-native-select"><option>P1</option></select><input :value="editingScenario?.name" /></div><p>由 Codex 根据获客中心低风险新增编辑删除接口生成的可重复闭环场景。</p><small>X-MAN · 更新于 2026-07-14 · 获客中心</small></div>
-            <div class="figma-api-scenarios__steps-toolbar"><p>共 <b>10</b> 个步骤</p><div><button type="button">导入步骤</button><button type="button">+ 添加步骤</button></div></div>
-            <div class="figma-api-scenarios__step-list"><div v-for="(label, index) in ['引用场景 登录', '脚本操作 生成本次测试数据', 'POST 新增产品', 'POST 查询并提取 ID', 'PUT 编辑产品', 'DELETE 删除产品']" :key="label" class="figma-api-scenarios__step-row"><span>{{ index + 1 }}</span><b :class="{ 'is-script': index === 1, 'is-scene': index === 0 }">{{ index === 0 ? '引用场景' : index === 1 ? '脚本' : '自定义' }}</b><p>{{ label }}</p><button type="button">...</button></div><button class="figma-api-scenarios__add-step" type="button"><Plus />添加测试步骤</button></div>
-          </div>
-          <div v-else-if="false" class="figma-api-scenarios__test-data">
-            <aside class="figma-api-scenarios__dataset-list"><div class="figma-api-scenarios__dataset-list-head"><b>数据集列表</b><button type="button"><Plus /></button></div><button v-for="dataset in datasets" :key="dataset.id" :class="{ 'is-active': selectedDataset === dataset.id }" type="button" @click="selectedDataset = dataset.id"><i :class="{ 'is-on': dataset.enabled }"><span /></i><span><b>{{ dataset.name }}</b><small>{{ dataset.rows }} 行数据</small></span><em>...</em></button></aside>
-            <section class="figma-api-scenarios__dataset-editor"><header><b>注册测试数据集</b><div><button type="button">导入 CSV</button><button type="button">导入 JSON</button><i /><button type="button">导出 CSV</button><button type="button">添加变量列</button><button class="is-primary" type="button"><Plus />添加数据行</button></div></header><div class="figma-api-scenarios__dataset-table-scroll"><table><thead><tr><th>#</th><th v-for="column in datasetColumns" :key="column">{{ column }} <button type="button" aria-label="删除列"><Trash2 /></button></th><th /></tr></thead><tbody><tr v-for="(row, index) in datasetRows" :key="row[1]"><td>{{ index + 1 }}</td><td v-for="cell in row" :key="cell"><input :value="cell" /></td><td><button type="button" aria-label="删除行"><Trash2 /></button></td></tr></tbody></table></div></section>
-          </div>
-          <div v-else-if="false" class="figma-api-scenarios__settings">
-            <div><p><b>失败后继续执行</b><span>单步失败后继续执行后续步骤</span></p><button class="is-on" type="button"><i /></button></div>
-            <div><p><b>全局超时时间 (ms)</b><span>整个场景的最大执行时间</span></p><input value="30000" /></div>
-            <div><p><b>步骤失败重试次数</b><span>单步失败时自动重试次数，0 表示不重试</span></p><input value="0" /></div>
-            <div><p><b>步骤间默认等待 (ms)</b><span>每个步骤执行前的默认等待时间</span></p><input value="0" /></div>
-          </div>
           <div v-if="activeEditorTab === 'steps'" class="figma-api-scenarios__steps">
             <div class="figma-api-scenarios__scene-info" :class="{ 'has-description': Boolean(activeScenario.description) }">
               <div>
@@ -2243,57 +2161,41 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
             </div>
             <div v-else class="figma-api-scenarios__step-empty"><Layers /><p>还没有步骤，点击添加开始编排</p><button v-if="canEdit || isNewScenario" type="button" @click="showAddStep = true"><Plus />添加步骤</button></div>
             </div>
-          <div v-else-if="activeEditorTab === 'test-data'" class="figma-api-scenarios__test-data">
-            <aside class="figma-api-scenarios__dataset-list">
-              <div class="figma-api-scenarios__dataset-list-head">
-                <div><b>数据集</b><small>单次运行仅使用一个数据集</small></div>
-                <button type="button" title="新建数据集" aria-label="新建数据集" @click="addDataset()"><Plus /></button>
-              </div>
-              <div v-for="dataset in datasets" :key="dataset.id" :class="{ 'is-active': selectedDataset === dataset.id }" class="figma-api-scenarios__dataset-item">
-                <button type="button" @click="selectedDataset = dataset.id; datasetSearch = ''">
-                  <AppSwitch :model-value="dataset.enabled" label="启用数据集" size="compact" @click.stop @update:model-value="setDatasetEnabled(dataset, $event)" />
-                  <span class="figma-api-scenarios__dataset-name"><b>{{ dataset.name }}</b><small>{{ dataset.rows.length }} 行 · {{ dataset.columns.length }} 个变量</small></span>
-                </button>
-                <button class="figma-api-scenarios__dataset-more" type="button" title="操作" aria-label="数据集操作" :aria-expanded="datasetMenuId === dataset.id" @click.stop="datasetMenuId = datasetMenuId === dataset.id ? null : dataset.id"><MoreHorizontal /></button>
-                <div v-if="datasetMenuId === dataset.id" class="figma-api-scenarios__dataset-menu" @click.stop>
-                  <button type="button" @click="renameDataset(dataset)"><Edit2 />编辑信息</button>
-                  <button type="button" @click="duplicateDataset(dataset)"><Copy />复制数据集</button>
-                  <button type="button" @click="exportDatasetCsvFor(dataset); datasetMenuId = null"><Database />导出 CSV</button>
-                  <i />
-                  <button class="is-danger" type="button" @click="deleteDataset(dataset)"><Trash2 />删除数据集</button>
-                </div>
-              </div>
-            </aside>
-            <section class="figma-api-scenarios__dataset-editor">
-              <header>
-                <div class="figma-api-scenarios__dataset-title">
-                  <b>{{ activeDataset?.name || '请选择或新建数据集' }}</b>
-                  <small v-if="activeDataset">{{ activeDataset.rows.length }} 行 · {{ activeDataset.columns.length }} 个变量 · 启用 {{ activeDataset.rowEnabled.filter(Boolean).length }} 行 · 更新于刚刚</small>
-                </div>
-                <div>
-                  <div class="figma-api-scenarios__dataset-import-wrap">
-                    <button type="button" @click="datasetImportOpen = !datasetImportOpen"><Upload />导入数据<ChevronDown /></button>
-                    <div v-if="datasetImportOpen" class="figma-api-scenarios__dataset-import-menu">
-                      <button type="button" @click="datasetImportOpen = false; selectCsvDatasetFile()"><Upload /><span><b>从 CSV 导入</b><small>支持字段映射与预览</small></span></button>
-                      <button type="button" @click="datasetImportOpen = false; selectJsonDatasetFile()"><FileText /><span><b>从 JSON 导入</b><small>支持对象数组结构</small></span></button>
-                    </div>
-                  </div>
-                  <button type="button" :disabled="!activeDataset" @click="addDatasetColumn()"><Plus />添加变量列</button>
-                  <button type="button" :disabled="!activeDataset" @click="addDatasetRow()"><Plus />添加数据行</button>
-                  <button class="is-primary" type="button" :disabled="!activeDataset || scenarioSaving" @click="saveScenario()"><Save />{{ scenarioSaving ? '保存中' : '保存数据集' }}</button>
-                </div>
-              </header>
-              <div class="figma-api-scenarios__dataset-table-scroll">
-                <div v-if="activeDataset && activeDataset.rows.length > 20" class="figma-api-scenarios__dataset-search"><Search /><input v-model="datasetSearch" placeholder="搜索数据" /><X v-if="datasetSearch" @click="datasetSearch = ''" /></div>
-                <table v-if="activeDataset">
-                  <colgroup><col class="figma-api-scenarios__dataset-index-column" /><col class="figma-api-scenarios__dataset-enabled-column" /><col v-for="(column, columnIndex) in datasetColumns" :key="column" class="figma-api-scenarios__dataset-value-column" :style="{ width: datasetColumnWidth(columnIndex) }" /><col class="figma-api-scenarios__dataset-action-column" /></colgroup>
-                  <thead><tr><th>序号</th><th>启用</th><th v-for="(column, columnIndex) in datasetColumns" :key="`${activeDataset.id}-${columnIndex}`" class="figma-api-scenarios__dataset-column-header">{{ column }}<span v-if="activeDataset.columnDefinitions?.[columnIndex]?.required" class="figma-api-scenarios__required-mark">*</span><button class="figma-api-scenarios__dataset-column-remove" type="button" title="删除列" @click="removeDatasetColumn(columnIndex)"><Trash2 /></button></th><th /></tr></thead>
-                  <tbody><tr v-for="row in visibleDatasetRows" :key="`${activeDataset.id}-${row.index}`" :class="{ 'is-disabled': !row.enabled }"><td>{{ row.index + 1 }}</td><td><AppSwitch :model-value="row.enabled" :label="`启用第 ${row.index + 1} 行`" size="compact" @update:model-value="toggleDatasetRow(row.index)" /></td><td v-for="(_, columnIndex) in row.values" :key="columnIndex"><input v-model="activeDataset.rows[row.index][columnIndex]" :placeholder="datasetCellIsInvalid(activeDataset, row.index, columnIndex) ? '必填' : ''" :aria-invalid="datasetCellIsInvalid(activeDataset, row.index, columnIndex)" :class="{ 'is-invalid': datasetCellIsInvalid(activeDataset, row.index, columnIndex) }" /></td><td><button type="button" title="删除行" @click="removeDatasetRow(row.index)"><Trash2 /></button></td></tr></tbody>
-                </table>
-                <div v-if="activeDataset && !visibleDatasetRows.length" class="figma-api-scenarios__dataset-empty"><Database /><p>{{ datasetSearch ? '没有匹配的数据' : '当前数据集还没有数据' }}</p><button v-if="!datasetSearch" type="button" @click="addDatasetRow">添加第一行数据</button></div>
-              </div>
-            </section>
-          </div>
+          <ApiScenarioTestDataPanel
+            v-else-if="activeEditorTab === 'test-data'"
+            :datasets="datasets"
+            :selected-dataset="selectedDataset"
+            :active-dataset="activeDataset"
+            :dataset-columns="datasetColumns"
+            :visible-dataset-rows="visibleDatasetRows"
+            :dataset-search="datasetSearch"
+            :dataset-import-open="datasetImportOpen"
+            :dataset-menu-id="datasetMenuId"
+            :scenario-saving="scenarioSaving"
+            :is-cell-invalid="(rowIndex, columnIndex) => activeDataset ? datasetCellIsInvalid(activeDataset, rowIndex, columnIndex) : false"
+            :column-width="datasetColumnWidth"
+            @select-dataset="(id) => { selectedDataset = id; datasetSearch = '' }"
+            @toggle-dataset="setDatasetEnabled"
+            @toggle-menu="(id) => { datasetMenuId = datasetMenuId === id ? null : id }"
+            @create-dataset="addDataset"
+            @rename-dataset="renameDataset"
+            @duplicate-dataset="duplicateDataset"
+            @export-dataset="(dataset) => { exportDatasetCsvFor(dataset); datasetMenuId = null }"
+            @delete-dataset="deleteDataset"
+            @toggle-import="datasetImportOpen = !datasetImportOpen"
+            @select-csv="datasetImportOpen = false; selectCsvDatasetFile()"
+            @select-json="datasetImportOpen = false; selectJsonDatasetFile()"
+            @add-column="addDatasetColumn"
+            @add-row="addDatasetRow"
+            @save="saveScenario"
+            @update:dataset-search="datasetSearch = $event"
+            @clear-search="datasetSearch = ''"
+            @remove-column="removeDatasetColumn"
+            @toggle-row="toggleDatasetRow"
+            @remove-row="removeDatasetRow"
+            @update-cell="(rowIndex, columnIndex, value) => { if (activeDataset) activeDataset.rows[rowIndex][columnIndex] = value }"
+            @add-first-row="addDatasetRow"
+          />
           <ApiScenarioSettingsPanel v-else-if="activeEditorTab === 'settings'" v-model="sceneSettings" />
           <ApiScenarioRunHistory
             v-else
@@ -2640,49 +2542,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__step-row button { border: 0; background: transparent; color: #86909c; cursor: pointer; }
 .figma-api-scenarios__add-step { display: inline-flex; box-sizing: border-box; width: 100%; height: 36px; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; border: 1px dashed #c9cdd4; border-radius: 7px; background: transparent; color: #86909c; cursor: pointer; font: 400 12px/18px Inter, sans-serif; }
 .figma-api-scenarios__add-step svg { width: 13px; height: 13px; }
-.figma-api-scenarios__test-data { display: flex; min-height: 0; flex: 1; overflow: hidden; }
-.figma-api-scenarios__dataset-list { box-sizing: border-box; width: 220px; flex: 0 0 220px; overflow-y: auto; padding: 12px; border-right: 1px solid #e5e6eb; background: #f4f6fa; }
-.figma-api-scenarios__dataset-list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.figma-api-scenarios__dataset-list-head b { color: #4e5969; font-size: 12px; font-weight: 600; }
-.figma-api-scenarios__dataset-list-head button { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #165dff; cursor: pointer; }
-.figma-api-scenarios__dataset-list-head svg { width: 13px; height: 13px; }
-.figma-api-scenarios__dataset-list > button { display: flex; box-sizing: border-box; width: 100%; align-items: center; gap: 8px; padding: 10px; border: 0; border-radius: 7px; background: transparent; color: #1d2129; cursor: pointer; text-align: left; }
-.figma-api-scenarios__dataset-list > button.is-active { background: #e8f3ff; }
-.figma-api-scenarios__dataset-list > button > .figma-api-scenarios__dataset-name { min-width: 0; flex: 1; }
-.figma-api-scenarios__dataset-list > button b, .figma-api-scenarios__dataset-list > button small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.figma-api-scenarios__dataset-list > button b { color: #1d2129; font-size: 12px; font-weight: 500; line-height: 18px; }
-.figma-api-scenarios__dataset-list > button.is-active b { color: #165dff; }
-.figma-api-scenarios__dataset-list > button small { color: #86909c; font-size: 11px; line-height: 16px; }
-.figma-api-scenarios__dataset-list > button em { color: #86909c; font-size: 12px; font-style: normal; }
-.figma-api-scenarios__dataset-editor { display: flex; min-width: 0; flex: 1; flex-direction: column; overflow: hidden; background: #f4f6fa; }
-.figma-api-scenarios__dataset-editor > header { display: flex; min-height: 48px; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 1px solid #e5e6eb; }
-.figma-api-scenarios__dataset-editor > header > b { flex: 1; color: #1d2129; font-size: 13px; font-weight: 600; }
-.figma-api-scenarios__dataset-editor > header > div { display: flex; align-items: center; gap: 7px; }
-.figma-api-scenarios__dataset-editor > header button { box-sizing: border-box; height: 26px; padding: 0 10px; border: 1px solid #e5e6eb; border-radius: 6px; background: #fff; color: #4e5969; cursor: pointer; font: 500 11px/16px Inter, sans-serif; }
-.figma-api-scenarios__dataset-editor > header button.is-primary { display: inline-flex; align-items: center; gap: 4px; border-color: #00b42a; background: #00b42a; color: #fff; }
-.figma-api-scenarios__dataset-editor > header button svg { width: 11px; height: 11px; }
-.figma-api-scenarios__dataset-editor > header i { width: 1px; height: 16px; background: #e5e6eb; }
-.figma-api-scenarios__dataset-table-scroll { min-height: 0; flex: 1; overflow: auto; }
-.figma-api-scenarios__dataset-table-scroll table { min-width: 100%; border-collapse: collapse; color: #4e5969; font-size: 12px; }
-.figma-api-scenarios__dataset-table-scroll th { height: 36px; min-width: 120px; padding: 0 12px; background: #f4f6fa; color: #86909c; font-size: 11px; font-weight: 500; text-align: left; white-space: nowrap; }
-.figma-api-scenarios__dataset-table-scroll th:first-child { min-width: 32px; width: 32px; }
-.figma-api-scenarios__dataset-table-scroll th button, .figma-api-scenarios__dataset-table-scroll td:last-child button { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; color: #f53f3f; vertical-align: middle; }
-.figma-api-scenarios__dataset-table-scroll svg { width: 11px; height: 11px; }
-.figma-api-scenarios__dataset-table-scroll td { height: 37px; padding: 0 8px; border-bottom: 1px solid #e5e6eb; }
-.figma-api-scenarios__dataset-table-scroll td:first-child { padding: 0 12px; color: #c9cdd4; text-align: center; }
-.figma-api-scenarios__dataset-table-scroll input { box-sizing: border-box; width: 100%; height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: 4px; outline: 0; background: transparent; color: #1d2129; font: 400 11px/16px Inter, sans-serif; }
-.figma-api-scenarios__dataset-table-scroll input:focus { border-color: #165dff; background: #fff; }
-.figma-api-scenarios__settings { width: min(448px, 100%); }
-.figma-api-scenarios__settings > div { display: flex; box-sizing: border-box; min-height: 69.75px; align-items: center; justify-content: space-between; padding: 15px; border-bottom: 1px solid #f2f3f5; }
-.figma-api-scenarios__settings p { margin: 0; }
-.figma-api-scenarios__settings b, .figma-api-scenarios__settings span { display: block; }
-.figma-api-scenarios__settings b { color: #1d2129; font-size: 13px; font-weight: 500; line-height: 20px; }
-.figma-api-scenarios__settings span { color: #86909c; font-size: 12px; line-height: 19.75px; }
-.figma-api-scenarios__settings input { box-sizing: border-box; width: 84px; height: 28px; padding: 0 11.5px; border: 1px solid #e5e6eb; border-radius: 7px; color: #4e5969; font: 400 13px/20px Inter, sans-serif; }
-.figma-api-scenarios__settings button { position: relative; width: 28px; height: 16px; padding: 0; border: 0; border-radius: 8px; background: #c9cdd4; }
-.figma-api-scenarios__settings button.is-on { background: #165dff; }
-.figma-api-scenarios__settings button i { position: absolute; top: 2px; left: 14px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
-
 /* Editor states from Figma Make: multiple documents, compact step cards, data editing and local dialogs. */
 .figma-api-scenarios__name { min-width: 0; overflow: hidden; padding: 0 14px; border: 0; background: transparent; color: #165dff; cursor: pointer; font: 500 13px/20px Inter, "Noto Sans SC", sans-serif; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .figma-api-scenarios__row { cursor: default; }
@@ -2726,21 +2585,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__step-actions button:last-child:hover:not(:disabled) { background: #fff0f0; color: #f53f3f; }
 .figma-api-scenarios__step-actions button:disabled { cursor: not-allowed; opacity: .35; }
 .figma-api-scenarios__step-actions svg { width: 13px; height: 13px; }
-.figma-api-scenarios__dataset-item { display: flex; align-items: center; margin-bottom: 4px; border-radius: 8px; }
-.figma-api-scenarios__dataset-item.is-active { background: #e8f3ff; }
-.figma-api-scenarios__dataset-item > button:first-child { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; padding: 10px; border: 0; border-radius: 8px; background: transparent; color: #1d2129; cursor: pointer; text-align: left; }
-.figma-api-scenarios__dataset-item > button:first-child > .figma-api-scenarios__dataset-name { min-width: 0; flex: 1; }
-.figma-api-scenarios__dataset-item > button:first-child b, .figma-api-scenarios__dataset-item > button:first-child small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.figma-api-scenarios__dataset-item > button:first-child b { color: #1d2129; font-size: 12px; font-weight: 500; line-height: 18px; }
-.figma-api-scenarios__dataset-item.is-active > button:first-child b { color: #165dff; }
-.figma-api-scenarios__dataset-item > button:first-child small { color: #86909c; font-size: 11px; line-height: 16px; }
-.figma-api-scenarios__dataset-more { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #86909c; cursor: pointer; }
-.figma-api-scenarios__dataset-more:hover { background: #f2f3f5; color: #1d2129; }
-.figma-api-scenarios__dataset-more svg { width: 13px; height: 13px; }
-.figma-api-scenarios__settings { box-sizing: border-box; padding: 24px; background: #fff; }
-.figma-api-scenarios__settings > article { display: flex; box-sizing: border-box; min-height: 74px; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 15px; border: 1px solid #e5e6eb; border-radius: 9px; background: #fff; }
-.figma-api-scenarios__settings > article:last-child { margin-bottom: 0; }
-.figma-api-scenarios__settings > article p { min-width: 0; padding-right: 20px; }
 .figma-api-scenarios__step-drawer header { display: flex; height: 48px; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid #e5e6eb; }
 .figma-api-scenarios__step-drawer header b { color: #1d2129; font-size: 14px; font-weight: 600; }
 .figma-api-scenarios__step-drawer header button { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #86909c; cursor: pointer; }
@@ -2884,91 +2728,6 @@ function updateConditionChildren(children: ApiScenarioStep[]) {
 .figma-api-scenarios__step-empty button { display: inline-flex; height: 26px; align-items: center; gap: 6px; padding: 0 10px; border: 0; border-radius: 10px; background: #165dff; color: #fff; font: 500 11px/16.5px var(--scene-editor-font); }
 .figma-api-scenarios__step-empty button svg { width: 11px; height: 11px; }
 
-.figma-api-scenarios__test-data > .figma-api-scenarios__dataset-list { width: 238px; flex: 0 0 238px; padding: 12px 8px; background: #fbfcfe; }
-.figma-api-scenarios__dataset-list-head { margin: 0 4px 10px; }
-.figma-api-scenarios__dataset-list-head > div { min-width: 0; }
-.figma-api-scenarios__dataset-list-head b { display: block; color: #1d2129; font: 600 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-list-head small { display: block; margin-top: 1px; color: #c9cdd4; font: 400 10px/15px Inter, "Noto Sans SC", sans-serif; white-space: nowrap; }
-.figma-api-scenarios__dataset-list-head button { width: 28px; height: 28px; border-radius: 8px; }
-.figma-api-scenarios__dataset-item { position: relative; min-height: 55px; margin: 0 0 4px; border-radius: 12px; }
-.figma-api-scenarios__dataset-item.is-active { background: #e8f3ff; box-shadow: inset -2px 0 #165dff; }
-.figma-api-scenarios__dataset-item > button:first-child { gap: 8px; padding: 10px; border-radius: 12px; }
-.figma-api-scenarios__dataset-item > button:first-child b { font: 500 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-item.is-active > button:first-child b { color: #165dff; }
-.figma-api-scenarios__dataset-item > button:first-child small { margin-top: 1px; font: 400 10px/15px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-more { width: 24px; height: 24px; margin-right: 4px; opacity: 0; }
-.figma-api-scenarios__dataset-item:hover .figma-api-scenarios__dataset-more,
-.figma-api-scenarios__dataset-more:focus-visible { opacity: 1; }
-.figma-api-scenarios__dataset-menu { position: absolute; z-index: 20; top: 42px; right: 8px; width: 132px; padding: 4px; border: 1px solid #e5e6eb; border-radius: 9px; background: #fff; box-shadow: 0 8px 24px rgb(29 33 41 / 14%); }
-.figma-api-scenarios__dataset-menu button { display: flex; width: 100%; height: 30px; align-items: center; gap: 7px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: #4e5969; cursor: pointer; font: 400 11px/16px Inter, "Noto Sans SC", sans-serif; text-align: left; }
-.figma-api-scenarios__dataset-menu button:hover { background: #f2f3f5; color: #1d2129; }
-.figma-api-scenarios__dataset-menu button.is-danger { color: #f53f3f; }
-.figma-api-scenarios__dataset-menu button.is-danger:hover { background: #fff0f0; }
-.figma-api-scenarios__dataset-menu i { display: block; height: 1px; margin: 4px 0; background: #e5e6eb; }
-.figma-api-scenarios__dataset-menu svg { width: 13px; height: 13px; }
-.figma-api-scenarios__dataset-editor > header { box-sizing: border-box; height: 58px; min-height: 58px; padding: 0 16px; background: #fff; border-bottom: 1px solid #edeef3; box-shadow: inset 0 -1px 0 #f2f3f5; }
-.figma-api-scenarios__dataset-title { display: block !important; min-width: 0; flex: 1; }
-.figma-api-scenarios__dataset-title b { display: block; overflow: hidden; color: #1d2129; font: 600 13px/19px Inter, "Noto Sans SC", sans-serif; text-overflow: ellipsis; white-space: nowrap; }
-.figma-api-scenarios__dataset-title small { display: block; overflow: hidden; margin-top: 1px; color: #86909c; font: 400 10px/15px Inter, "Noto Sans SC", sans-serif; text-overflow: ellipsis; white-space: nowrap; }
-.figma-api-scenarios__dataset-editor > header > div:last-child { flex: 0 0 auto; gap: 8px; }
-.figma-api-scenarios__dataset-import-wrap > button { width: 108px; justify-content: center; }
-.figma-api-scenarios__dataset-editor > header > div:last-child > button:nth-of-type(1) { width: 104px; justify-content: center; }
-.figma-api-scenarios__dataset-editor > header > div:last-child > button:nth-of-type(2) { width: 104px; justify-content: center; }
-.figma-api-scenarios__dataset-editor > header > div:last-child > button:nth-of-type(3) { width: 92px; justify-content: center; }
-.figma-api-scenarios__dataset-editor > header button { box-sizing: border-box; display: inline-flex; flex-shrink: 0; height: 28px; align-items: center; gap: 5px; padding: 0 11px; border: 1px solid #e5e6eb; border-radius: 9px; background: #fff; color: #4e5969; font: 500 11px/16px Inter, "Noto Sans SC", sans-serif; white-space: nowrap; }
-.figma-api-scenarios__dataset-editor > header button:hover:not(:disabled):not(.is-primary) { border-color: #bfd4ff; background: #f7faff; color: #165dff; }
-.figma-api-scenarios__dataset-editor > header button.is-primary { height: 28px; gap: 4px; padding-right: 6px; padding-left: 6px; border-color: #165dff; background: #165dff; color: #fff; }
-.figma-api-scenarios__dataset-editor > header button.is-primary:hover:not(:disabled) { border-color: #165dff; background: #165dff; color: #fff; }
-.figma-api-scenarios__dataset-editor > header button:disabled { cursor: not-allowed; opacity: .55; }
-.figma-api-scenarios__dataset-editor > header button svg { width: 12px; height: 12px; }
-.figma-api-scenarios__dataset-import-wrap { position: relative; }
-.figma-api-scenarios__dataset-import-menu { position: absolute; z-index: 10; top: 34px; left: 0; width: 176px; padding: 4px; border: 1px solid #e5e6eb; border-radius: 9px; background: #fff; box-shadow: 0 8px 24px rgb(29 33 41 / 14%); }
-.figma-api-scenarios__dataset-editor > header .figma-api-scenarios__dataset-import-menu button { box-sizing: border-box; display: flex; width: 100%; height: 49px; min-height: 49px; align-items: center; gap: 8px; padding: 5px 12px; border: 0; border-radius: 6px; background: transparent; color: #1d2129; font: 400 11px/16px Inter, "Noto Sans SC", sans-serif; text-align: left; }
-.figma-api-scenarios__dataset-editor > header .figma-api-scenarios__dataset-import-menu button:hover { border: 0; background: #f2f3f5; color: #1d2129; }
-.figma-api-scenarios__dataset-import-menu button > svg { width: 13px; height: 13px; flex: 0 0 13px; color: #165dff; }
-.figma-api-scenarios__dataset-import-menu button:nth-child(2) > svg { color: #7816ff; }
-.figma-api-scenarios__dataset-import-menu button span { display: flex; min-width: 0; flex-direction: column; }
-.figma-api-scenarios__dataset-import-menu button b { font: 500 11px/16px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-import-menu button small { color: #86909c; font: 400 9px/13px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-table-scroll { position: relative; background: #fff; }
-.figma-api-scenarios__dataset-table-scroll table { width: 100%; min-width: 100%; table-layout: fixed; border-collapse: collapse; }
-.figma-api-scenarios__dataset-index-column { width: 48px; }
-.figma-api-scenarios__dataset-enabled-column { width: 68px; }
-.figma-api-scenarios__dataset-value-column { width: 200px; min-width: 160px; }
-.figma-api-scenarios__dataset-action-column { width: 40px; }
-.figma-api-scenarios__dataset-editor thead,
-.figma-api-scenarios__dataset-table-scroll th { height: 42px; }
-.figma-api-scenarios__dataset-table-scroll th { box-sizing: border-box; padding: 0 12px; border-bottom: 1px solid #e5e6eb; background: #f4f6fa; color: #4e5969; font: 500 12px/18px Inter, "Noto Sans SC", sans-serif; text-align: left; white-space: nowrap; }
-.figma-api-scenarios__dataset-table-scroll th:first-child { width: 48px; min-width: 48px; padding: 0 8px; }
-.figma-api-scenarios__dataset-table-scroll th:nth-child(2) { width: 68px; min-width: 68px; }
-.figma-api-scenarios__dataset-editor tbody tr,
-.figma-api-scenarios__dataset-table-scroll td { height: 41px; }
-.figma-api-scenarios__dataset-table-scroll td { box-sizing: border-box; padding: 6px 12px; border-bottom: 1px solid #e5e6eb; background: #fff; color: #1d2129; font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-table-scroll td:first-child { width: 48px; min-width: 48px; padding: 0 8px; color: #c9cdd4; }
-.figma-api-scenarios__dataset-table-scroll td:nth-child(2) { width: 68px; min-width: 68px; padding: 0 8px; }
-.figma-api-scenarios__dataset-table-scroll tr.is-disabled td { color: #c9cdd4; }
-.figma-api-scenarios__dataset-table-scroll tbody tr:hover td { background: #f7faff; }
-.figma-api-scenarios__dataset-table-scroll th:last-child,
-.figma-api-scenarios__dataset-table-scroll td:last-child { width: 40px; padding: 0; text-align: center; }
-.figma-api-scenarios__dataset-table-scroll th button,
-.figma-api-scenarios__dataset-table-scroll td:last-child button { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: #f53f3f; }
-.figma-api-scenarios__dataset-column-header { position: relative; }
-.figma-api-scenarios__dataset-column-remove { visibility: hidden; }
-.figma-api-scenarios__dataset-column-header:hover .figma-api-scenarios__dataset-column-remove,
-.figma-api-scenarios__dataset-column-remove:focus-visible { visibility: visible; }
-.figma-api-scenarios__dataset-editor td input { box-sizing: border-box; width: 100%; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #1d2129; font: 400 11px/16px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-editor td input:focus { border-color: #8db5ff; background: #fff; outline: 0; }
-.figma-api-scenarios__dataset-editor td input.is-invalid,
-.figma-api-scenarios__dataset-editor td input.is-invalid:focus { border-color: #ffb3b3; background: transparent; }
-.figma-api-scenarios__dataset-table-scroll svg { width: 13px; height: 13px; }
-.figma-api-scenarios__required-mark { margin-left: 3px; color: #f53f3f; }
-.figma-api-scenarios__dataset-search { position: absolute; z-index: 5; top: 8px; right: 16px; display: flex; width: 180px; height: 28px; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid #e5e6eb; border-radius: 7px; background: #fff; color: #86909c; }
-.figma-api-scenarios__dataset-search input { min-width: 0; flex: 1; border: 0; outline: 0; font: 400 11px/16px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-search svg { width: 12px; height: 12px; }
-.figma-api-scenarios__dataset-empty { display: flex; min-height: 220px; flex-direction: column; align-items: center; justify-content: center; color: #86909c; font: 400 12px/18px Inter, "Noto Sans SC", sans-serif; }
-.figma-api-scenarios__dataset-empty svg { width: 28px; height: 28px; margin-bottom: 8px; color: #c9cdd4; }
-.figma-api-scenarios__dataset-empty p { margin: 0; }
-.figma-api-scenarios__dataset-empty button { margin-top: 8px; border: 0; background: transparent; color: #165dff; cursor: pointer; font: 400 11px/16px Inter, "Noto Sans SC", sans-serif; }
 .figma-api-scenarios__dataset-dialog-header { display: flex; align-items: center; justify-content: space-between; }
 .figma-api-scenarios__dataset-dialog-header strong { color: #1d2129; font: 600 15px/22.5px Inter, "PingFang SC", "Microsoft YaHei", sans-serif; }
 .figma-api-scenarios__dataset-dialog-header button { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #86909c; cursor: pointer; }
