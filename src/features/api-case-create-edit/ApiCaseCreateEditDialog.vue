@@ -41,6 +41,18 @@ import {
   toggleTableSelection,
   type ParamBaseline,
 } from './keyValueRowsModel'
+import {
+  formatResponseSize,
+  inferResponseBodyLanguage,
+  isAssertionResultEmpty,
+  pickPreferredRunStep,
+  responseAssertionCondition,
+  responseAssertionName,
+  responseAssertionResultLabel,
+  responseAssertionResultTone,
+  responseAssertionSubject,
+  toPrettyJson,
+} from './responsePreviewModel'
 
 const CASE_PRIORITY_OPTIONS = ['P0', 'P1', 'P2', 'P3'] as const
 const CASE_STATUS_OPTIONS = ['进行中', '已完成', '已废弃'] as const
@@ -180,13 +192,11 @@ const responseCookies = computed(() => JSON.stringify(
   null,
   2,
 ))
-const responseAssertionRows = computed(() => (responseStep.value?.assertionResults ?? []).filter(row => !isAssertionResultEmpty(row as unknown as Record<string, unknown>)))
+const responseAssertionRows = computed(() => (responseStep.value?.assertionResults ?? []).filter(row => !isAssertionResultEmpty(row)))
 const responseBodyLanguage = computed<'json' | 'xml' | 'text'>(() => {
   const content = String(responseStep.value?.response?.body || '')
   const contentType = responseStep.value?.response?.contentType || ''
-  if (contentType.includes('json') || content.trim().startsWith('{') || content.trim().startsWith('[')) return 'json'
-  if (contentType.includes('xml') || content.trim().startsWith('<')) return 'xml'
-  return 'text'
+  return inferResponseBodyLanguage(contentType, content)
 })
 const hasResponseContent = computed(() => Boolean(responseStep.value || props.debugError))
 const showResponseEmptyState = computed(() => !hasResponseContent.value)
@@ -379,69 +389,6 @@ function debugCurrentCase() {
   formError.message = ''
   responseTab.value = 'body'
   emit('debug', buildSaveApiCasePayload(form))
-}
-
-function pickPreferredRunStep(steps: ApiRunStepResult[]) {
-  if (!steps.length) return null
-  return steps.find(step => step.response || step.errorMessage || step.assertionResults?.length) || steps[0]
-}
-
-function toPrettyJson(value: unknown) {
-  if (value === null || value === undefined || value === '') return ''
-  if (typeof value !== 'string') {
-    return JSON.stringify(value, null, 2)
-  }
-  try {
-    return JSON.stringify(JSON.parse(value), null, 2)
-  } catch {
-    return value
-  }
-}
-
-function formatResponseSize(value: unknown) {
-  if (value === null || value === undefined || value === '') return '0 B'
-  const text = typeof value === 'string' ? value : JSON.stringify(value)
-  const bytes = new Blob([text]).size
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-function responseAssertionName(row: Record<string, unknown>) {
-  return String(row.name || row.assertionName || row.type || '-')
-}
-
-function responseAssertionSubject(row: Record<string, unknown>) {
-  return String(row.subject || row.type || '-')
-}
-
-function responseAssertionCondition(row: Record<string, unknown>) {
-  return String(row.condition || '-')
-}
-
-function responseAssertionResultLabel(row: Record<string, unknown>) {
-  if (row.success === true) return '通过'
-  if (row.success === false) return '失败'
-  return '未执行'
-}
-
-function responseAssertionResultTone(row: Record<string, unknown>) {
-  if (row.success === true) return 'passed'
-  if (row.success === false) return 'failed'
-  return 'no-assertion'
-}
-
-function isAssertionResultEmpty(row: Record<string, unknown>) {
-  return ![
-    row.name,
-    row.assertionName,
-    row.type,
-    row.subject,
-    row.condition,
-    row.expectedValue,
-    row.actualValue,
-    row.message,
-  ].some(value => String(value ?? '').trim())
 }
 
 watch(
