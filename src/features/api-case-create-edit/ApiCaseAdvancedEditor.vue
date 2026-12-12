@@ -4,62 +4,37 @@ import { computed, ref, watch } from 'vue'
 import { ChevronDown, ChevronUp, Code2, Copy, Database, FileText, Hash, Plus, Server, Shield, Timer, Trash2, Variable } from '@lucide/vue'
 
 import { configApi, type DbConnectionItem } from '@/entities/config'
-import type {
-  ApiRequestAssertionConfig,
-  ApiRequestAssertionGroupConfig,
-  ApiRequestAssertionItemConfig,
-  ApiRequestProcessorConfig,
-  ApiRequestProcessorExtractItem,
-  ApiRequestProcessorSqlExtractParam,
-} from '@/entities/api-automation'
+import type { ApiRequestProcessorSqlExtractParam } from '@/entities/api-automation'
 import ApiCodeEditor from '@/widgets/api-interface-workspace/ApiCodeEditor.vue'
 import ApiFastExtractionDrawer from '@/widgets/api-interface-workspace/ApiFastExtractionDrawer.vue'
 import type {
   FastExtractionConfig,
-  FastExtractionExpressionRule,
   FastExtractionMode,
-  FastExtractionResponseFormat,
 } from '@/widgets/api-interface-workspace/fastExtraction'
 
 import ScenarioRequestAssertionPanel from './ScenarioRequestAssertionPanel.vue'
 import ScenarioRequestProcessorPanel from './ScenarioRequestProcessorPanel.vue'
+import {
+  ASSERTION_CONDITION_OPTIONS,
+  ASSERTION_LABELS,
+  PROCESSOR_LABELS,
+  activeAdvancedBodyGroup as activeBodyGroup,
+  createAdvancedAssertion as createAssertion,
+  createAdvancedAssertionItem as createAssertionItem,
+  createAdvancedProcessor as createProcessor,
+  defaultFastExpression,
+  normalizeAdvancedEditorRow as normalizeRow,
+  normalizeFastExpressionRule,
+  normalizeFastMode,
+  normalizeFastResponseFormat,
+  type AdvancedAssertionItem,
+  type AdvancedEditorRow,
+  type AdvancedExtractItem,
+} from './advancedEditorModel'
 
 type EditorKind = 'processor' | 'assertion'
 type ProcessorStage = 'pre' | 'post'
-interface LooseConfig extends ApiRequestAssertionConfig, ApiRequestProcessorConfig {
-  header?: string | null
-  jsonPathAssertion?: AdvancedAssertionGroup
-  xpathAssertion?: AdvancedAssertionGroup
-  regexAssertion?: AdvancedAssertionGroup
-  assertions?: AdvancedAssertionItem[]
-  variableAssertionItems?: AdvancedAssertionItem[]
-  extractors?: AdvancedExtractItem[]
-}
-
-type AdvancedAssertionItem = ApiRequestAssertionItemConfig & {
-  header?: string | null
-  variableName?: string | null
-  responseFormat?: string | null
-  expressionMatchingRule?: string | null
-  resultMatchingRule?: string | null
-  resultMatchingRuleNum?: number | null
-}
-
-type AdvancedAssertionGroup = Omit<ApiRequestAssertionGroupConfig, 'assertions'> & {
-  assertions?: AdvancedAssertionItem[]
-}
-
-type AdvancedExtractItem = ApiRequestProcessorExtractItem & {
-  expressionMatchingRule?: string | null
-  responseFormat?: string | null
-}
-
-const PROCESSOR_LABELS: Record<string, string> = {
-  SCRIPT: '脚本处理器',
-  SQL: 'SQL 查询',
-  TIME_WAITING: '等待',
-  EXTRACT: '变量提取',
-}
+type LooseConfig = AdvancedEditorRow
 
 const PROCESSOR_TAG_LABELS: Record<string, string> = {
   SCRIPT: 'JS脚本',
@@ -68,28 +43,7 @@ const PROCESSOR_TAG_LABELS: Record<string, string> = {
   EXTRACT: '变量提取',
 }
 
-const ASSERTION_LABELS: Record<string, string> = {
-  RESPONSE_CODE: '状态码',
-  RESPONSE_HEADER: '响应头',
-  RESPONSE_BODY: '响应体',
-  RESPONSE_TIME: '响应时间',
-  VARIABLE: '变量',
-  SCRIPT: '脚本',
-}
-
-const CONDITION_OPTIONS = [
-  { label: '等于', value: 'EQUALS' },
-  { label: '不等于', value: 'NOT_EQUALS' },
-  { label: '包含', value: 'CONTAINS' },
-  { label: '不包含', value: 'NOT_CONTAINS' },
-  { label: '为空', value: 'EMPTY' },
-  { label: '不为空', value: 'NOT_EMPTY' },
-  { label: '大于', value: 'GT' },
-  { label: '大于等于', value: 'GT_OR_EQUALS' },
-  { label: '小于', value: 'LT' },
-  { label: '小于等于', value: 'LT_OR_EQUALS' },
-  { label: '匹配正则', value: 'REGEX' },
-]
+const CONDITION_OPTIONS = ASSERTION_CONDITION_OPTIONS
 
 const STATUS_CODE_CONDITION_OPTIONS = [
   { label: '等于', value: 'EQUALS' },
@@ -208,7 +162,7 @@ const activeFastExtractionConfig = computed<FastExtractionConfig>(() => {
 watch(
   rows,
   (value) => {
-    value.forEach(normalizeRow)
+    value.forEach(row => normalizeRow(row, props.kind, createId))
     if (!value.length) {
       activeId.value = ''
       return
@@ -281,174 +235,6 @@ function displayName(row: LooseConfig) {
   return row.name || typeLabel(row)
 }
 
-function normalizeRow(row: LooseConfig) {
-  if (!row.id) row.id = createId(props.kind)
-  row.enabled = row.enabled !== false
-  if (props.kind === 'assertion') normalizeAssertion(row)
-  else normalizeProcessor(row)
-}
-
-function normalizeProcessor(row: LooseConfig) {
-  row.processorType = row.processorType || 'SCRIPT'
-  row.name = row.name || typeLabel(row)
-  if (row.processorType === 'SCRIPT') {
-    row.scriptLanguage = row.scriptLanguage || 'JAVASCRIPT'
-    row.script = row.script ?? ''
-  }
-  if (row.processorType === 'SQL') {
-    row.script = row.script ?? row.sql ?? ''
-    row.queryTimeout = row.queryTimeout ?? 30000
-    row.variableNames = row.variableNames ?? ''
-    row.resultVariable = row.resultVariable ?? row.fullResultVariable ?? ''
-    row.extractParams = Array.isArray(row.extractParams) && row.extractParams.length
-      ? row.extractParams
-      : [{ key: '', value: '', enabled: true }]
-  }
-  if (row.processorType === 'TIME_WAITING') {
-    row.delayMs = row.delayMs ?? 1000
-  }
-  if (row.processorType === 'EXTRACT') {
-    row.extractors = Array.isArray(row.extractors) && row.extractors.length ? row.extractors : [createExtractItem()]
-  }
-}
-
-function normalizeAssertion(row: LooseConfig) {
-  const rawType = row.assertionType || row.type || 'RESPONSE_CODE'
-  const type = normalizeAssertionType(rawType)
-  const normalizedRawType = String(rawType || '').toUpperCase()
-  row.assertionType = type
-  row.type = type
-  row.name = row.name || typeLabel(row)
-  row.condition = normalizeCondition(row.condition || row.operator || (type === 'RESPONSE_TIME' ? 'LT_OR_EQUALS' : type === 'VARIABLE' ? 'NOT_EMPTY' : rawType))
-  row.operator = row.operator || row.condition
-  row.expectedValue = row.expectedValue ?? (type === 'RESPONSE_CODE' ? '200' : type === 'RESPONSE_TIME' ? '1000' : '')
-  if (type === 'RESPONSE_HEADER') {
-    row.assertions = Array.isArray(row.assertions) && row.assertions.length
-      ? row.assertions.map(normalizeAssertionItem)
-      : [createAssertionItem({
-          header: row.subject || row.expression || '',
-          condition: normalizeCondition(
-            normalizedRawType === 'HEADER_CONTAINS' || row.operator === 'CONTAINS' ? 'CONTAINS' : row.condition || row.operator,
-          ),
-          expectedValue: row.expectedValue || '',
-        })]
-  }
-  if (type === 'RESPONSE_BODY') {
-    row.assertionBodyType = normalizeAssertionExpressionType(row.assertionBodyType || row.expressionType)
-    row.expressionType = row.assertionBodyType
-    row.jsonPathAssertion = normalizeAssertionGroup(row.jsonPathAssertion, row, 'JSON_PATH', rawType)
-    row.xpathAssertion = normalizeAssertionGroup(row.xpathAssertion, row, 'X_PATH', rawType)
-    row.regexAssertion = normalizeAssertionGroup(row.regexAssertion, row, 'REGEX', rawType)
-  }
-  if (type === 'VARIABLE') {
-    row.variableAssertionItems = Array.isArray(row.variableAssertionItems) && row.variableAssertionItems.length
-      ? row.variableAssertionItems.map(normalizeAssertionItem)
-      : [createAssertionItem({
-          variableName: row.subject || row.expression || '',
-          condition: row.condition,
-          expectedValue: row.expectedValue || '',
-        })]
-  }
-  if (type === 'SCRIPT') {
-    row.scriptLanguage = row.scriptLanguage || 'JAVASCRIPT'
-    row.script = row.script ?? row.subject ?? row.expectedValue ?? ''
-  }
-}
-
-function normalizeAssertionType(type?: string | null) {
-  const value = (type || 'RESPONSE_CODE').toUpperCase()
-  if (value === 'STATUS_CODE') return 'RESPONSE_CODE'
-  if (value === 'HEADER' || value === 'HEADER_EQUALS' || value === 'HEADER_CONTAINS') return 'RESPONSE_HEADER'
-  if (value === 'JSON_PATH' || value === 'JSONPATH' || value === 'BODY_JSONPATH_EQUALS' || value === 'BODY_JSONPATH_CONTAINS') return 'RESPONSE_BODY'
-  if (value === 'RESPONSE_TIME_LE') return 'RESPONSE_TIME'
-  return ASSERTION_LABELS[value] ? value : 'RESPONSE_CODE'
-}
-
-function normalizeCondition(value?: string | null) {
-  const condition = (value || 'EQUALS').toUpperCase()
-  if (condition === 'HEADER_CONTAINS' || condition === 'BODY_JSONPATH_CONTAINS') return 'CONTAINS'
-  if (condition === 'RESPONSE_TIME_LE') return 'LT_OR_EQUALS'
-  return CONDITION_OPTIONS.some(item => item.value === condition) ? condition : 'EQUALS'
-}
-
-function normalizeAssertionExpressionType(type?: string | null) {
-  const value = (type || 'JSON_PATH').toUpperCase()
-  if (value === 'XPATH') return 'X_PATH'
-  if (value === 'X_PATH' || value === 'REGEX') return value
-  return 'JSON_PATH'
-}
-
-function defaultAssertionExpression(type?: string | null) {
-  if (type === 'X_PATH') return '/root'
-  if (type === 'REGEX') return '.+'
-  return '$.data'
-}
-
-function normalizeAssertionItem(item: AdvancedAssertionItem): AdvancedAssertionItem {
-  return createAssertionItem({
-    ...item,
-    condition: normalizeCondition(item.condition),
-    expectedValue: item.expectedValue ?? '',
-  })
-}
-
-function normalizeAssertionGroup(group: AdvancedAssertionGroup | undefined, assertion: LooseConfig, type: 'JSON_PATH' | 'X_PATH' | 'REGEX', rawType?: string | null): AdvancedAssertionGroup {
-  const normalizedRawType = String(rawType || '').toUpperCase()
-  const isLegacyJson = type === 'JSON_PATH' && ['JSON_PATH', 'JSONPATH', 'BODY_JSONPATH_EQUALS', 'BODY_JSONPATH_CONTAINS'].includes(normalizedRawType)
-  if (group?.assertions?.length) {
-    return {
-      ...group,
-      responseFormat: group.responseFormat || (type === 'X_PATH' ? 'XML' : 'JSON'),
-      assertions: group.assertions.map(normalizeAssertionItem),
-    }
-  }
-  return {
-    responseFormat: group?.responseFormat || (type === 'X_PATH' ? 'XML' : 'JSON'),
-    assertions: [createAssertionItem({
-      expression: isLegacyJson ? assertion.subject || assertion.expression || '$' : defaultAssertionExpression(type),
-      condition: isLegacyJson ? normalizeCondition(normalizedRawType === 'BODY_JSONPATH_CONTAINS' || assertion.operator === 'CONTAINS' ? 'CONTAINS' : assertion.condition || assertion.operator) : 'EQUALS',
-      expectedValue: isLegacyJson ? assertion.expectedValue || '' : '',
-    })],
-  }
-}
-
-function createProcessor(type: string): LooseConfig {
-  const defaults: Record<string, LooseConfig> = {
-    SCRIPT: {
-      script: '// 可使用 pm.variables.set / get\n// request / response 上下文可用\n',
-    },
-    SQL: {
-      dataSourceName: '',
-      script: "SELECT id, token FROM users WHERE username = '{{username}}' LIMIT 1",
-      queryTimeout: 5000,
-      extractParams: [{ key: 'db_token', value: 'token', enabled: true }],
-    },
-    TIME_WAITING: { delayMs: 500 },
-    EXTRACT: {
-      extractors: [createExtractItem(scenarioProcessor.value ? {} : { expression: '$.data.token', variableName: 'token' })],
-    },
-  }
-  const row: LooseConfig = {
-    id: createId(`${props.stage}-${type.toLowerCase()}`),
-    processorType: type,
-    enabled: true,
-    name: props.kind === 'processor' ? PROCESSOR_LABELS[type] || '处理器' : '',
-    ...defaults[type],
-  }
-  if (props.scenarioRequest && (type === 'SCRIPT' || type === 'SQL')) {
-    row.script = ''
-    if (type === 'SQL') row.extractParams = []
-  }
-  if (props.scenarioRequest && type === 'TIME_WAITING') row.delayMs = 1000
-  if (scenarioProcessor.value && type === 'SQL') {
-    row.name = 'SQL 处理器'
-    row.queryTimeout = 30000
-  }
-  if (scenarioProcessor.value && type === 'TIME_WAITING') row.name = '等待处理器'
-  normalizeProcessor(row)
-  return row
-}
-
 function selectDatabaseConnection(value: string | number | null | undefined) {
   const row = activeRow.value
   if (!row) return
@@ -461,46 +247,11 @@ function selectDatabaseConnection(value: string | number | null | undefined) {
   }
 }
 
-function createAssertion(type: string, index: number): LooseConfig {
-  const scenario = props.scenarioRequest
-  const defaults: Record<string, LooseConfig> = {
-    RESPONSE_CODE: { expectedValue: scenario ? '200' : '' },
-    RESPONSE_HEADER: {
-      assertions: [createAssertionItem({
-        header: 'Content-Type',
-        condition: scenario ? 'EQUALS' : 'CONTAINS',
-        expectedValue: scenario ? '' : 'application/json',
-      })],
-    },
-    RESPONSE_BODY: {
-      assertionBodyType: 'JSON_PATH',
-      expressionType: 'JSON_PATH',
-      jsonPathAssertion: {
-        responseFormat: 'JSON',
-        assertions: [createAssertionItem({ expression: '$.code', expectedValue: scenario ? '0' : '' })],
-      },
-    },
-    RESPONSE_TIME: scenario ? { condition: 'LT' } : {},
-    VARIABLE: scenario ? { condition: 'EQUALS' } : {},
-    SCRIPT: {
-      script: props.scenarioRequest ? '' : '// pm.expect(pm.response.json().code).to.eql(0);\n// pm.expect(pm.response.code).to.eql(200);\n',
-    },
-  }
-  const row: LooseConfig = {
-    id: createId(`assertion-${type.toLowerCase()}`),
-    assertionType: type,
-    type,
-    enabled: true,
-    name: `${ASSERTION_LABELS[type] || '断言'}断言${scenario ? '' : ` ${index + 1}`}`,
-    ...defaults[type],
-  }
-  normalizeAssertion(row)
-  return row
-}
-
 function addByCommand(command: string | number | object) {
   const type = String(command)
-  const row = props.kind === 'assertion' ? createAssertion(type, rows.value.length) : createProcessor(type)
+  const row = props.kind === 'assertion'
+    ? createAssertion(type, rows.value.length, { scenarioRequest: props.scenarioRequest, createId })
+    : createProcessor(type, { stage: props.stage, scenarioRequest: props.scenarioRequest, createId })
   updateRows([...rows.value, row])
   activeId.value = row.id || ''
 }
@@ -536,15 +287,6 @@ function moveRow(index: number, delta: -1 | 1) {
   updateRows(nextRows)
 }
 
-function createAssertionItem(seed: Partial<AdvancedAssertionItem> = {}): AdvancedAssertionItem {
-  return {
-    enabled: true,
-    condition: 'EQUALS',
-    expectedValue: '',
-    ...seed,
-  }
-}
-
 function assertionItemsFor(row: LooseConfig): AdvancedAssertionItem[] {
   return row.assertions ?? (row.assertions = [])
 }
@@ -566,21 +308,6 @@ function processorExtractorsFor(row: LooseConfig): AdvancedExtractItem[] {
   return row.extractors ?? (row.extractors = [])
 }
 
-function createExtractItem(seed: Partial<AdvancedExtractItem> = {}): AdvancedExtractItem {
-  return {
-    id: createId('extract-item'),
-    enabled: true,
-    name: '',
-    variableName: '',
-    description: '',
-    variableType: 'TEMPORARY',
-    extractType: 'JSON_PATH',
-    extractScope: 'BODY',
-    expression: '',
-    ...seed,
-  }
-}
-
 function addItem(items: AdvancedAssertionItem[], seed: Partial<AdvancedAssertionItem> = {}) {
   items.push(createAssertionItem(seed))
 }
@@ -588,33 +315,6 @@ function addItem(items: AdvancedAssertionItem[], seed: Partial<AdvancedAssertion
 function removeItem(items: AdvancedAssertionItem[], index: number, seed: Partial<AdvancedAssertionItem> = {}) {
   items.splice(index, 1)
   if (!items.length) items.push(createAssertionItem(seed))
-}
-
-function activeBodyGroup(assertion: LooseConfig): AdvancedAssertionGroup | undefined {
-  if (assertion.assertionBodyType === 'X_PATH') return assertion.xpathAssertion
-  if (assertion.assertionBodyType === 'REGEX') return assertion.regexAssertion
-  return assertion.jsonPathAssertion
-}
-
-function normalizeFastExpressionRule(value?: string | null): FastExtractionExpressionRule {
-  return value === 'GROUP' ? 'GROUP' : 'EXPRESSION'
-}
-
-function normalizeFastResponseFormat(value?: string | null): FastExtractionResponseFormat {
-  if (value === 'HTML' || value === 'XML') return value
-  return 'JSON'
-}
-
-function normalizeFastMode(value?: string | null): FastExtractionMode {
-  if (value === 'X_PATH') return 'X_PATH'
-  if (value === 'REGEX') return 'REGEX'
-  return 'JSON_PATH'
-}
-
-function defaultFastExpression(value?: string | null) {
-  if (value === 'X_PATH') return '/root'
-  if (value === 'REGEX') return '.+'
-  return '$'
 }
 
 function handleFastExtractionApply(config: FastExtractionConfig, matchResult: string[]) {
