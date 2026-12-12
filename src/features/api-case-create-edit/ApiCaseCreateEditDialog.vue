@@ -24,6 +24,23 @@ import {
   type ApiCaseForm,
   validateApiCaseForm,
 } from './model'
+import {
+  addRow,
+  bodyFormParamDefaults,
+  buildParamBaseline,
+  createRowWithDefaults,
+  handleKeyValueRowInput,
+  headerParamDefaults,
+  paramSource,
+  paramSourceClass,
+  queryParamDefaults,
+  removeRow,
+  resetRowToBaseline,
+  syncRows,
+  tableSelectionState,
+  toggleTableSelection,
+  type ParamBaseline,
+} from './keyValueRowsModel'
 
 const CASE_PRIORITY_OPTIONS = ['P0', 'P1', 'P2', 'P3'] as const
 const CASE_STATUS_OPTIONS = ['进行中', '已完成', '已废弃'] as const
@@ -96,7 +113,6 @@ const hasUnsavedChanges = ref(false)
 const showUnsavedCloseConfirm = ref(false)
 let resettingForm = false
 const binaryFileInputRef = ref<HTMLInputElement | null>(null)
-type ParamBaseline = Map<string, { value: string, description: string }>
 const queryParamBaseline = ref<ParamBaseline>(new Map())
 const headerParamBaseline = ref<ParamBaseline>(new Map())
 const bodyFormParamBaseline = ref<ParamBaseline>(new Map())
@@ -238,137 +254,10 @@ function resetRequestSettings() {
   showSettingsResetConfirm.value = false
 }
 
-function buildParamBaseline(rows: ApiKeyValueInput[]) {
-  return new Map(
-    rows
-      .filter(row => String(row.key || '').trim())
-      .map(row => [String(row.key).trim(), {
-        value: String(row.value ?? ''),
-        description: String(row.description ?? ''),
-      }] as const),
-  )
-}
-
-function paramSource(row: ApiKeyValueInput, baseline: ParamBaseline) {
-  if (row.enabled === false) return '停用'
-  if (isKeyValueRowEmpty(row)) return '新增'
-  const original = baseline.get(String(row.key || '').trim())
-  if (!original) return '新增'
-  return original.value === String(row.value ?? '') && original.description === String(row.description ?? '')
-    ? '继承'
-    : '已覆盖'
-}
-
-function paramSourceClass(row: ApiKeyValueInput, baseline: ParamBaseline) {
-  return {
-    '继承': 'inherited',
-    '已覆盖': 'overridden',
-    '新增': 'new',
-    '停用': 'disabled',
-  }[paramSource(row, baseline)]
-}
-
-function resetRowToBaseline(row: ApiKeyValueInput, baseline: ParamBaseline) {
-  const original = baseline.get(String(row.key || '').trim())
-  if (!original) return
-  row.value = original.value
-  row.description = original.description
-  row.enabled = true
-}
-
-function createEmptyRow(): ApiKeyValueInput {
-  return {
-    key: '',
-    value: '',
-    description: '',
-    enabled: true,
-    paramType: 'string',
-    required: false,
-    encode: true,
-    minLength: null,
-    maxLength: null,
-  }
-}
-
-function createRowWithDefaults(defaults: Partial<ApiKeyValueInput> = {}): ApiKeyValueInput {
-  return {
-    ...createEmptyRow(),
-    ...defaults,
-  }
-}
-
-function headerParamDefaults(): Partial<ApiKeyValueInput> {
-  return { paramType: '', required: false, encode: false }
-}
-
-function queryParamDefaults(): Partial<ApiKeyValueInput> {
-  return { paramType: 'string', required: false, encode: false }
-}
-
-function bodyFormParamDefaults(): Partial<ApiKeyValueInput> {
-  return { paramType: 'string', required: false, encode: false }
-}
-
-function isKeyValueRowEmpty(row: ApiKeyValueInput) {
-  return ![row.key, row.value, row.description, row.fileName, row.fileBase64]
-    .some(value => String(value ?? '').trim())
-}
-
-function syncRows(rows: ApiKeyValueInput[], defaults: Partial<ApiKeyValueInput> = {}) {
-  const normalizedRows = rows
-    .map(row => ({ ...createRowWithDefaults(defaults), ...row }))
-    .filter((row, index, allRows) => !isKeyValueRowEmpty(row) || index === allRows.length - 1)
-  rows.splice(0, rows.length, ...normalizedRows)
-  if (!rows.length) {
-    rows.push(createRowWithDefaults(defaults))
-    return
-  }
-  if (!isKeyValueRowEmpty(rows[rows.length - 1])) {
-    rows.push(createRowWithDefaults(defaults))
-  }
-}
-
-function ensureTrailingRow(rows: ApiKeyValueInput[], defaults: Partial<ApiKeyValueInput> = {}) {
-  rows.forEach((row) => {
-    Object.assign(row, { ...createRowWithDefaults(defaults), ...row })
-  })
-  if (!rows.length || !isKeyValueRowEmpty(rows[rows.length - 1])) {
-    rows.push(createRowWithDefaults(defaults))
-  }
-}
-
 function ensureEditableRows() {
   syncRows(requestConfig.value.headers, headerParamDefaults())
   syncRows(requestConfig.value.queryParams, queryParamDefaults())
   syncRows(requestConfig.value.body.formItems, bodyFormParamDefaults())
-}
-
-function addRow(rows: ApiKeyValueInput[], defaults: Partial<ApiKeyValueInput> = {}) {
-  rows.push(createRowWithDefaults(defaults))
-}
-
-function removeRow(rows: ApiKeyValueInput[], index: number, defaults: Partial<ApiKeyValueInput> = {}) {
-  rows.splice(index, 1)
-  syncRows(rows, defaults)
-}
-
-function handleKeyValueRowInput(rows: ApiKeyValueInput[], defaults: Partial<ApiKeyValueInput> = {}) {
-  ensureTrailingRow(rows, defaults)
-}
-
-function tableSelectionState(rows: ApiKeyValueInput[]) {
-  const total = rows.length
-  const enabled = rows.filter(row => row.enabled !== false).length
-  return {
-    checked: total > 0 && enabled === total,
-    indeterminate: enabled > 0 && enabled < total,
-  }
-}
-
-function toggleTableSelection(rows: ApiKeyValueInput[], enabled: boolean) {
-  rows.forEach((row) => {
-    row.enabled = enabled
-  })
 }
 
 function setBodyType(type: ApiCaseBodyType) {
