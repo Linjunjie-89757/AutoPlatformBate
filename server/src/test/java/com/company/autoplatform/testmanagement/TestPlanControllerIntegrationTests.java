@@ -193,16 +193,14 @@ class TestPlanControllerIntegrationTests extends IntegrationTestSupport {
                         .content(json(Map.of("caseIds", List.of(testCase.getId()), "expectedVersion", 0))))
                 .andExpect(status().isOk())
                 .andReturn());
-        requirement = data(mockMvc.perform(post("/api/test-management/requirements/{id}/review/start", requirementId)
+        mockMvc.perform(post("/api/cases/{id}/review", testCase.getId())
                         .header("X-Workspace-Code", WORKSPACE_CODE)
                         .contentType("application/json")
-                        .content(json(Map.of("expectedVersion", 1))))
+                        .content(json(Map.of("reviewStatus", "PASSED", "reviewComment", "覆盖充分"))))
                 .andExpect(status().isOk())
-                .andReturn());
-        requirement = data(mockMvc.perform(post("/api/test-management/requirements/{id}/cases/{caseId}/review", requirementId, testCase.getId())
-                        .header("X-Workspace-Code", WORKSPACE_CODE)
-                        .contentType("application/json")
-                        .content(json(Map.of("decision", "PASSED", "expectedVersion", 2))))
+                .andExpect(jsonPath("$.data.reviewStatus").value("PASSED"));
+        requirement = data(mockMvc.perform(get("/api/test-management/requirements/{id}", requirementId)
+                        .header("X-Workspace-Code", WORKSPACE_CODE))
                 .andExpect(status().isOk())
                 .andReturn());
         assertThat(requirement.path("qualityStatus").asText()).isEqualTo("COVERED");
@@ -496,8 +494,9 @@ class TestPlanControllerIntegrationTests extends IntegrationTestSupport {
                         .header("X-Workspace-Code", WORKSPACE_CODE)
                         .contentType("application/json")
                         .content(json(payload)))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("TM_REVIEW_REQUIRED"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TM_VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.message").value("测试计划至少需要一个用例"));
 
         mockMvc.perform(get("/api/test-management/plans")
                         .header("X-Workspace-Code", WORKSPACE_CODE)

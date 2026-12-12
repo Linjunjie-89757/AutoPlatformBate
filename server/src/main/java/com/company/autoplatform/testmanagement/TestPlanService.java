@@ -899,8 +899,11 @@ public class TestPlanService {
 
     private void validatePurpose(PlanPurpose purpose, Long versionId, Long workspaceId, List<Long> requirementIds, boolean draft) {
         if (purpose == PlanPurpose.VERSION) {
-            if (versionId == null) throw TestManagementException.validation("版本测试计划必须选择版本");
-            if (requirementIds != null && !requirementIds.isEmpty() && versionId != null) validateRequirements(versionId, workspaceId, requirementIds);
+            if (versionId == null) {
+                if (draft && (requirementIds == null || requirementIds.isEmpty())) return;
+                throw TestManagementException.validation("版本测试计划必须选择版本");
+            }
+            if (requirementIds != null && !requirementIds.isEmpty()) validateRequirements(versionId, workspaceId, requirementIds);
         } else if (purpose == PlanPurpose.TEMP && (versionId != null || (requirementIds != null && !requirementIds.isEmpty()))) {
             throw TestManagementException.validation("临时测试计划不能关联版本或需求");
         }

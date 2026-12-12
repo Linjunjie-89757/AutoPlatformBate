@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -352,9 +353,10 @@ class WebUiAutomationControllerIntegrationTests extends IntegrationTestSupport {
                         .header(WorkspaceScope.HEADER, WORKSPACE_CODE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.items[*].id", containsInAnyOrder(firstId.intValue(), secondId.intValue())))
+                .andExpect(jsonPath("$.data.items[*].id", hasItems(firstId.intValue(), secondId.intValue())))
                 .andExpect(jsonPath("$.data.items[*].environmentName", hasItem(unique + "-local-updated")))
-                .andExpect(jsonPath("$.data.items[*].status", containsInAnyOrder(0, 1)));
+                .andExpect(jsonPath("$.data.items[?(@.id==" + firstId + ")].status", hasItem(0)))
+                .andExpect(jsonPath("$.data.items[?(@.id==" + secondId + ")].status", hasItem(1)));
 
         mockMvc.perform(delete("/api/automation/web/environments/{id}", firstId)
                         .header(WorkspaceScope.HEADER, WORKSPACE_CODE))

@@ -243,11 +243,11 @@ class DbConnectionServiceTests extends IntegrationTestSupport {
 
         ParamSetItem updatedParam = settingsService.updateParam(param.id(), WORKSPACE_CODE, new CreateParamSetRequest(
                 null,
-                "GLOBAL",
+                "API",
                 unique + "-param-updated",
                 "{\"value\":\"two\"}"
         ));
-        assertThat(updatedParam.paramType()).isEqualTo("GLOBAL");
+        assertThat(updatedParam.paramType()).isEqualTo("API");
         assertThat(updatedParam.paramName()).isEqualTo(unique + "-param-updated");
         assertThat(updatedParam.contentJson()).contains("two");
 
@@ -262,6 +262,28 @@ class DbConnectionServiceTests extends IntegrationTestSupport {
         settingsService.deleteParam(param.id(), WORKSPACE_CODE);
         assertThat(envConfigMapper.selectById(env.id())).isNull();
         assertThat(paramSetMapper.selectById(param.id())).isNull();
+    }
+
+    @Test
+    void ordinaryParamSetCannotBeConvertedToSystemGlobalParamSet() {
+        String unique = "settings-global-conversion-" + System.nanoTime();
+        ParamSetItem param = settingsService.createParam(WORKSPACE_CODE, new CreateParamSetRequest(
+                null,
+                "API",
+                unique + "-param",
+                "{\"value\":\"one\"}"
+        ));
+
+        assertThatThrownBy(() -> settingsService.updateParam(param.id(), WORKSPACE_CODE, new CreateParamSetRequest(
+                null,
+                "GLOBAL",
+                unique + "-param-global",
+                "{\"value\":\"two\"}"
+        )))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("普通变量集不可转换为系统全局变量");
+
+        settingsService.deleteParam(param.id(), WORKSPACE_CODE);
     }
 
     @Test

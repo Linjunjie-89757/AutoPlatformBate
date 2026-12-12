@@ -36,11 +36,20 @@ public class WorkspacePermissionAccessInterceptor implements HandlerInterceptor,
 
         String workspaceCode = WorkspaceScope.normalize(request.getHeader(WorkspaceScope.HEADER));
         if (WorkspaceScope.isAll(workspaceCode)) {
-            workspaceAccessSupport.requirePlatformAdmin();
+            if ("tasks".equals(module) && isReadOnlyMethod(request.getMethod())) {
+                workspaceAccessSupport.listReadableWorkspaceCodes()
+                        .forEach(code -> workspaceAccessSupport.requirePermission(code, permissionCode));
+            } else {
+                workspaceAccessSupport.requirePlatformAdmin();
+            }
         } else {
             workspaceAccessSupport.requirePermission(workspaceCode, permissionCode);
         }
         return true;
+    }
+
+    private boolean isReadOnlyMethod(String method) {
+        return HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method);
     }
 
     @Override
@@ -84,7 +93,7 @@ public class WorkspacePermissionAccessInterceptor implements HandlerInterceptor,
         if (uri.startsWith("/api/bugs/")) {
             return "bugs";
         }
-        if (uri.startsWith("/api/tasks/")) {
+        if (uri.equals("/api/tasks") || uri.startsWith("/api/tasks/")) {
             return "tasks";
         }
         if (uri.startsWith("/api/reports/") || uri.startsWith("/api/report-shares/")) {

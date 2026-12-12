@@ -538,10 +538,10 @@ class WorkspaceControllerIntegrationTests extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id == %s)].name".formatted(roleId), hasItem(roleName)))
                 .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_TEST_LEAD')].name", hasItem("项目负责人")))
-                .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_TEST_LEAD')].permissionCount", hasItem(34)))
-                .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_TEST_ENGINEER')].permissionCount", hasItem(22)))
-                .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_DEVELOPER')].permissionCount", hasItem(8)))
-                .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_READ_ONLY')].permissionCount", hasItem(4)));
+                .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_TEST_LEAD')].permissionCount", hasItem(43)))
+                .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_TEST_ENGINEER')].permissionCount", hasItem(27)))
+                .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_DEVELOPER')].permissionCount", hasItem(9)))
+                .andExpect(jsonPath("$.data[?(@.roleCode == 'SYSTEM_READ_ONLY')].permissionCount", hasItem(5)));
 
         mockMvc.perform(post("/api/workspaces/{workspaceCode}/roles", WORKSPACE_CODE)
                         .contentType("application/json")
@@ -896,7 +896,7 @@ class WorkspaceControllerIntegrationTests extends IntegrationTestSupport {
                         .with(authentication(lipingAuthentication)))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(data(pendingResult).isNull()).isTrue();
+        assertThat(data(pendingResult).isMissingNode()).isTrue();
 
         mockMvc.perform(get("/api/workspaces/join/candidates")
                         .with(authentication(lipingAuthentication)))
@@ -954,7 +954,7 @@ class WorkspaceControllerIntegrationTests extends IntegrationTestSupport {
                         .with(authentication(lipingAuthentication)))
                 .andExpect(status().isOk())
                 .andReturn();
-        assertThat(data(pendingResult).isNull()).isTrue();
+        assertThat(data(pendingResult).isMissingNode()).isTrue();
 
         setPlatformAdminUser();
         mockMvc.perform(delete("/api/workspaces/{workspaceCode}/members/{memberId}", code, memberIdForUser(membersResult, 13L)))

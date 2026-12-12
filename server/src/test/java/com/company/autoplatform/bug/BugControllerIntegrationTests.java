@@ -323,7 +323,7 @@ class BugControllerIntegrationTests extends IntegrationTestSupport {
     @Test
     void latestHistoryQueriesReturnOneRecordPerBugAndBreakTimestampTiesById() throws Exception {
         Long bugId = createBug(uniquePrefix("latest-history"), "P1", "HIGH", null, null, null).longValue();
-        LocalDateTime timestamp = LocalDateTime.of(2026, 10, 10, 12, 0);
+        LocalDateTime timestamp = LocalDateTime.of(2027, 1, 10, 12, 0);
 
         BugFlowEntity earlierFlow = new BugFlowEntity();
         earlierFlow.setBugId(bugId);

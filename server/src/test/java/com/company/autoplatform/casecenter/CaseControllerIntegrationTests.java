@@ -406,8 +406,16 @@ class CaseControllerIntegrationTests extends IntegrationTestSupport {
     void aiReviewCaseSmokeUsesMockedProviderClient() throws Exception {
         String unique = uniquePrefix("ai-review");
         Integer caseId = createCase(unique + "-case", "P1", null);
-        Long providerId = createProvider(unique + "-provider", "gpt-5-mini", unique + "-secret");
-        createConfig(providerId, "CASE_REVIEWER", "gpt-5-mini", unique + " reviewer prompt");
+        JsonNode config = objectMapper.readTree(mockMvc.perform(get("/api/cases/ai/config")
+                        .header(WorkspaceScope.HEADER, WORKSPACE_CODE))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString()).path("data");
+        if (config.path("reviewerConfig").isMissingNode() || config.path("reviewerConfig").isNull()) {
+            Long providerId = createProvider(unique + "-provider", "gpt-5-mini", unique + "-secret");
+            createConfig(providerId, "CASE_REVIEWER", "gpt-5-mini", unique + " reviewer prompt");
+        }
         when(aiProviderClient.review(any(), any(), any())).thenReturn(new AiReviewResult(
                 "APPROVE",
                 "review summary",

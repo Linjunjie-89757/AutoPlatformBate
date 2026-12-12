@@ -12,6 +12,7 @@ import java.util.List;
 import static com.company.autoplatform.apiautomation.ApiAutomationModels.*;
 import static com.company.autoplatform.apiautomation.ApiExecutionRuntimeModelFixtures.runStepComputation;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 
@@ -114,6 +115,8 @@ class ApiRunFinalizerSupportTests {
         verify(scenarioMapper).updateById(scenario);
         verify(taskMapper).updateById(task);
         verify(reportMapper).updateById(report);
+
+        clearInvocations(taskMapper, reportMapper);
 
         TaskEntity blankTask = new TaskEntity();
         ReportEntity blankReport = new ReportEntity();

@@ -121,7 +121,7 @@ class ApiExecutionSuiteDomainServiceLocalRunnerTests {
         );
         ApiExecutionDomainService executionDomainService = mock(ApiExecutionDomainService.class);
         when(executionDomainServiceProvider.getObject()).thenReturn(executionDomainService);
-        when(executionDomainService.buildExecutionContextForSuiteLocalRunner(7L, 21L, 31L, Map.of("NAME", "codex"), null, null, null))
+        when(executionDomainService.buildExecutionContextForSuiteLocalRunner(7L, 21L, 31L, Map.of("NAME", "codex"), null, false, null))
                 .thenReturn(new ApiExecutionRuntimeModels.ExecutionContext(
                         environment,
                         Map.of("NAME", "codex"),
@@ -339,7 +339,7 @@ class ApiExecutionSuiteDomainServiceLocalRunnerTests {
         );
         ApiExecutionDomainService executionDomainService = mock(ApiExecutionDomainService.class);
         when(executionDomainServiceProvider.getObject()).thenReturn(executionDomainService);
-        when(executionDomainService.buildExecutionContextForSuiteLocalRunner(7L, 21L, 31L, null, null, null, null))
+        when(executionDomainService.buildExecutionContextForSuiteLocalRunner(7L, 21L, 31L, null, null, false, null))
                 .thenReturn(new ApiExecutionRuntimeModels.ExecutionContext(
                         environment,
                         Map.of(),

@@ -130,15 +130,8 @@ public class ApiExecutionDomainService {
             WorkspaceEntity workspace,
             ApiRunRequest request
     ) {
-        ApiExecutionRuntimeModels.ExecutionContext context = executionEngine.buildExecutionContext(
-                apiCase.getWorkspaceId(),
-                request.environmentId(),
-                request.variableSetId(),
-                request.rowVariables(),
-                request.mockApplicationId(),
-                request.mockEnabled(),
-                request.mockBusinessScenarioId(),
-                request.mockReleaseId()
+        ApiExecutionRuntimeModels.ExecutionContext context = buildExecutionContextForRun(
+                apiCase.getWorkspaceId(), request
         );
         ApiLocalRunnerPayloadSupport.ArtifactCollector artifactCollector = ApiLocalRunnerPayloadSupport.artifactCollector();
         Map<String, Object> payload = buildApiLocalRunnerCasePayload(apiCase, artifactCollector);
@@ -592,15 +585,8 @@ public class ApiExecutionDomainService {
     ) {
         Long environmentId = request.environmentId() != null ? request.environmentId() : scenario.getDefaultEnvId();
         Long variableSetId = request.variableSetId() != null ? request.variableSetId() : scenario.getVariableSetId();
-        ApiExecutionRuntimeModels.ExecutionContext context = executionEngine.buildExecutionContext(
-                scenario.getWorkspaceId(),
-                environmentId,
-                variableSetId,
-                request.rowVariables(),
-                request.mockApplicationId(),
-                request.mockEnabled(),
-                request.mockBusinessScenarioId(),
-                request.mockReleaseId()
+        ApiExecutionRuntimeModels.ExecutionContext context = buildExecutionContextForRun(
+                scenario.getWorkspaceId(), request, environmentId, variableSetId
         );
 
         ApiLocalRunnerPayloadSupport.ArtifactCollector artifactCollector = ApiLocalRunnerPayloadSupport.artifactCollector();
@@ -637,6 +623,55 @@ public class ApiExecutionDomainService {
                 "Local Runner task created",
                 List.of(),
                 List.of()
+        );
+    }
+
+    private ApiExecutionRuntimeModels.ExecutionContext buildExecutionContextForRun(
+            Long workspaceId,
+            ApiRunRequest request
+    ) {
+        return buildExecutionContextForRun(workspaceId, request, request.environmentId(), request.variableSetId());
+    }
+
+    private ApiExecutionRuntimeModels.ExecutionContext buildExecutionContextForRun(
+            Long workspaceId,
+            ApiRunRequest request,
+            Long environmentId,
+            Long variableSetId
+    ) {
+        if (request.rowVariables() != null) {
+            return executionEngine.buildExecutionContext(
+                    workspaceId,
+                    environmentId,
+                    variableSetId,
+                    request.rowVariables(),
+                    request.mockApplicationId(),
+                    request.mockEnabled(),
+                    request.mockBusinessScenarioId(),
+                    request.mockReleaseId(),
+                    request.serviceKey()
+            );
+        }
+        if (request.serviceKey() != null && !request.serviceKey().isBlank()) {
+            return executionEngine.buildExecutionContext(
+                    workspaceId,
+                    environmentId,
+                    variableSetId,
+                    request.mockApplicationId(),
+                    request.mockEnabled(),
+                    request.mockBusinessScenarioId(),
+                    request.mockReleaseId(),
+                    request.serviceKey()
+            );
+        }
+        return executionEngine.buildExecutionContext(
+                workspaceId,
+                environmentId,
+                variableSetId,
+                request.mockApplicationId(),
+                request.mockEnabled(),
+                request.mockBusinessScenarioId(),
+                request.mockReleaseId()
         );
     }
 
