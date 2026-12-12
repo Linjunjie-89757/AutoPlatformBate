@@ -116,7 +116,6 @@ import {
   captureLocalRunnerPage,
   mapRunnerCandidateToCollectCandidate,
   openLocalRunnerPage,
-  getLocalRunnerRecordingStatus,
   pauseLocalRunnerRecording,
   resumeLocalRunnerRecording,
   startLocalRunnerRecording,
@@ -127,8 +126,8 @@ import {
   type LocalRunnerRecordingResult,
 } from '@/entities/web-ui-automation/lib/localRunnerClient'
 import WebUiCaseStepListPanel, { type WebUiCaseStepListItem } from './WebUiCaseStepListPanel.vue'
+import { useWebUiRecordingStatus } from './useWebUiRecordingStatus'
 
-type RecordingStatus = 'IDLE' | 'RECORDING' | 'PAUSED' | 'STOPPED'
 type RecordingElementMatchStatus = 'MATCHED' | 'CANDIDATE'
 type CollectTaskReturnSource = typeof WEB_UI_RECORDED_CASE_COLLECT_RETURN_ORIGIN | null
 type UploadArtifactBinding = WebUiFileUploadArtifactBinding & { updatedAt: number }
@@ -219,16 +218,8 @@ const recordingStopping = ref(false)
 const recordingPausing = ref(false)
 const recordingResuming = ref(false)
 const recordingUndoing = ref(false)
-const recordingStatusRefreshing = ref(false)
 const recordingReplayRepairing = ref(false)
 const recordingReplayRepairDirty = ref(false)
-const recordingActive = ref(false)
-const recordingStatus = ref<RecordingStatus>('IDLE')
-const recordingEventCount = ref(0)
-const recordingStepCount = ref(0)
-const recordingStartedAt = ref<string | null>(null)
-const recordingRecoveryMessage = ref('')
-const recordingStatusErrorMessage = ref('')
 const recordingDraftMessage = ref('')
 const recordingDraftActive = ref(false)
 const appliedRecordingRecorderId = ref<string | null>(null)
@@ -236,7 +227,6 @@ const appliedRecordingStepCount = ref(0)
 const currentCaseUpdatedAt = ref<string | null>(null)
 const savedCaseStepCount = ref(0)
 const savedFileUploadSteps = ref<WebUiFileUploadArtifactStep[]>([])
-const recordingElapsedNow = ref(Date.now())
 const lastCollectTaskId = ref<number | null>(null)
 const lastCollectTaskReturnSource = ref<CollectTaskReturnSource>(null)
 const lastRecordingCandidateCollectTaskFingerprint = ref('')
@@ -288,8 +278,6 @@ const elementPickerPageNo = ref(1)
 const elementPickerPageSize = 20
 let elementPickerSearchTimer: ReturnType<typeof window.setTimeout> | null = null
 let localRunnerTaskTimer: ReturnType<typeof window.setTimeout> | null = null
-let recordingElapsedTimer: ReturnType<typeof window.setInterval> | null = null
-let recordingStatusTimer: ReturnType<typeof window.setTimeout> | null = null
 let uploadRepairFocusTimer: ReturnType<typeof window.setTimeout> | null = null
 let recordingReplayRepairFocusTimer: ReturnType<typeof window.setTimeout> | null = null
 let elementPickerRequestSeq = 0
@@ -330,6 +318,37 @@ const caseId = computed(() => {
   const raw = Array.isArray(route.params.caseId) ? route.params.caseId[0] : route.params.caseId
   const numeric = Number(raw)
   return Number.isFinite(numeric) && numeric > 0 ? numeric : null
+})
+
+const {
+  recordingActive,
+  recordingElapsedNow,
+  recordingEventCount,
+  recordingInProgress,
+  recordingPaused,
+  recordingRecoveryMessage,
+  recordingStartedAt,
+  recordingStatus,
+  recordingStatusErrorMessage,
+  recordingStatusRefreshing,
+  recordingStepCount,
+  clearRecordingMessages,
+  recoverRecordingDraftFromStatus,
+  refreshRecordingStatus,
+  scheduleRecordingStatusRefresh,
+  stopRecordingStatusRefresh,
+  syncRecordingState,
+} = useWebUiRecordingStatus({
+  appendRecordingResultSteps,
+  getErrorMessage: getRequestErrorMessage,
+  onPageUrlChange: url => {
+    lastRecordingPageUrl.value = url
+  },
+  notify: {
+    error: message => ElMessage.error(message),
+    success: message => ElMessage.success(message),
+    warning: message => ElMessage.warning(message),
+  },
 })
 
 function getRouteQueryString(name: string) {
@@ -580,8 +599,6 @@ const focusedStepId = computed(() => {
   const numeric = Number(raw)
   return Number.isFinite(numeric) && numeric > 0 ? numeric : null
 })
-const recordingInProgress = computed(() => recordingStatus.value === 'RECORDING' || recordingStatus.value === 'PAUSED')
-const recordingPaused = computed(() => recordingStatus.value === 'PAUSED')
 const recordingElementUnboundLocatorSteps = computed(() => form.value.steps.filter(isUnboundLocatorStep))
 const recordingElementUnboundLocatorCount = computed(() => recordingElementUnboundLocatorSteps.value.length)
 const recordingElementCandidateSteps = computed(() => form.value.steps.filter(isRecordingElementCandidateStep))
@@ -1260,32 +1277,6 @@ function readRecordingTargetUrl() {
   return openStep?.inputValue.trim() || ''
 }
 
-function normalizeRecordingStatus(result: LocalRunnerRecordingResult): RecordingStatus {
-  const status = String(result.recording?.status || '').toUpperCase()
-  if (status === 'RECORDING' || status === 'PAUSED' || status === 'STOPPED') {
-    return status
-  }
-  return result.recording?.active ? 'RECORDING' : 'IDLE'
-}
-
-function syncRecordingState(result: LocalRunnerRecordingResult) {
-  const status = normalizeRecordingStatus(result)
-  recordingStatus.value = status
-  recordingActive.value = status === 'RECORDING'
-  recordingEventCount.value = Number(result.recording?.eventCount || 0)
-  recordingStepCount.value = Number(result.recording?.stepCount ?? result.steps?.length ?? 0)
-  recordingStartedAt.value = result.recording?.startedAt || null
-  if (result.page?.url || result.session?.currentUrl) {
-    lastRecordingPageUrl.value = result.page?.url || result.session?.currentUrl || lastRecordingPageUrl.value
-  }
-
-  if (status === 'RECORDING' || status === 'PAUSED') {
-    ensureRecordingElapsedTimer()
-  } else {
-    stopRecordingElapsedTimer()
-  }
-}
-
 function getRecordingRecorderId(result: LocalRunnerRecordingResult) {
   return result.recording?.recorderId || result.recording?.startedAt || null
 }
@@ -1293,59 +1284,7 @@ function getRecordingRecorderId(result: LocalRunnerRecordingResult) {
 function resetRecordingDraftProtection() {
   appliedRecordingRecorderId.value = null
   appliedRecordingStepCount.value = 0
-  recordingRecoveryMessage.value = ''
-  recordingStatusErrorMessage.value = ''
-}
-
-function stopRecordingStatusRefresh() {
-  if (recordingStatusTimer) {
-    window.clearTimeout(recordingStatusTimer)
-    recordingStatusTimer = null
-  }
-}
-
-function scheduleRecordingStatusRefresh(delayMs = 2500) {
-  stopRecordingStatusRefresh()
-  if (recordingStatus.value !== 'RECORDING' && recordingStatus.value !== 'PAUSED') {
-    return
-  }
-  recordingStatusTimer = window.setTimeout(() => {
-    recordingStatusTimer = null
-    void refreshRecordingStatus({ silent: true })
-  }, delayMs)
-}
-
-async function refreshRecordingStatus(options: { silent?: boolean; recoverStopped?: boolean } = {}) {
-  if (recordingStatusRefreshing.value) {
-    return
-  }
-
-  recordingStatusRefreshing.value = true
-  try {
-    const result = await getLocalRunnerRecordingStatus()
-    syncRecordingState(result)
-    recordingStatusErrorMessage.value = ''
-    if (options.recoverStopped !== false && normalizeRecordingStatus(result) === 'STOPPED' && result.steps?.length) {
-      const summary = await appendRecordingResultSteps(result)
-      if (summary.appendedCount > 0) {
-        recordingRecoveryMessage.value = `已保护性恢复 ${summary.appendedCount} 个录制步骤，保存后生效`
-        ElMessage.success(recordingRecoveryMessage.value)
-      }
-      return
-    }
-    scheduleRecordingStatusRefresh()
-  } catch (error) {
-    const message = `录制状态同步异常：${getRequestErrorMessage(error)}`
-    if (!options.silent || recordingInProgress.value) {
-      recordingStatusErrorMessage.value = message
-    }
-    if (!options.silent) {
-      ElMessage.warning(message)
-    }
-    scheduleRecordingStatusRefresh(5000)
-  } finally {
-    recordingStatusRefreshing.value = false
-  }
+  clearRecordingMessages()
 }
 
 async function appendRecordingResultSteps(result: LocalRunnerRecordingResult) {
@@ -1374,41 +1313,6 @@ async function appendRecordingResultSteps(result: LocalRunnerRecordingResult) {
     activateRecordingDraftPersistence()
   }
   return summary
-}
-
-async function recoverRecordingDraftFromStatus(reason: string) {
-  try {
-    const result = await getLocalRunnerRecordingStatus()
-    syncRecordingState(result)
-    const summary = await appendRecordingResultSteps(result)
-    if (summary.appendedCount > 0) {
-      recordingRecoveryMessage.value = `已从 Runner 状态恢复 ${summary.appendedCount} 个录制步骤，保存后生效`
-      ElMessage.warning(`${reason}，${recordingRecoveryMessage.value}`)
-      return
-    }
-    ElMessage.error(`${reason}，且未获取到可恢复的录制步骤`)
-  } catch (statusError) {
-    recordingStatusErrorMessage.value = `录制状态同步异常：${getRequestErrorMessage(statusError)}`
-    ElMessage.error(`${reason}，状态同步也失败：${getRequestErrorMessage(statusError)}`)
-  }
-}
-
-function ensureRecordingElapsedTimer() {
-  recordingElapsedNow.value = Date.now()
-  if (recordingElapsedTimer) {
-    return
-  }
-  recordingElapsedTimer = window.setInterval(() => {
-    recordingElapsedNow.value = Date.now()
-  }, 1000)
-}
-
-function stopRecordingElapsedTimer() {
-  if (!recordingElapsedTimer) {
-    return
-  }
-  window.clearInterval(recordingElapsedTimer)
-  recordingElapsedTimer = null
 }
 
 function buildPayload(): SaveWebUiCasePayload {
@@ -3386,7 +3290,6 @@ onBeforeUnmount(() => {
   }
   stopLocalRunnerTaskRefresh()
   stopRecordingStatusRefresh()
-  stopRecordingElapsedTimer()
   flushRecordingDraftPersist()
 })
 
