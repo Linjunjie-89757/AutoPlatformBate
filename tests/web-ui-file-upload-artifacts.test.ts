@@ -5,12 +5,16 @@ import {
   applyRecordedWebUiFileUploadArtifact,
   artifactFileIdFromInputValue,
   bindRecordedWebUiFileUploadArtifact,
+  buildWebUiFileUploadArtifactBindingsFromSteps,
   buildWebUiFileUploadArtifactRefs,
+  cloneWebUiFileUploadArtifactBindings,
   findFirstWebUiFileUploadReplayIssue,
+  getWebUiSavedFileUploadArtifactBinding,
   getWebUiFileUploadReplayIssue,
   hasUnsavedWebUiFileUploadArtifactChanges,
   isFileUploadArtifactValue,
   isReplayableWebUiFileUploadValue,
+  normalizeWebUiFileUploadArtifactBindings,
   RECORDED_WEB_UI_UPLOAD_ARTIFACT_MAX_SIZE_BYTES,
   type WebUiFileUploadArtifactBinding,
   type WebUiFileUploadArtifactStep,
@@ -187,6 +191,115 @@ test('finds the first upload step that still needs replay repair', () => {
   ], {
     avatar: binding({ fileId: 'avatar', fileName: 'avatar.png', contentBase64: 'YWJj' }),
   }), null)
+})
+
+test('clones upload bindings for local draft persistence', () => {
+  const source = {
+    avatar: {
+      fileId: 'avatar',
+      fileName: 'avatar.png',
+      contentBase64: 'YWJj',
+      updatedAt: 1234,
+    },
+  }
+
+  const cloned = cloneWebUiFileUploadArtifactBindings(source)
+
+  assert.deepEqual(cloned, source)
+  assert.notEqual(cloned.avatar, source.avatar)
+})
+
+test('normalizes restored upload bindings and drops incomplete entries', () => {
+  const bindings = normalizeWebUiFileUploadArtifactBindings({
+    ' avatar ': {
+      fileName: ' avatar.png ',
+      contentType: ' ',
+      contentBase64: ' YWJj ',
+      size: -1,
+      updatedAt: Number.NaN,
+    },
+    empty: { fileName: 'empty.txt', contentBase64: ' ' },
+    '  ': { fileName: 'missing-id.txt', contentBase64: 'ZA==' },
+    invalid: null,
+  }, 5678)
+
+  assert.deepEqual(bindings, {
+    avatar: {
+      fileId: 'avatar',
+      fileName: 'avatar.png',
+      contentType: 'application/octet-stream',
+      contentBase64: 'YWJj',
+      size: -1,
+      updatedAt: 5678,
+    },
+  })
+})
+
+test('hydrates upload bindings from saved file upload steps', () => {
+  const bindings = buildWebUiFileUploadArtifactBindingsFromSteps([
+    {
+      type: 'FILE_UPLOAD',
+      inputValue: ' Artifact: avatar ',
+      uploadArtifactBinding: {
+        fileId: 'different-id',
+        fileName: ' avatar.png ',
+        contentType: ' image/png ',
+        contentBase64: ' YWJj ',
+        size: 3,
+      },
+    },
+    {
+      type: 'FILE_UPLOAD',
+      inputValue: 'legacy-upload.txt',
+      uploadArtifactBinding: {
+        fileId: 'legacy',
+        fileName: 'legacy.txt',
+        contentBase64: 'ZA==',
+      },
+    },
+    {
+      type: 'FILE_UPLOAD',
+      inputValue: 'artifact:empty',
+      uploadArtifactBinding: { fileId: 'empty', fileName: 'empty.txt', contentBase64: ' ' },
+    },
+    { type: 'CLICK', inputValue: 'artifact:ignored' },
+  ], 4321)
+
+  assert.deepEqual(bindings, {
+    avatar: {
+      fileId: 'avatar',
+      fileName: 'avatar.png',
+      contentType: 'image/png',
+      contentBase64: 'YWJj',
+      size: 3,
+      updatedAt: 4321,
+    },
+    legacy: {
+      fileId: 'legacy',
+      fileName: 'legacy.txt',
+      contentType: 'application/octet-stream',
+      contentBase64: 'ZA==',
+      updatedAt: 4321,
+    },
+  })
+})
+
+test('maps a bound file upload step to the API save shape', () => {
+  assert.deepEqual(getWebUiSavedFileUploadArtifactBinding(step({ inputValue: 'artifact:avatar' }), {
+    avatar: {
+      fileId: 'avatar',
+      fileName: 'avatar.png',
+      contentBase64: 'YWJj',
+      updatedAt: 1234,
+    },
+  }), {
+    fileId: 'avatar',
+    fileName: 'avatar.png',
+    contentType: 'application/octet-stream',
+    contentBase64: 'YWJj',
+  })
+  assert.equal(getWebUiSavedFileUploadArtifactBinding(step({ inputValue: 'upload.txt' }), {}), null)
+  assert.equal(getWebUiSavedFileUploadArtifactBinding(step({ type: 'CLICK', inputValue: 'artifact:avatar' }), {}), null)
 })
 
 function step(overrides: Partial<WebUiFileUploadArtifactStep>): WebUiFileUploadArtifactStep {

@@ -92,13 +92,17 @@ import {
 import {
   artifactFileIdFromInputValue,
   bindRecordedWebUiFileUploadArtifact,
+  buildWebUiFileUploadArtifactBindingsFromSteps,
   buildWebUiFileUploadArtifactRefs,
+  cloneWebUiFileUploadArtifactBindings,
   findFirstWebUiFileUploadReplayIssue,
+  getWebUiSavedFileUploadArtifactBinding,
   getWebUiFileUploadReplayIssue,
   hasUnsavedWebUiFileUploadArtifactChanges,
+  normalizeWebUiFileUploadArtifactBindings,
   type RecordedWebUiFileUploadArtifactBindResult,
   type RecordedWebUiFileUploadArtifactBindStatus,
-  type WebUiFileUploadArtifactBinding,
+  type WebUiFileUploadArtifactBindingWithTimestamp,
   type WebUiFileUploadArtifactStep,
 } from '@/entities/web-ui-automation/lib/fileUploadArtifacts'
 import {
@@ -130,7 +134,7 @@ import { useWebUiRecordingStatus } from './useWebUiRecordingStatus'
 
 type RecordingElementMatchStatus = 'MATCHED' | 'CANDIDATE'
 type CollectTaskReturnSource = typeof WEB_UI_RECORDED_CASE_COLLECT_RETURN_ORIGIN | null
-type UploadArtifactBinding = WebUiFileUploadArtifactBinding & { updatedAt: number }
+type UploadArtifactBinding = WebUiFileUploadArtifactBindingWithTimestamp
 type RecordingRepairAction =
   | 'UPLOAD_FIRST'
   | 'UPLOAD_NEXT'
@@ -298,7 +302,7 @@ const recordingDraftPersistence = createRecordingDraftPersistence({
     recorderId: appliedRecordingRecorderId.value,
     recordedStepCount: appliedRecordingStepCount.value,
     form: cloneCaseFormForRecordingDraft(form.value),
-    uploadArtifactBindings: cloneUploadArtifactBindingsForRecordingDraft(uploadArtifactBindings.value),
+    uploadArtifactBindings: cloneWebUiFileUploadArtifactBindings(uploadArtifactBindings.value),
     previousDraft,
   }),
   isActive: () => recordingDraftActive.value,
@@ -880,85 +884,6 @@ function toCaseFormFromRecordingDraft(value: unknown, fallback: CaseForm): CaseF
   }
 }
 
-function cloneUploadArtifactBindingsForRecordingDraft(bindings: Record<string, UploadArtifactBinding>) {
-  return Object.fromEntries(Object.entries(bindings).map(([fileId, binding]) => [
-    fileId,
-    { ...binding },
-  ]))
-}
-
-function toUploadArtifactBindingsFromRecordingDraft(value: unknown): Record<string, UploadArtifactBinding> {
-  if (!value || typeof value !== 'object') {
-    return {}
-  }
-  const restored: Record<string, UploadArtifactBinding> = {}
-  for (const [fileId, rawBinding] of Object.entries(value as Record<string, Partial<UploadArtifactBinding> | null | undefined>)) {
-    const normalizedFileId = fileId.trim()
-    const bindingFileId = rawBinding?.fileId?.trim() || normalizedFileId
-    const contentBase64 = rawBinding?.contentBase64?.trim() || ''
-    if (!normalizedFileId || !bindingFileId || !contentBase64) {
-      continue
-    }
-    restored[normalizedFileId] = {
-      fileId: bindingFileId,
-      fileName: rawBinding?.fileName?.trim() || bindingFileId,
-      contentType: rawBinding?.contentType?.trim() || 'application/octet-stream',
-      contentBase64,
-      ...(typeof rawBinding?.size === 'number' && Number.isFinite(rawBinding.size) ? { size: rawBinding.size } : {}),
-      updatedAt: typeof rawBinding?.updatedAt === 'number' && Number.isFinite(rawBinding.updatedAt) ? rawBinding.updatedAt : Date.now(),
-    }
-  }
-  return restored
-}
-
-function toUploadArtifactBindingsFromSavedSteps(steps: WebUiCaseStepItem[] | null | undefined): Record<string, UploadArtifactBinding> {
-  if (!Array.isArray(steps)) {
-    return {}
-  }
-  const restored: Record<string, UploadArtifactBinding> = {}
-  for (const step of steps) {
-    if (step?.type !== 'FILE_UPLOAD') {
-      continue
-    }
-    const binding = step.uploadArtifactBinding
-    const fileId = artifactFileIdFromInputValue(step.inputValue) || binding?.fileId?.trim() || ''
-    const contentBase64 = binding?.contentBase64?.trim() || ''
-    if (!fileId || !contentBase64) {
-      continue
-    }
-    restored[fileId] = {
-      fileId,
-      fileName: binding?.fileName?.trim() || fileId,
-      contentType: binding?.contentType?.trim() || 'application/octet-stream',
-      contentBase64,
-      ...(typeof binding?.size === 'number' && Number.isFinite(binding.size) ? { size: binding.size } : {}),
-      updatedAt: Date.now(),
-    }
-  }
-  return restored
-}
-
-function toSavedUploadArtifactBinding(step: EditableStep) {
-  if (step.type !== 'FILE_UPLOAD') {
-    return null
-  }
-  const fileId = artifactFileIdFromInputValue(step.inputValue)
-  if (!fileId) {
-    return null
-  }
-  const binding = uploadArtifactBindings.value[fileId]
-  if (!binding?.contentBase64) {
-    return null
-  }
-  return {
-    fileId,
-    fileName: binding.fileName || fileId,
-    contentType: binding.contentType || 'application/octet-stream',
-    contentBase64: binding.contentBase64,
-    ...(typeof binding.size === 'number' && Number.isFinite(binding.size) ? { size: binding.size } : {}),
-  }
-}
-
 function fillForm(item: WebUiCaseDetail, options: { restoreRecordingDraft?: boolean } = {}) {
   resetLocalRunnerState()
   currentCaseUpdatedAt.value = item.updatedAt || null
@@ -978,7 +903,7 @@ function fillForm(item: WebUiCaseDetail, options: { restoreRecordingDraft?: bool
   selectedStepIndexes.value = []
   draggingStepIndex.value = null
   lastRecordingCandidateCollectTaskFingerprint.value = ''
-  uploadArtifactBindings.value = toUploadArtifactBindingsFromSavedSteps(item.steps)
+  uploadArtifactBindings.value = buildWebUiFileUploadArtifactBindingsFromSteps(item.steps)
   suppressRecordingDraftPersist = true
   form.value = {
     name: item.name || '',
@@ -1048,7 +973,7 @@ function restoreRecordingDraft(item: WebUiCaseDetail) {
   const recordingDraft = draft as WebUiRecordingDraftPayload<CaseForm, Record<string, UploadArtifactBinding>>
   suppressRecordingDraftPersist = true
   form.value = toCaseFormFromRecordingDraft(recordingDraft.form, form.value)
-  uploadArtifactBindings.value = toUploadArtifactBindingsFromRecordingDraft(recordingDraft.uploadArtifactBindings)
+  uploadArtifactBindings.value = normalizeWebUiFileUploadArtifactBindings(recordingDraft.uploadArtifactBindings)
   selectInitialStep()
   suppressRecordingDraftPersist = false
   recordingDraftActive.value = true
@@ -1337,7 +1262,7 @@ function buildPayload(): SaveWebUiCasePayload {
       framePath: step.framePath || null,
       shadowPath: step.shadowPath || null,
       inputValue: step.inputValue.trim() || null,
-      uploadArtifactBinding: toSavedUploadArtifactBinding(step),
+      uploadArtifactBinding: getWebUiSavedFileUploadArtifactBinding(step, uploadArtifactBindings.value),
       timeoutMs: step.timeoutMs ?? null,
       continueOnFailure: step.continueOnFailure,
       screenshotPolicy: step.screenshotPolicy,

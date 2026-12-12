@@ -6,6 +6,10 @@ export interface WebUiFileUploadArtifactStep {
   enabled?: boolean | null
 }
 
+export interface WebUiFileUploadArtifactStepWithBinding extends WebUiFileUploadArtifactStep {
+  uploadArtifactBinding?: WebUiFileUploadArtifactBinding | null
+}
+
 export type WebUiFileUploadArtifactBinding = WebUiUploadArtifactBinding
 
 export interface WebUiRecordedFileUploadArtifact {
@@ -60,6 +64,96 @@ export function artifactFileIdFromInputValue(value: string | null | undefined): 
   }
   const fileId = normalized.slice('artifact:'.length).trim()
   return fileId || null
+}
+
+export function cloneWebUiFileUploadArtifactBindings(
+  bindings: Record<string, WebUiFileUploadArtifactBindingWithTimestamp>,
+): Record<string, WebUiFileUploadArtifactBindingWithTimestamp> {
+  return Object.fromEntries(Object.entries(bindings).map(([fileId, binding]) => [
+    fileId,
+    { ...binding },
+  ]))
+}
+
+export function normalizeWebUiFileUploadArtifactBindings(value: unknown, now = Date.now()) {
+  if (!value || typeof value !== 'object') {
+    return {}
+  }
+
+  const rawBindings = value as Record<string, Partial<WebUiFileUploadArtifactBindingWithTimestamp> | null | undefined>
+  const bindings: Record<string, WebUiFileUploadArtifactBindingWithTimestamp> = {}
+  for (const [fileId, rawBinding] of Object.entries(rawBindings)) {
+    const normalizedFileId = fileId.trim()
+    const bindingFileId = rawBinding?.fileId?.trim() || normalizedFileId
+    const contentBase64 = rawBinding?.contentBase64?.trim() || ''
+    if (!normalizedFileId || !bindingFileId || !contentBase64) {
+      continue
+    }
+    bindings[normalizedFileId] = {
+      fileId: bindingFileId,
+      fileName: rawBinding?.fileName?.trim() || bindingFileId,
+      contentType: rawBinding?.contentType?.trim() || 'application/octet-stream',
+      contentBase64,
+      ...(typeof rawBinding?.size === 'number' && Number.isFinite(rawBinding.size) ? { size: rawBinding.size } : {}),
+      updatedAt: typeof rawBinding?.updatedAt === 'number' && Number.isFinite(rawBinding.updatedAt) ? rawBinding.updatedAt : now,
+    }
+  }
+  return bindings
+}
+
+export function buildWebUiFileUploadArtifactBindingsFromSteps(
+  steps: WebUiFileUploadArtifactStepWithBinding[] | null | undefined,
+  updatedAt = Date.now(),
+): Record<string, WebUiFileUploadArtifactBindingWithTimestamp> {
+  if (!Array.isArray(steps)) {
+    return {}
+  }
+
+  const bindings: Record<string, WebUiFileUploadArtifactBindingWithTimestamp> = {}
+  for (const step of steps) {
+    if (step?.type !== 'FILE_UPLOAD') {
+      continue
+    }
+    const binding = step.uploadArtifactBinding
+    const fileId = artifactFileIdFromInputValue(step.inputValue) || binding?.fileId?.trim() || ''
+    const contentBase64 = binding?.contentBase64?.trim() || ''
+    if (!fileId || !contentBase64) {
+      continue
+    }
+    bindings[fileId] = {
+      fileId,
+      fileName: binding?.fileName?.trim() || fileId,
+      contentType: binding?.contentType?.trim() || 'application/octet-stream',
+      contentBase64,
+      ...(typeof binding?.size === 'number' && Number.isFinite(binding.size) ? { size: binding.size } : {}),
+      updatedAt,
+    }
+  }
+  return bindings
+}
+
+export function getWebUiSavedFileUploadArtifactBinding(
+  step: WebUiFileUploadArtifactStep,
+  bindings: Record<string, WebUiFileUploadArtifactBinding | undefined>,
+): WebUiFileUploadArtifactBinding | null {
+  if (step.type !== 'FILE_UPLOAD') {
+    return null
+  }
+  const fileId = artifactFileIdFromInputValue(step.inputValue)
+  if (!fileId) {
+    return null
+  }
+  const binding = bindings[fileId]
+  if (!binding?.contentBase64) {
+    return null
+  }
+  return {
+    fileId,
+    fileName: binding.fileName || fileId,
+    contentType: binding.contentType || 'application/octet-stream',
+    contentBase64: binding.contentBase64,
+    ...(typeof binding.size === 'number' && Number.isFinite(binding.size) ? { size: binding.size } : {}),
+  }
 }
 
 export function isFileUploadArtifactValue(value: string | null | undefined) {
