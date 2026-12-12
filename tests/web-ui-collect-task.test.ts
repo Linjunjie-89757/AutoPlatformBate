@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import type { WebUiElementCollectCandidate } from '../src/entities/web-ui-automation/model/types.ts'
 
 import {
   buildCollectTaskStages,
@@ -13,6 +14,43 @@ import {
   isCollectTaskTerminalStatus,
   normalizeElementCollectTaskResponse,
 } from '../src/entities/web-ui-automation/lib/collectTask.ts'
+import {
+  buildCandidateRecognitionDescription,
+  getCandidateBusinessGroupName,
+  getCandidateQualityScore,
+  matchesCandidateSearch,
+  normalizeCandidateElementName,
+  normalizeStandardCandidateGroupName,
+} from '../src/entities/web-ui-automation/lib/elementCollectCandidateRules.ts'
+
+function createCandidate(overrides: Partial<WebUiElementCollectCandidate> & { sourceIndex?: number } = {}) {
+  return {
+    groupName: '未分组',
+    elementName: '未命名元素',
+    locatorType: 'CSS' as const,
+    locatorValue: '',
+    confidence: 0,
+    reason: '',
+    tagName: null,
+    elementType: null,
+    text: null,
+    placeholder: null,
+    ariaLabel: null,
+    labelText: null,
+    nearbyHeading: null,
+    businessMeaning: null,
+    recommendedToSave: false,
+    notRecommendedReason: null,
+    maintenanceSuggestion: null,
+    stabilityNote: null,
+    validationStatus: 'UNVERIFIED',
+    matchCount: null,
+    validationMessage: null,
+    screenshotBase64: null,
+    sourceIndex: 0,
+    ...overrides,
+  }
+}
 
 test('normalizes web ui collect task detail with filter logs', () => {
   const task = normalizeElementCollectTaskResponse({
@@ -618,17 +656,128 @@ test('builds unique locator list for collect candidate revalidation', () => {
 
 test('classifies collect candidate review level and message', () => {
   assert.equal(getCollectCandidateReviewLevel({ validationStatus: 'PASSED', confidence: 88 }), 'success')
-  assert.equal(getCollectCandidateReviewMessage({ validationStatus: 'PASSED', matchCount: 1, confidence: 88 }), '本地页面验证通过，定位器匹配 1 个元素')
+  assert.equal(
+    getCollectCandidateReviewMessage({ validationStatus: 'PASSED', matchCount: 1, confidence: 88 }),
+    '本地页面验证通过，定位器匹配 1 个元素',
+  )
 
   assert.equal(getCollectCandidateReviewLevel({ validationStatus: 'FAILED', confidence: 88 }), 'danger')
-  assert.equal(getCollectCandidateReviewMessage({ validationStatus: 'FAILED', validationMessage: '未找到元素', confidence: 88 }), '未找到元素')
+  assert.equal(
+    getCollectCandidateReviewMessage({ validationStatus: 'FAILED', validationMessage: '未找到元素', confidence: 88 }),
+    '未找到元素',
+  )
 
   assert.equal(getCollectCandidateReviewLevel({ validationStatus: 'MULTIPLE', matchCount: 3, confidence: 88 }), 'warning')
-  assert.equal(getCollectCandidateReviewMessage({ validationStatus: 'MULTIPLE', matchCount: 3, confidence: 88 }), '定位器匹配 3 个元素，建议改成唯一定位器')
+  assert.equal(
+    getCollectCandidateReviewMessage({ validationStatus: 'MULTIPLE', matchCount: 3, confidence: 88 }),
+    '定位器匹配 3 个元素，建议改成唯一定位器',
+  )
 
   assert.equal(getCollectCandidateReviewLevel({ validationStatus: 'UNVERIFIED', confidence: 88 }), 'warning')
   assert.equal(getCollectCandidateReviewMessage({ validationStatus: 'UNVERIFIED', confidence: 88 }), '尚未经过本地页面验证')
 
   assert.equal(getCollectCandidateReviewLevel({ validationStatus: 'PASSED', confidence: 55 }), 'warning')
-  assert.equal(getCollectCandidateReviewMessage({ validationStatus: 'PASSED', confidence: 55 }), '稳定性评分偏低，建议确认定位器是否足够稳定')
+  assert.equal(
+    getCollectCandidateReviewMessage({ validationStatus: 'PASSED', confidence: 55 }),
+    '稳定性评分偏低，建议确认定位器是否足够稳定',
+  )
+})
+
+test('scores collected element candidates from locator, semantics, and validation', () => {
+  assert.deepEqual(
+    getCandidateQualityScore(
+      createCandidate({
+        locatorType: 'TEST_ID',
+        labelText: '订单编号',
+        validationStatus: 'PASSED',
+      }),
+    ),
+    {
+      locatorScore: 50,
+      semanticScore: 30,
+      validationScore: 20,
+      total: 100,
+    },
+  )
+})
+
+test('normalizes candidate names from labels and element kinds', () => {
+  assert.equal(
+    normalizeCandidateElementName(
+      createCandidate({
+        elementName: '输入用户名：',
+        elementType: 'INPUT',
+        tagName: 'input',
+        labelText: '请输入用户名：',
+      }),
+    ),
+    '用户名输入框',
+  )
+  assert.equal(
+    normalizeCandidateElementName(
+      createCandidate({
+        elementName: '订单查询按钮',
+        elementType: 'BUTTON',
+        tagName: 'button',
+      }),
+    ),
+    '订单查询按钮',
+  )
+})
+
+test('groups and searches candidates using route and inferred region context', () => {
+  const candidate = createCandidate({
+    groupName: '未分组',
+    nearbyHeading: '查询条件',
+    elementType: 'INPUT',
+    tagName: 'input',
+  })
+
+  assert.equal(normalizeStandardCandidateGroupName('订单列表'), '数据表格区')
+  assert.equal(
+    getCandidateBusinessGroupName(candidate, {
+      groupStrategy: 'AI',
+      customGroupName: '',
+    }),
+    '筛选表单区',
+  )
+  assert.equal(
+    getCandidateBusinessGroupName(candidate, {
+      groupStrategy: 'CUSTOM',
+      customGroupName: '订单管理区',
+    }),
+    '订单管理区',
+  )
+  assert.equal(
+    matchesCandidateSearch(candidate, '筛选表单区', {
+      groupStrategy: 'AI',
+      customGroupName: '',
+    }),
+    true,
+  )
+  assert.equal(
+    matchesCandidateSearch(candidate, '不存在', {
+      groupStrategy: 'AI',
+      customGroupName: '',
+    }),
+    false,
+  )
+})
+
+test('builds candidate descriptions with a normalized region and kind', () => {
+  assert.equal(
+    buildCandidateRecognitionDescription(
+      createCandidate({
+        groupName: '查询表单',
+        businessMeaning: '订单编号',
+        elementType: 'INPUT',
+        tagName: 'input',
+      }),
+      {
+        groupStrategy: 'AI',
+        customGroupName: '',
+      },
+    ),
+    '筛选表单区 订单编号输入框',
+  )
 })
