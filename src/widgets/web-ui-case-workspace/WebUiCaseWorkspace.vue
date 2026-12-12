@@ -24,6 +24,11 @@ import {
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Edit2, Monitor as LucideMonitor, Sparkles, X } from '@lucide/vue'
 import WebUiModuleTabs from './WebUiModuleTabs.vue'
+import {
+  getWorkspaceDataLoadPlan,
+  type WebUiWorkspaceDataResource,
+  type WebUiWorkspaceMode,
+} from './workspaceDataLoadPlan'
 
 import { configApi, type ParamSetItem } from '@/entities/config'
 import { useSession } from '@/entities/session'
@@ -85,7 +90,7 @@ import WebUiBatchReportDrawer from './WebUiBatchReportDrawer.vue'
 import WebUiReportShareDialog from './WebUiReportShareDialog.vue'
 import WebUiRunDetailDrawer from './WebUiRunDetailDrawer.vue'
 
-type WorkspaceMode = 'cases' | 'templates' | 'runs' | 'batches'
+type WorkspaceMode = WebUiWorkspaceMode
 type WorkspaceTab = Exclude<WorkspaceMode, 'templates'>
 type WebUiRecordingFlowMode = 'idle' | 'recording' | 'confirm'
 type WebUiRecordingPhase = 'recording' | 'paused'
@@ -826,14 +831,16 @@ async function loadTemplates() {
 }
 
 async function loadWorkspaceData() {
-  await Promise.all([
-    loadCases(),
-    loadCaseStats(),
-    loadEnvironments(),
-    loadVariableSets(),
-    loadRuns(),
-    loadBatches(),
-  ])
+  const loaders: Record<WebUiWorkspaceDataResource, () => Promise<void>> = {
+    cases: loadCases,
+    caseStats: loadCaseStats,
+    environments: loadEnvironments,
+    variableSets: loadVariableSets,
+    runs: loadRuns,
+    batches: loadBatches,
+    templates: loadTemplates,
+  }
+  await Promise.all(getWorkspaceDataLoadPlan(props.mode).map(resource => loaders[resource]()))
   await syncReportDeepLink()
 }
 
@@ -1584,7 +1591,7 @@ async function submitSingleRun() {
     singleRunDialogVisible.value = false
     selectedRunId.value = result.runId
     runDetailVisible.value = true
-    await Promise.all([loadCases(), loadCaseStats(), loadRuns(), loadBatches()])
+    await Promise.all([loadCases(), loadCaseStats()])
   } catch (error) {
     ElMessage.error(getRequestErrorMessage(error))
   } finally {
@@ -1637,7 +1644,11 @@ async function submitBatchRun() {
     })
     ElMessage.success(result.status === 'SUCCESS' ? '批量运行成功' : '批量运行完成，请查看批次报告')
     batchRunDialogVisible.value = false
-    await Promise.all([loadCases(), loadCaseStats(), loadRuns(), loadBatches()])
+    await Promise.all([
+      loadCases(),
+      loadCaseStats(),
+      ...(isBatchesMode.value ? [loadBatches()] : []),
+    ])
     if (!isBatchesMode.value) {
       await router.push({ path: '/automation/web/batches', query: { batchId: String(result.batchId) } })
     }
@@ -1773,7 +1784,7 @@ async function handleCaseSaved() {
 async function handleDebugRunFinished(runId: number) {
   selectedRunId.value = runId
   runDetailVisible.value = true
-  await Promise.all([loadCases(), loadCaseStats(), loadRuns()])
+  await Promise.all([loadCases(), loadCaseStats()])
 }
 
 function handleLocateRunStep(payload: { caseId: number | null; step: WebUiRunStepResult }) {
@@ -1797,9 +1808,6 @@ function handleLocateRunStep(payload: { caseId: number | null; step: WebUiRunSte
 
 onMounted(() => {
   void loadWorkspaceData()
-  if (props.mode === 'templates') {
-    void loadTemplates()
-  }
 })
 
 onBeforeUnmount(() => {
@@ -1840,10 +1848,7 @@ watch(
   () => props.mode,
   value => {
     activeTab.value = resolveModeTab(value)
-    if (value === 'templates') {
-      void loadTemplates()
-    }
-    void syncReportDeepLink()
+    void loadWorkspaceData()
   },
 )
 
@@ -1892,9 +1897,6 @@ watch(
     batchDetail.value = null
     selectedCases.value = []
     void loadWorkspaceData()
-    if (props.mode === 'templates' || templateDialogVisible.value) {
-      void loadTemplates()
-    }
   },
 )
 </script>
