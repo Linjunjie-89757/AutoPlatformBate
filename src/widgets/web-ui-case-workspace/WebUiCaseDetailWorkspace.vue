@@ -219,14 +219,8 @@ const stepListSelection = useStepListSelection({
   selectedIndexes: selectedStepIndexes,
   draggingIndex: draggingStepIndex,
 })
-const uploadRepairPanelRef = ref<HTMLElement | null>(null)
-const stepLocatorSectionRef = ref<HTMLElement | null>(null)
-const stepActionSectionRef = ref<HTMLElement | null>(null)
-const stepAdvancedSectionRef = ref<HTMLElement | null>(null)
 const elementPickerVisible = ref(false)
 let localRunnerTaskTimer: ReturnType<typeof window.setTimeout> | null = null
-let uploadRepairFocusTimer: ReturnType<typeof window.setTimeout> | null = null
-let recordingReplayRepairFocusTimer: ReturnType<typeof window.setTimeout> | null = null
 let runOptionsRequestSeq = 0
 let suppressRecordingDraftPersist = false
 let autoRecordingLaunchKey = ''
@@ -500,9 +494,6 @@ function formatFigmaQuickRunTime(value: string | null | undefined) {
 }
 
 
-const selectedStepUploadReplayIssue = computed(() => getWebUiFileUploadReplayIssue(selectedStep.value, uploadArtifactBindings.value))
-
-
 const recordingReplayDiagnostics = computed(() => buildRecordingReplayDiagnostics({
   replayRunId: recordingReplayRunId.value,
   task: localRunnerTask.value,
@@ -516,8 +507,6 @@ const focusedStepId = computed(() => {
 const recordingElementUnboundLocatorSteps = computed(() => form.value.steps.filter(isUnboundLocatorStep))
 
 
-const uploadRepairFocusActive = ref(false)
-const recordingReplayRepairFocusSection = ref<'locator' | 'action' | 'advanced' | null>(null)
 const recordingReplayTerminalNoticeKey = ref('')
 const enabledStepCount = computed(() => form.value.steps.filter(step => step.enabled).length)
 const figmaStepListItems = computed<WebUiCaseStepListItem[]>(() => form.value.steps.map((step, index) => {
@@ -1427,83 +1416,7 @@ function focusRecordingReplayFailedStep() {
   }
   const index = form.value.steps.findIndex(step => Number(step.sortOrder || 0) === Number(sortOrder))
   selectedStepIndex.value = index >= 0 ? index : Math.max(0, Math.min(sortOrder - 1, form.value.steps.length - 1))
-  void focusRecordingReplayRepairArea()
 }
-
-function getRecordingReplayFailedEditableStep() {
-  const sortOrder = recordingReplayDiagnostics.value?.failedStepSortOrder
-  if (!sortOrder) {
-    return null
-  }
-  return form.value.steps.find(step => Number(step.sortOrder || 0) === Number(sortOrder))
-    || form.value.steps[sortOrder - 1]
-    || null
-}
-
-function resolveRecordingReplayRepairSection() {
-  const failedStep = getRecordingReplayFailedEditableStep()
-  const issueType = recordingReplayDiagnostics.value?.issueType
-  if (!failedStep || !issueType) {
-    return null
-  }
-  if (issueType === 'LOCATOR' && requiresLocator(failedStep.type)) {
-    return 'locator' as const
-  }
-  if (issueType === 'WAIT') {
-    return 'advanced' as const
-  }
-  if (issueType === 'PAGE_STATE' && failedStep.type === 'FILE_UPLOAD') {
-    return 'action' as const
-  }
-  if (issueType === 'ASSERTION' && requiresInput(failedStep.type)) {
-    return 'action' as const
-  }
-  if (issueType === 'PAGE_STATE' && requiresInput(failedStep.type)) {
-    return 'action' as const
-  }
-  return requiresLocator(failedStep.type) ? 'locator' as const : 'advanced' as const
-}
-
-async function focusRecordingReplayRepairArea() {
-  if (recordingReplayRepairFocusTimer) {
-    window.clearTimeout(recordingReplayRepairFocusTimer)
-    recordingReplayRepairFocusTimer = null
-  }
-  await nextTick()
-  const section = resolveRecordingReplayRepairSection()
-  if (!section) {
-    recordingReplayRepairFocusSection.value = null
-    return
-  }
-  if (section === 'action' && selectedStep.value?.type === 'FILE_UPLOAD') {
-    await focusSelectedUploadRepairAction()
-    return
-  }
-  const target = section === 'locator'
-    ? stepLocatorSectionRef.value
-    : section === 'action'
-      ? stepActionSectionRef.value
-      : stepAdvancedSectionRef.value
-  if (!target) {
-    return
-  }
-  target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  recordingReplayRepairFocusSection.value = section
-  const focusable = target.querySelector('input, textarea, button, [role="radio"], [tabindex]')
-  if (focusable instanceof HTMLElement) {
-    focusable.focus()
-  }
-  recordingReplayRepairFocusTimer = window.setTimeout(() => {
-    recordingReplayRepairFocusSection.value = null
-    recordingReplayRepairFocusTimer = null
-  }, 2200)
-}
-
-
-
-
-
-
 
 function getDefaultUrlAssertionValue() {
   const value = lastRecordingPageUrl.value || form.value.baseUrl
@@ -2032,33 +1945,6 @@ function getStepFigmaTypeMeta(type: WebUiStepType) {
 
 
 
-async function focusSelectedUploadRepairAction() {
-  if (uploadRepairFocusTimer) {
-    window.clearTimeout(uploadRepairFocusTimer)
-    uploadRepairFocusTimer = null
-  }
-  await nextTick()
-  const step = selectedStep.value
-  if (!step || step.type !== 'FILE_UPLOAD' || !selectedStepUploadReplayIssue.value) {
-    uploadRepairFocusActive.value = false
-    return
-  }
-  const panel = uploadRepairPanelRef.value
-  if (!panel) {
-    return
-  }
-  panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  uploadRepairFocusActive.value = true
-  const primaryAction = panel.querySelector('button')
-  if (primaryAction instanceof HTMLButtonElement) {
-    primaryAction.focus()
-  }
-  uploadRepairFocusTimer = window.setTimeout(() => {
-    uploadRepairFocusActive.value = false
-    uploadRepairFocusTimer = null
-  }, 2200)
-}
-
 function getStepSummary(step: EditableStep) {
   const target = getStepTargetText(step)
   const input = getStepInputPreview(step)
@@ -2095,12 +1981,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (uploadRepairFocusTimer) {
-    window.clearTimeout(uploadRepairFocusTimer)
-  }
-  if (recordingReplayRepairFocusTimer) {
-    window.clearTimeout(recordingReplayRepairFocusTimer)
-  }
   stopLocalRunnerTaskRefresh()
   stopRecordingStatusRefresh()
   flushRecordingDraftPersist()
