@@ -3,22 +3,15 @@ import { ChevronDown as AppSelectChevron } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Camera,
-  CheckCircle,
   ChevronDown,
   ChevronLeft,
   CirclePlus,
-  Globe2,
-  MousePointer,
   Play,
   Plus as LucidePlus,
   RotateCcw,
   Save,
   SkipForward,
   Sparkles,
-  Timer,
-  Type as LucideType,
-  Variable,
 } from '@lucide/vue'
 import { ElMessage } from 'element-plus'
 
@@ -98,6 +91,11 @@ import {
 import WebUiCaseStepListPanel, { type WebUiCaseStepListItem } from './WebUiCaseStepListPanel.vue'
 import WebUiElementPickerDialog from './WebUiElementPickerDialog.vue'
 import { useWebUiRecordingStatus } from './useWebUiRecordingStatus'
+import {
+  getWebUiStepCardTypeLabel,
+  getWebUiStepFigmaTypeMeta,
+  getWebUiStepSummary,
+} from './webUiCaseStepPresentation'
 
 type RecordingElementMatchStatus = 'MATCHED' | 'CANDIDATE'
 type CollectTaskReturnSource = typeof WEB_UI_RECORDED_CASE_COLLECT_RETURN_ORIGIN | null
@@ -510,16 +508,16 @@ const recordingElementUnboundLocatorSteps = computed(() => form.value.steps.filt
 const recordingReplayTerminalNoticeKey = ref('')
 const enabledStepCount = computed(() => form.value.steps.filter(step => step.enabled).length)
 const figmaStepListItems = computed<WebUiCaseStepListItem[]>(() => form.value.steps.map((step, index) => {
-  const typeMeta = getStepFigmaTypeMeta(step.type)
+  const typeMeta = getWebUiStepFigmaTypeMeta(step.type)
   return {
     key: `${step.id || 'new'}-figma-${index}`,
     index,
     order: index + 1,
     enabled: step.enabled,
     selected: selectedStepIndex.value === index,
-    summary: getStepSummary(step),
+    summary: getWebUiStepSummary(step),
     secondaryText: step.elementName ? `元素：${step.elementName}` : step.inputValue,
-    typeLabel: getStepCardTypeLabel(step.type),
+    typeLabel: getWebUiStepCardTypeLabel(step.type),
     typeIcon: typeMeta.icon,
     typeColor: typeMeta.color,
     typeBackground: typeMeta.background,
@@ -1851,63 +1849,6 @@ function setStepEnabled(index: number, enabled: boolean) {
 
 
 
-function truncateText(value: string, maxLength: number) {
-  return value.length > maxLength ? `${value.slice(0, maxLength)}...` : value
-}
-
-function getStepTargetText(step: EditableStep, maxLength = 12) {
-  const value = (step.elementName || step.locatorValue || '').trim()
-  return value ? truncateText(value, maxLength) : ''
-}
-
-function getStepInputPreview(step: EditableStep, maxLength = 12) {
-  const value = step.inputValue.trim()
-  return value ? truncateText(value, maxLength) : ''
-}
-
-function getStepCardTypeLabel(type: WebUiStepType) {
-  if (type === 'OPEN') return '打开页面'
-  if (['CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK'].includes(type)) return '点击'
-  if (type === 'FILL') return '输入'
-  if (['ASSERT_VISIBLE', 'ASSERT_TEXT', 'ASSERT_URL', 'ASSERT_TITLE', 'ASSERT_ATTRIBUTE', 'ASSERT_COUNT'].includes(type)) return '断言'
-  if (['WAIT_FOR'].includes(type)) return '等待'
-  if (type === 'CLEAR') return '清空'
-  if (type === 'HOVER') return '悬停'
-  if (type === 'DRAG_TO') return '拖拽'
-  if (type === 'DRAG_COORDINATES') return '坐标拖拽'
-  if (type === 'PRESS_KEY') return '按键'
-  if (type === 'SELECT') return '选择'
-  if (type === 'FILE_UPLOAD') return '上传'
-  if (type === 'FILE_PICKER') return '选择文件'
-  if (type === 'SCREENSHOT') return '截图'
-  return '步骤'
-}
-
-function getStepCardTypeTone(type: WebUiStepType) {
-  if (['CLICK', 'DOUBLE_CLICK', 'RIGHT_CLICK', 'HOVER', 'DRAG_TO', 'DRAG_COORDINATES', 'CLEAR'].includes(type)) return 'success'
-  if (['FILL', 'SELECT', 'FILE_UPLOAD', 'FILE_PICKER', 'PRESS_KEY'].includes(type)) return 'primary'
-  if (['ASSERT_VISIBLE', 'ASSERT_TEXT', 'ASSERT_URL', 'ASSERT_TITLE', 'ASSERT_ATTRIBUTE', 'ASSERT_COUNT'].includes(type)) return 'warning'
-  return 'default'
-}
-
-function getStepFigmaTypeMeta(type: WebUiStepType) {
-  const tone = getStepCardTypeTone(type)
-  if (type === 'OPEN') {
-    return { color: '#165DFF', background: '#E8F3FF', icon: Globe2 }
-  }
-  if (tone === 'success') {
-    return { color: '#00B42A', background: '#E8FFEA', icon: MousePointer }
-  }
-  if (tone === 'primary') {
-    return { color: '#7816FF', background: '#F5E8FF', icon: LucideType }
-  }
-  if (tone === 'warning') {
-    return { color: '#0FC6C2', background: '#E8FFFB', icon: CheckCircle }
-  }
-  if (type === 'WAIT_FOR') return { color: '#FF7D00', background: '#FFF3E8', icon: Timer }
-  if (type === 'SCREENSHOT') return { color: '#4E5969', background: '#F2F3F5', icon: Camera }
-  return { color: '#FAAD14', background: '#FFFBE8', icon: Variable }
-}
 
 
 
@@ -1943,35 +1884,6 @@ function getStepFigmaTypeMeta(type: WebUiStepType) {
 
 
 
-
-
-function getStepSummary(step: EditableStep) {
-  const target = getStepTargetText(step)
-  const input = getStepInputPreview(step)
-
-  if (step.type === 'OPEN') return input ? `打开 ${input}` : '打开页面'
-  if (step.type === 'CLICK') return `点击 ${target || '元素'}`
-  if (step.type === 'DOUBLE_CLICK') return `双击 ${target || '元素'}`
-  if (step.type === 'RIGHT_CLICK') return `右键 ${target || '元素'}`
-  if (step.type === 'HOVER') return `悬停 ${target || '元素'}`
-  if (step.type === 'DRAG_TO') return `拖拽 ${target || '元素'} 到 ${input || '目标'}`
-  if (step.type === 'DRAG_COORDINATES') return `坐标拖拽 ${target || '区域'}：${input || '起点到终点'}`
-  if (step.type === 'CLEAR') return `清空 ${target || '输入框'}`
-  if (step.type === 'FILL') return `输入 ${input || '文本'}`
-  if (step.type === 'SELECT') return `选择 ${input || '选项'}`
-  if (step.type === 'FILE_UPLOAD') return `上传 ${input || '文件'}`
-  if (step.type === 'FILE_PICKER') return `选择 ${input || '文件'}`
-  if (step.type === 'PRESS_KEY') return `按下 ${input || '按键'}`
-  if (step.type === 'WAIT_FOR') return `等待 ${target || '元素'} 出现`
-  if (step.type === 'ASSERT_VISIBLE') return `断言 ${target || '元素'} 可见`
-  if (step.type === 'ASSERT_TEXT') return `断言文本包含 ${input || '期望文本'}`
-  if (step.type === 'ASSERT_URL') return `断言 URL 包含 ${input || '关键字'}`
-  if (step.type === 'ASSERT_TITLE') return `断言标题包含 ${input || '关键字'}`
-  if (step.type === 'ASSERT_ATTRIBUTE') return `断言属性 ${input || '期望值'}`
-  if (step.type === 'ASSERT_COUNT') return `断言数量 ${input || '表达式'}`
-  if (step.type === 'SCREENSHOT') return '保存当前页面截图'
-  return '未配置步骤'
-}
 
 
 
