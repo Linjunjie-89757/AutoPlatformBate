@@ -37,7 +37,6 @@ import {
   buildRecordedCollectCandidateFingerprint,
   findMatchingWebUiElementForRecordedStep,
   formatRunStatus,
-  formatLocatorType,
   requiresInput,
   requiresLocator,
   listAllWebUiElements,
@@ -130,6 +129,7 @@ import {
   type LocalRunnerRecordingResult,
 } from '@/entities/web-ui-automation/lib/localRunnerClient'
 import WebUiCaseStepListPanel, { type WebUiCaseStepListItem } from './WebUiCaseStepListPanel.vue'
+import WebUiElementPickerDialog from './WebUiElementPickerDialog.vue'
 import { useWebUiRecordingStatus } from './useWebUiRecordingStatus'
 
 type RecordingElementMatchStatus = 'MATCHED' | 'CANDIDATE'
@@ -273,18 +273,9 @@ const stepLocatorSectionRef = ref<HTMLElement | null>(null)
 const stepActionSectionRef = ref<HTMLElement | null>(null)
 const stepAdvancedSectionRef = ref<HTMLElement | null>(null)
 const elementPickerVisible = ref(false)
-const elementPickerLoading = ref(false)
-const elementPickerKeyword = ref('')
-const elementPickerLocatorType = ref<WebUiLocatorType | ''>('')
-const elementPickerItems = ref<WebUiElementItem[]>([])
-const elementPickerTotal = ref(0)
-const elementPickerPageNo = ref(1)
-const elementPickerPageSize = 20
-let elementPickerSearchTimer: ReturnType<typeof window.setTimeout> | null = null
 let localRunnerTaskTimer: ReturnType<typeof window.setTimeout> | null = null
 let uploadRepairFocusTimer: ReturnType<typeof window.setTimeout> | null = null
 let recordingReplayRepairFocusTimer: ReturnType<typeof window.setTimeout> | null = null
-let elementPickerRequestSeq = 0
 let runOptionsRequestSeq = 0
 let suppressRecordingDraftPersist = false
 let autoRecordingLaunchKey = ''
@@ -2580,42 +2571,6 @@ function openElementPicker() {
     return
   }
   elementPickerVisible.value = true
-  elementPickerPageNo.value = 1
-  void loadElementPickerItems(false)
-}
-
-async function loadElementPickerItems(append: boolean) {
-  const requestId = ++elementPickerRequestSeq
-  const pageNo = append ? elementPickerPageNo.value + 1 : 1
-  elementPickerLoading.value = true
-  try {
-    const result = await webUiAutomationApi.getElements(props.workspaceCode, {
-      keyword: elementPickerKeyword.value.trim() || undefined,
-      status: 'ENABLED',
-      pageNo,
-      pageSize: elementPickerPageSize,
-      ...(elementPickerLocatorType.value ? { locatorType: elementPickerLocatorType.value } : {}),
-    })
-    if (requestId !== elementPickerRequestSeq) {
-      return
-    }
-    elementPickerPageNo.value = pageNo
-    elementPickerTotal.value = result.total
-    elementPickerItems.value = append ? [...elementPickerItems.value, ...result.items] : result.items
-  } catch (error) {
-    if (requestId === elementPickerRequestSeq) {
-      ElMessage.error(getRequestErrorMessage(error))
-    }
-  } finally {
-    if (requestId === elementPickerRequestSeq) {
-      elementPickerLoading.value = false
-    }
-  }
-}
-
-function refreshElementPicker() {
-  elementPickerPageNo.value = 1
-  void loadElementPickerItems(false)
 }
 
 function applyElementToSelectedStep(item: WebUiElementItem) {
@@ -2637,26 +2592,6 @@ function applyElementToSelectedStep(item: WebUiElementItem) {
   markRecordingReplayRepairDirty(step)
   elementPickerVisible.value = false
   ElMessage.success(`已选用元素：${item.elementName}`)
-}
-
-function getElementLocationText(item: WebUiElementItem) {
-  return [item.pageName, item.groupName].filter(Boolean).join(' / ') || '未分组'
-}
-
-function formatElementValidation(item: WebUiElementItem) {
-  if (item.lastValidateResult === 'PASSED') {
-    return `通过 ${item.lastMatchCount ?? 0}`
-  }
-  if (item.lastValidateResult === 'FAILED') {
-    return '失败'
-  }
-  return '未验证'
-}
-
-function getElementValidationTagType(item: WebUiElementItem) {
-  if (item.lastValidateResult === 'PASSED') return 'success'
-  if (item.lastValidateResult === 'FAILED') return 'danger'
-  return 'info'
 }
 
 function reorderSteps() {
@@ -3204,9 +3139,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  if (elementPickerSearchTimer) {
-    window.clearTimeout(elementPickerSearchTimer)
-  }
   if (uploadRepairFocusTimer) {
     window.clearTimeout(uploadRepairFocusTimer)
   }
@@ -3248,25 +3180,6 @@ watch(
   },
 )
 
-watch(elementPickerKeyword, () => {
-  if (!elementPickerVisible.value) {
-    return
-  }
-  if (elementPickerSearchTimer) {
-    window.clearTimeout(elementPickerSearchTimer)
-  }
-  elementPickerSearchTimer = window.setTimeout(() => {
-    if (elementPickerVisible.value) {
-      refreshElementPicker()
-    }
-  }, 300)
-})
-
-watch(elementPickerLocatorType, () => {
-  if (elementPickerVisible.value) {
-    refreshElementPicker()
-  }
-})
 </script>
 
 <template>
@@ -4227,65 +4140,11 @@ watch(elementPickerLocatorType, () => {
       </div>
     </template>
 
-    <el-dialog
+    <WebUiElementPickerDialog
       v-model="elementPickerVisible"
-      title="选择元素库元素"
-      width="720px"
-      destroy-on-close
-    >
-      <div class="web-ui-element-picker">
-        <div class="web-ui-element-picker__toolbar">
-          <el-input
-            v-model="elementPickerKeyword"
-            placeholder="搜索元素名称、页面、分组或定位值"
-            clearable
-          />
-          <el-select :suffix-icon="AppSelectChevron" v-model="elementPickerLocatorType" placeholder="定位方式" clearable>
-            <el-option v-for="item in WEB_UI_LOCATOR_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
-          </el-select>
-        </div>
-
-        <AppLoadingState v-if="elementPickerLoading && !elementPickerItems.length" title="正在加载元素" description="正在读取当前工作区的元素库。" />
-        <AppEmptyState v-else-if="!elementPickerItems.length" title="暂无可选元素" description="可以调整搜索条件，或先到元素库维护页面新增元素。" />
-        <div v-else class="web-ui-element-picker__list">
-          <button
-            v-for="item in elementPickerItems"
-            :key="item.id"
-            type="button"
-            class="web-ui-element-picker__item"
-            @click="applyElementToSelectedStep(item)"
-          >
-            <span class="web-ui-element-picker__main">
-              <strong>{{ item.elementName }}</strong>
-              <small>{{ getElementLocationText(item) }}</small>
-            </span>
-            <span class="web-ui-element-picker__locator">
-              <el-tag effect="light" size="small">{{ formatLocatorType(item.locatorType) }}</el-tag>
-              <small>{{ item.locatorValue }}</small>
-            </span>
-            <el-tag :type="getElementValidationTagType(item)" effect="light" size="small">
-              {{ formatElementValidation(item) }}
-            </el-tag>
-          </button>
-        </div>
-      </div>
-
-      <template #footer>
-        <div class="web-ui-element-picker__footer">
-          <span>已显示 {{ elementPickerItems.length }} / {{ elementPickerTotal }} 个元素</span>
-          <div>
-            <AppButton @click="elementPickerVisible = false">取消</AppButton>
-            <AppButton
-              :disabled="elementPickerItems.length >= elementPickerTotal"
-              :loading="elementPickerLoading && elementPickerItems.length > 0"
-              @click="loadElementPickerItems(true)"
-            >
-              加载更多
-            </AppButton>
-          </div>
-        </div>
-      </template>
-    </el-dialog>
+      :workspace-code="workspaceCode"
+      @select="applyElementToSelectedStep"
+    />
   </div>
 </template>
 
@@ -5387,93 +5246,6 @@ watch(elementPickerLocatorType, () => {
   grid-column: 1 / -1;
 }
 
-.web-ui-element-picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-3);
-  min-height: 280px;
-}
-
-.web-ui-element-picker__toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 160px;
-  gap: var(--app-space-3);
-}
-
-.web-ui-element-picker__list {
-  display: grid;
-  gap: var(--app-space-2);
-  max-height: 420px;
-  overflow: auto;
-}
-
-.web-ui-element-picker__item {
-  display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(220px, 1.2fr) auto;
-  align-items: center;
-  gap: var(--app-space-3);
-  width: 100%;
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg-panel);
-  color: var(--app-text-main);
-  cursor: pointer;
-  text-align: left;
-}
-
-.web-ui-element-picker__item:hover,
-.web-ui-element-picker__item:focus-visible {
-  border-color: var(--app-primary);
-  background: var(--app-primary-soft);
-  outline: none;
-}
-
-.web-ui-element-picker__main,
-.web-ui-element-picker__locator {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.web-ui-element-picker__main strong,
-.web-ui-element-picker__main small,
-.web-ui-element-picker__locator small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-element-picker__main strong {
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-element-picker__main small,
-.web-ui-element-picker__locator small {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-}
-
-.web-ui-element-picker__locator {
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-}
-
-.web-ui-element-picker__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-element-picker__footer > div {
-  display: flex;
-  gap: var(--app-space-2);
-}
-
 .web-ui-case-detail {
   gap: 0;
   overflow: hidden;
@@ -6528,8 +6300,6 @@ watch(elementPickerLocatorType, () => {
     grid-template-columns: 1fr;
   }
 
-  .web-ui-element-picker__toolbar,
-  .web-ui-element-picker__item,
   .web-ui-recording-repair-queue__item {
     grid-template-columns: 1fr;
   }
