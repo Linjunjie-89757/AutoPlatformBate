@@ -22,13 +22,8 @@ import {
   View,
 } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Edit2, Monitor as LucideMonitor, Sparkles, X } from '@lucide/vue'
 import WebUiModuleTabs from './WebUiModuleTabs.vue'
-import {
-  getWorkspaceDataLoadPlan,
-  type WebUiWorkspaceDataResource,
-  type WebUiWorkspaceMode,
-} from './workspaceDataLoadPlan'
+import { getWorkspaceDataLoadPlan, type WebUiWorkspaceDataResource, type WebUiWorkspaceMode } from './workspaceDataLoadPlan'
 
 import { configApi, type ParamSetItem } from '@/entities/config'
 import { useSession } from '@/entities/session'
@@ -56,15 +51,9 @@ import type { WorkspaceItem } from '@/entities/workspace'
 import { deleteWebUiCase } from '@/features/web-ui-case-delete'
 import { getRequestErrorMessage } from '@/shared/api/error'
 import { figmaCaseIcons } from '@/shared/assets/figma-icons'
-import {
-  type AppTableColumnDefinition,
-  useTableColumnSettings,
-} from '@/shared/lib/table'
+import { type AppTableColumnDefinition, useTableColumnSettings } from '@/shared/lib/table'
 import { confirmDelete } from '@/shared/ui'
-import {
-  AppFigmaActionColumn,
-  getAppFigmaActionColumnWidth,
-} from '@/shared/ui/app-figma-action-column'
+import { AppFigmaActionColumn, getAppFigmaActionColumnWidth } from '@/shared/ui/app-figma-action-column'
 import AppButton from '@/shared/ui/app-button/AppButton.vue'
 import AppEmptyState from '@/shared/ui/app-empty-state/AppEmptyState.vue'
 import AppFigmaTable from '@/shared/ui/app-figma-table/AppFigmaTable.vue'
@@ -79,24 +68,16 @@ import WebUiCiTokenPanel from './WebUiCiTokenPanel.vue'
 import WebUiBatchReportDrawer from './WebUiBatchReportDrawer.vue'
 import WebUiReportShareDialog from './WebUiReportShareDialog.vue'
 import WebUiRunDetailDrawer from './WebUiRunDetailDrawer.vue'
+import WebUiRecordingSetupDialog from './WebUiRecordingSetupDialog.vue'
 import { useWebUiExecutionReports } from './useWebUiExecutionReports'
 import { useWebUiCaseTemplates } from './useWebUiCaseTemplates'
+import type { WebUiRecordingConfig } from './webUiRecordingTypes'
 
 type WorkspaceMode = WebUiWorkspaceMode
 type WorkspaceTab = Exclude<WorkspaceMode, 'templates'>
 type WebUiRecordingFlowMode = 'idle' | 'recording' | 'confirm'
 type WebUiRecordingPhase = 'recording' | 'paused'
 type WebUiRecordingStepType = 'navigate' | 'click' | 'input' | 'wait' | 'assert' | 'screenshot'
-
-interface WebUiRecordingConfig {
-  name: string
-  directory: string
-  environment: string
-  startUrl: string
-  browser: string
-  autoCapture: boolean
-  autoAssert: boolean
-}
 
 interface WebUiRecordingStep {
   id: string
@@ -306,12 +287,12 @@ const {
   isWorkspaceReady,
 })
 
-const enabledEnvironments = computed(() => environments.value.filter(item => item.status !== 0))
-const enabledVariableSets = computed(() => variableSets.value.filter(item => item.status !== 0))
-const selectedRunEnvironment = computed(() => enabledEnvironments.value.find(item => item.id === runForm.environmentId) ?? null)
-const selectedRunVariableSet = computed(() => enabledVariableSets.value.find(item => item.id === runForm.variableSetId) ?? null)
-const selectedBatchEnvironment = computed(() => enabledEnvironments.value.find(item => item.id === batchForm.environmentId) ?? null)
-const selectedBatchVariableSet = computed(() => enabledVariableSets.value.find(item => item.id === batchForm.variableSetId) ?? null)
+const enabledEnvironments = computed(() => environments.value.filter((item) => item.status !== 0))
+const enabledVariableSets = computed(() => variableSets.value.filter((item) => item.status !== 0))
+const selectedRunEnvironment = computed(() => enabledEnvironments.value.find((item) => item.id === runForm.environmentId) ?? null)
+const selectedRunVariableSet = computed(() => enabledVariableSets.value.find((item) => item.id === runForm.variableSetId) ?? null)
+const selectedBatchEnvironment = computed(() => enabledEnvironments.value.find((item) => item.id === batchForm.environmentId) ?? null)
+const selectedBatchVariableSet = computed(() => enabledVariableSets.value.find((item) => item.id === batchForm.variableSetId) ?? null)
 const isCasesMode = computed(() => props.mode === 'cases')
 const isTemplatesMode = computed(() => props.mode === 'templates')
 const isRunsMode = computed(() => props.mode === 'runs')
@@ -357,11 +338,7 @@ function formatRunEnvironmentBaseUrl(environment: WebUiEnvironmentItem | null) {
   return environment?.baseUrl?.trim() || '未配置 Base URL'
 }
 
-function formatRunContextTip(
-  environment: WebUiEnvironmentItem | null,
-  variableSet: ParamSetItem | null,
-  fallbackText: string,
-) {
+function formatRunContextTip(environment: WebUiEnvironmentItem | null, variableSet: ParamSetItem | null, fallbackText: string) {
   if (!environment) {
     return fallbackText
   }
@@ -379,7 +356,7 @@ const currentWorkspaceName = computed(() => {
   if (props.workspaceCode === 'ALL') {
     return '全部空间'
   }
-  const workspace = props.workspaces.find(item => item.workspaceCode === props.workspaceCode)
+  const workspace = props.workspaces.find((item) => item.workspaceCode === props.workspaceCode)
   return workspace?.workspaceName || workspace?.name || props.workspaceCode
 })
 
@@ -426,18 +403,20 @@ const visibleFigmaDirectoryNodes = computed(() => {
     return figmaDirectoryNodes.value
   }
 
-  return figmaDirectoryNodes.value.map(root => ({
+  return figmaDirectoryNodes.value.map((root) => ({
     ...root,
-    children: root.children.filter(child => child.label.toLowerCase().includes(keywordValue)),
+    children: root.children.filter((child) => child.label.toLowerCase().includes(keywordValue)),
   }))
 })
 
-const visibleCases = computed(() => cases.value.filter((item) => {
-  if (priorityFilter.value && getVisualCasePriority(item) !== priorityFilter.value) {
-    return false
-  }
-  return !browserFilter.value || item.browserType === browserFilter.value
-}))
+const visibleCases = computed(() =>
+  cases.value.filter((item) => {
+    if (priorityFilter.value && getVisualCasePriority(item) !== priorityFilter.value) {
+      return false
+    }
+    return !browserFilter.value || item.browserType === browserFilter.value
+  }),
+)
 
 const caseTableColumns: AppTableColumnDefinition[] = [
   { key: 'name', label: '用例名称', defaultVisible: true, required: true },
@@ -472,7 +451,9 @@ const figmaCaseDefaultColumnWeights: Record<string, number> = {
   lastRun: 12,
   creator: 7,
 }
-const figmaCaseOperationActionCount = computed(() => [props.canEdit, props.canExecute, props.canCreate, props.canDelete].filter(Boolean).length)
+const figmaCaseOperationActionCount = computed(
+  () => [props.canEdit, props.canExecute, props.canCreate, props.canDelete].filter(Boolean).length,
+)
 const figmaCaseOperationWidth = computed(() => Math.max(96, getAppFigmaActionColumnWidth(figmaCaseOperationActionCount.value)))
 const figmaCaseBaselineTableWidth = computed(() => Math.max(1100, figmaCaseTableWidth.value ? figmaCaseTableWidth.value - 2 : 1100))
 const figmaCaseColumnWidths = computed(() => {
@@ -482,9 +463,7 @@ const figmaCaseColumnWidths = computed(() => {
   const targetWidth = figmaCaseBaselineTableWidth.value - selection - figmaCaseOperationWidth.value
   let allocatedWidth = 0
   const widths = entries.reduce<Record<string, number>>((result, [key, weight], index) => {
-    const width = index === entries.length - 1
-      ? targetWidth - allocatedWidth
-      : Math.round(targetWidth * weight / totalWeight)
+    const width = index === entries.length - 1 ? targetWidth - allocatedWidth : Math.round((targetWidth * weight) / totalWeight)
     result[key] = width
     allocatedWidth += width
     return result
@@ -499,8 +478,7 @@ function getFigmaCaseColumnWidth(column: AppTableColumnDefinition) {
 
 const figmaCaseTableNeedsScroll = computed(() => {
   if (!figmaCaseTableWidth.value) return false
-  const columnsWidth = caseColumnSettings.visibleColumns.value
-    .reduce((total, column) => total + getFigmaCaseColumnWidth(column), 0)
+  const columnsWidth = caseColumnSettings.visibleColumns.value.reduce((total, column) => total + getFigmaCaseColumnWidth(column), 0)
   return figmaCaseColumnWidths.value.selection + columnsWidth + figmaCaseOperationWidth.value > figmaCaseTableWidth.value
 })
 
@@ -528,7 +506,9 @@ const recordingCurrentUrl = computed(() => {
   }
   return recordingConfig.startUrl
 })
-const selectedRecordedStep = computed(() => recordedSteps.value.find(item => item.id === selectedRecordedStepId.value) || recordedSteps.value[0] || null)
+const selectedRecordedStep = computed(
+  () => recordedSteps.value.find((item) => item.id === selectedRecordedStepId.value) || recordedSteps.value[0] || null,
+)
 
 function getSingleQueryNumber(value: unknown) {
   const raw = Array.isArray(value) ? value[0] : value
@@ -607,9 +587,9 @@ function isWorkspaceReady() {
 
 function isSameCaseFilter(filter: typeof appliedFilter.value) {
   return (
-    appliedFilter.value.keyword === filter.keyword
-    && appliedFilter.value.status === filter.status
-    && appliedFilter.value.moduleName === filter.moduleName
+    appliedFilter.value.keyword === filter.keyword &&
+    appliedFilter.value.status === filter.status &&
+    appliedFilter.value.moduleName === filter.moduleName
   )
 }
 
@@ -621,12 +601,12 @@ function isCurrentCaseListRequest(
   filter: typeof appliedFilter.value,
 ) {
   return (
-    requestId === caseListRequestSeq
-    && isWorkspaceReady()
-    && props.workspaceCode === workspaceCode
-    && pageNo.value === currentPageNo
-    && pageSize.value === currentPageSize
-    && isSameCaseFilter(filter)
+    requestId === caseListRequestSeq &&
+    isWorkspaceReady() &&
+    props.workspaceCode === workspaceCode &&
+    pageNo.value === currentPageNo &&
+    pageSize.value === currentPageSize &&
+    isSameCaseFilter(filter)
   )
 }
 
@@ -756,7 +736,7 @@ async function loadWorkspaceData() {
     batches: loadBatches,
     templates: loadTemplates,
   }
-  await Promise.all(getWorkspaceDataLoadPlan(props.mode).map(resource => loaders[resource]()))
+  await Promise.all(getWorkspaceDataLoadPlan(props.mode).map((resource) => loaders[resource]()))
   await syncReportDeepLink()
 }
 
@@ -808,10 +788,8 @@ async function handleFigmaBatchDelete() {
 
   batchDeletingCases.value = true
   try {
-    const results = await Promise.allSettled(
-      targets.map(item => webUiAutomationApi.deleteCase(props.workspaceCode, item.id)),
-    )
-    const succeeded = results.filter(result => result.status === 'fulfilled').length
+    const results = await Promise.allSettled(targets.map((item) => webUiAutomationApi.deleteCase(props.workspaceCode, item.id)))
+    const succeeded = results.filter((result) => result.status === 'fulfilled').length
     const failed = results.length - succeeded
 
     if (succeeded > 0 && succeeded >= cases.value.length && pageNo.value > 1) {
@@ -833,7 +811,7 @@ async function handleFigmaBatchDelete() {
 function getCaseTags(row: WebUiCaseItem) {
   const tags = (row.description || '')
     .split(/[，,、|]/)
-    .map(item => item.trim())
+    .map((item) => item.trim())
     .filter(Boolean)
     .slice(0, 2)
 
@@ -885,22 +863,24 @@ async function startVisualRecording() {
       headless: false,
       defaultTimeoutMs: 10000,
       status: 'ENABLED',
-      steps: [{
-        id: null,
-        name: '打开起始页面',
-        type: 'OPEN',
-        elementId: null,
-        locatorType: null,
-        locatorValue: null,
-        framePath: null,
-        shadowPath: null,
-        inputValue: startUrl,
-        timeoutMs: null,
-        continueOnFailure: false,
-        screenshotPolicy: 'NONE',
-        enabled: true,
-        sortOrder: 1,
-      }],
+      steps: [
+        {
+          id: null,
+          name: '打开起始页面',
+          type: 'OPEN',
+          elementId: null,
+          locatorType: null,
+          locatorValue: null,
+          framePath: null,
+          shadowPath: null,
+          inputValue: startUrl,
+          timeoutMs: null,
+          continueOnFailure: false,
+          screenshotPolicy: 'NONE',
+          enabled: true,
+          sortOrder: 1,
+        },
+      ],
     })
     recordConfigVisible.value = false
     await router.push({
@@ -962,15 +942,13 @@ function toggleRecordedStepEnabled(step: WebUiRecordingStep) {
 }
 
 function deleteRecordedStep(step: WebUiRecordingStep) {
-  recordedSteps.value = recordedSteps.value
-    .filter(item => item.id !== step.id)
-    .map((item, index) => ({ ...item, order: index + 1 }))
+  recordedSteps.value = recordedSteps.value.filter((item) => item.id !== step.id).map((item, index) => ({ ...item, order: index + 1 }))
   recordingVisibleCount.value = Math.min(recordingVisibleCount.value, recordedSteps.value.length)
   selectedRecordedStepId.value = recordedSteps.value[0]?.id || ''
 }
 
 function moveRecordedStep(step: WebUiRecordingStep, direction: -1 | 1) {
-  const index = recordedSteps.value.findIndex(item => item.id === step.id)
+  const index = recordedSteps.value.findIndex((item) => item.id === step.id)
   const nextIndex = index + direction
   if (index < 0 || nextIndex < 0 || nextIndex >= recordedSteps.value.length) {
     return
@@ -1035,10 +1013,12 @@ function getFigmaRunResultMeta(value: string | null | undefined) {
 }
 
 function getCaseCreator(row: WebUiCaseItem) {
-  return (row as WebUiCaseItem & { creator?: string | null; createdBy?: string | null }).creator
-    || (row as WebUiCaseItem & { creator?: string | null; createdBy?: string | null }).createdBy
-    || row.workspaceName
-    || '-'
+  return (
+    (row as WebUiCaseItem & { creator?: string | null; createdBy?: string | null }).creator ||
+    (row as WebUiCaseItem & { creator?: string | null; createdBy?: string | null }).createdBy ||
+    row.workspaceName ||
+    '-'
+  )
 }
 
 function openCreateDrawer() {
@@ -1143,11 +1123,11 @@ async function openCopyDrawer(caseItem: WebUiCaseItem) {
   try {
     const detail = await webUiAutomationApi.getCaseDetail(workspaceCode, caseId)
     if (
-      requestId !== copyCaseRequestSeq
-      || props.workspaceCode !== workspaceCode
-      || caseItem.id !== caseId
-      || detail.id !== caseId
-      || drawerStateSeq !== initialDrawerStateSeq
+      requestId !== copyCaseRequestSeq ||
+      props.workspaceCode !== workspaceCode ||
+      caseItem.id !== caseId ||
+      detail.id !== caseId ||
+      drawerStateSeq !== initialDrawerStateSeq
     ) {
       return
     }
@@ -1158,7 +1138,7 @@ async function openCopyDrawer(caseItem: WebUiCaseItem) {
       ...detail,
       id: 0,
       name: `${detail.name || caseItem.name} 副本`,
-      steps: detail.steps.map(step => ({ ...step, id: null })),
+      steps: detail.steps.map((step) => ({ ...step, id: null })),
     }
     editorVisible.value = true
   } catch (error) {
@@ -1186,7 +1166,7 @@ function submitImportJson() {
   }
 
   importDialogVisible.value = false
-  result.warnings.forEach(item => ElMessage.warning(item))
+  result.warnings.forEach((item) => ElMessage.warning(item))
   openDraftCase(result.draft)
 }
 
@@ -1308,7 +1288,7 @@ async function submitBatchRun() {
   try {
     const result = await webUiAutomationApi.runBatch(props.workspaceCode, {
       batchName: batchForm.batchName,
-      caseIds: selectedCases.value.map(item => item.id),
+      caseIds: selectedCases.value.map((item) => item.id),
       environmentId: batchForm.environmentId,
       headless: batchForm.headless,
       stopOnFailure: batchForm.stopOnFailure,
@@ -1316,11 +1296,7 @@ async function submitBatchRun() {
     })
     ElMessage.success(result.status === 'SUCCESS' ? '批量运行成功' : '批量运行完成，请查看批次报告')
     batchRunDialogVisible.value = false
-    await Promise.all([
-      loadCases(),
-      loadCaseStats(),
-      ...(isBatchesMode.value ? [loadBatches()] : []),
-    ])
+    await Promise.all([loadCases(), loadCaseStats(), ...(isBatchesMode.value ? [loadBatches()] : [])])
     if (!isBatchesMode.value) {
       await router.push({ path: '/automation/web/batches', query: { batchId: String(result.batchId) } })
     }
@@ -1379,7 +1355,12 @@ function handlePageSizeChange(value: number) {
 }
 
 function handleCaseMoreAction(command: string, caseItem: WebUiCaseItem) {
-  if ((command === 'basic-edit' && !props.canEdit) || ((command === 'copy' || command === 'save-template') && !props.canCreate) || (command === 'delete' && !props.canDelete)) return
+  if (
+    (command === 'basic-edit' && !props.canEdit) ||
+    ((command === 'copy' || command === 'save-template') && !props.canCreate) ||
+    (command === 'delete' && !props.canDelete)
+  )
+    return
   if (command === 'basic-edit') {
     void openEditDrawer(caseItem)
     return
@@ -1470,7 +1451,7 @@ watch(
 
 watch(
   () => props.mode,
-  value => {
+  (value) => {
     activeTab.value = resolveModeTab(value)
     void loadWorkspaceData()
   },
@@ -1524,30 +1505,27 @@ watch(
         <p>{{ currentWorkspaceName }}</p>
       </div>
       <div class="web-ui-workspace__actions">
-        <AppButton :icon="RefreshRight" :loading="workspaceLoading" @click="refreshWorkspaceData">
-          刷新
-        </AppButton>
-        <AppButton v-if="isCasesMode && canExecute" :icon="VideoPlay" :disabled="!selectedCases.length || batchSubmitting" :loading="batchSubmitting" @click="openBatchRunDialog">
+        <AppButton :icon="RefreshRight" :loading="workspaceLoading" @click="refreshWorkspaceData"> 刷新 </AppButton>
+        <AppButton
+          v-if="isCasesMode && canExecute"
+          :icon="VideoPlay"
+          :disabled="!selectedCases.length || batchSubmitting"
+          :loading="batchSubmitting"
+          @click="openBatchRunDialog"
+        >
           批量运行
         </AppButton>
         <AppButton v-if="isCasesMode && canCreate" :icon="CopyDocument" @click="openTemplateDialog">从模板新建</AppButton>
         <AppButton v-if="isCasesMode && canCreate" :icon="Upload" @click="openImportDialog">导入 JSON</AppButton>
         <AppButton v-if="isCasesMode && canCreate" type="primary" :icon="Plus" @click="openCreateDrawer">新建用例</AppButton>
-        <AppButton
-          v-if="isTemplatesMode && usingBuiltinTemplates"
-          :loading="initializingTemplates"
-          @click="initializeBuiltinTemplates"
-        >
+        <AppButton v-if="isTemplatesMode && usingBuiltinTemplates" :loading="initializingTemplates" @click="initializeBuiltinTemplates">
           导入内置模板
         </AppButton>
         <AppButton v-if="isTemplatesMode && canCreate" type="primary" :icon="Plus" @click="openCreateTemplateDialog">新建模板</AppButton>
       </div>
     </header>
 
-    <WebUiModuleTabs
-      v-if="isCasesMode || isRunsMode"
-      :active="activeWebUiModuleTab"
-    />
+    <WebUiModuleTabs v-if="isCasesMode || isRunsMode" :active="activeWebUiModuleTab" />
 
     <div v-if="isCasesMode" class="web-ui-stats">
       <article v-for="stat in stats" :key="stat.label" class="web-ui-stat-card">
@@ -1561,18 +1539,18 @@ watch(
         <div class="web-ui-case-workspace-shell">
           <aside class="web-ui-case-directory">
             <div class="web-ui-case-directory__head">
-              <button v-if="canCreate" type="button" class="web-ui-figma-primary-button web-ui-figma-primary-button--small" @click="openCreateDrawer">
+              <button
+                v-if="canCreate"
+                type="button"
+                class="web-ui-figma-primary-button web-ui-figma-primary-button--small"
+                @click="openCreateDrawer"
+              >
                 <img :src="figmaCaseIcons.addDirectory" alt="" />
                 新建目录
               </button>
             </div>
             <div class="web-ui-case-directory__search">
-              <el-input
-                v-model="directoryKeyword"
-                clearable
-                placeholder="搜索目录"
-                :prefix-icon="Search"
-              />
+              <el-input v-model="directoryKeyword" clearable placeholder="搜索目录" :prefix-icon="Search" />
             </div>
             <div class="web-ui-case-directory__tree">
               <template v-for="root in visibleFigmaDirectoryNodes" :key="root.id">
@@ -1612,19 +1590,38 @@ watch(
                 :prefix-icon="Search"
                 @keyup.enter="searchCases"
               />
-              <el-select :suffix-icon="AppSelectChevron" v-model="status" class="web-ui-case-toolbar__select" clearable placeholder="全部状态" @change="applyFigmaCaseFilters">
+              <el-select
+                :suffix-icon="AppSelectChevron"
+                v-model="status"
+                class="web-ui-case-toolbar__select"
+                clearable
+                placeholder="全部状态"
+                @change="applyFigmaCaseFilters"
+              >
                 <el-option label="已启用" value="ENABLED" />
                 <el-option label="已停用" value="DISABLED" />
                 <el-option label="草稿" value="DRAFT" />
               </el-select>
-              <el-select :suffix-icon="AppSelectChevron" v-model="priorityFilter" class="web-ui-case-toolbar__select" clearable placeholder="全部优先级">
+              <el-select
+                :suffix-icon="AppSelectChevron"
+                v-model="priorityFilter"
+                class="web-ui-case-toolbar__select"
+                clearable
+                placeholder="全部优先级"
+              >
                 <el-option label="P0" value="P0" />
                 <el-option label="P1" value="P1" />
                 <el-option label="P2" value="P2" />
                 <el-option label="P3" value="P3" />
                 <el-option label="P4" value="P4" />
               </el-select>
-              <el-select :suffix-icon="AppSelectChevron" v-model="browserFilter" class="web-ui-case-toolbar__browser" clearable placeholder="全部浏览器">
+              <el-select
+                :suffix-icon="AppSelectChevron"
+                v-model="browserFilter"
+                class="web-ui-case-toolbar__browser"
+                clearable
+                placeholder="全部浏览器"
+              >
                 <el-option label="Chrome" value="CHROMIUM" />
                 <el-option label="Firefox" value="FIREFOX" />
                 <el-option label="Safari" value="WEBKIT" />
@@ -1658,11 +1655,7 @@ watch(
 
             <AppLoadingState v-if="loadingCases && !cases.length" text="正在加载 Web UI 用例..." />
 
-            <AppEmptyState
-              v-else-if="errorMessage && !cases.length"
-              title="Web UI 用例加载失败"
-              :description="errorMessage"
-            >
+            <AppEmptyState v-else-if="errorMessage && !cases.length" title="Web UI 用例加载失败" :description="errorMessage">
               <template #actions>
                 <AppButton :icon="RefreshRight" @click="loadCases">重试</AppButton>
               </template>
@@ -1722,16 +1715,14 @@ watch(
                           {{ getVisualCasePriority(row) }}
                         </span>
                         <template v-else-if="column.key === 'result'">
-                          <span
-                            v-if="row.lastRunResult"
-                            class="web-ui-case-run-result"
-                            :style="getFigmaRunResultMeta(row.lastRunResult)"
-                          >
+                          <span v-if="row.lastRunResult" class="web-ui-case-run-result" :style="getFigmaRunResultMeta(row.lastRunResult)">
                             {{ getFigmaRunResultMeta(row.lastRunResult).label }}
                           </span>
                           <span v-else class="web-ui-case-run-empty">未运行</span>
                         </template>
-                        <span v-else-if="column.key === 'lastRun'" class="web-ui-case-last-run">{{ formatWebUiDateTime(row.lastRunAt) }}</span>
+                        <span v-else-if="column.key === 'lastRun'" class="web-ui-case-last-run">{{
+                          formatWebUiDateTime(row.lastRunAt)
+                        }}</span>
                         <span v-else-if="column.key === 'creator'">{{ getCaseCreator(row) }}</span>
                         <span v-else class="web-ui-case-optional-value">{{ formatFigmaCaseColumnValue(row, column.key) }}</span>
                       </template>
@@ -1764,7 +1755,14 @@ watch(
                         <button v-if="canCreate" type="button" title="复制" aria-label="复制" @click.stop="openCopyDrawer(row)">
                           <CopyDocument />
                         </button>
-                        <button v-if="canDelete" type="button" data-danger="true" title="删除" aria-label="删除" @click.stop="handleCaseMoreAction('delete', row)">
+                        <button
+                          v-if="canDelete"
+                          type="button"
+                          data-danger="true"
+                          title="删除"
+                          aria-label="删除"
+                          @click.stop="handleCaseMoreAction('delete', row)"
+                        >
                           <img class="web-ui-case-action-icon" :src="figmaCaseIcons.action.delete" alt="" />
                         </button>
                       </template>
@@ -1778,14 +1776,7 @@ watch(
       </el-tab-pane>
 
       <el-tab-pane v-if="isRunsMode" label="执行记录" name="runs">
-        <el-table
-          v-loading="loadingRuns"
-          class="web-ui-run-table"
-          :data="runs"
-          row-key="id"
-          border
-          empty-text="暂无执行记录"
-        >
+        <el-table v-loading="loadingRuns" class="web-ui-run-table" :data="runs" row-key="id" border empty-text="暂无执行记录">
           <el-table-column prop="caseName" label="用例名称" min-width="180" show-overflow-tooltip />
           <el-table-column label="结果" width="96">
             <template #default="{ row }">
@@ -1794,12 +1785,7 @@ watch(
           </el-table-column>
           <el-table-column label="执行来源" width="128">
             <template #default="{ row }">
-              <el-tag
-                v-if="row.executionLocation === 'LOCAL_RUNNER'"
-                size="small"
-                type="success"
-                effect="light"
-              >
+              <el-tag v-if="row.executionLocation === 'LOCAL_RUNNER'" size="small" type="success" effect="light">
                 {{ formatExecutionLocation(row.executionLocation) }}
               </el-tag>
               <span v-else>{{ formatExecutionLocation(row.executionLocation) }}</span>
@@ -1821,9 +1807,7 @@ watch(
             </template>
           </el-table-column>
           <el-table-column label="步骤" width="132">
-            <template #default="{ row }">
-              {{ row.passedSteps }} / {{ row.failedSteps }} / {{ row.skippedSteps }}
-            </template>
+            <template #default="{ row }"> {{ row.passedSteps }} / {{ row.failedSteps }} / {{ row.skippedSteps }} </template>
           </el-table-column>
           <el-table-column prop="failureSummary" label="失败摘要" min-width="220" show-overflow-tooltip>
             <template #default="{ row }">
@@ -1865,7 +1849,7 @@ watch(
         <WebUiCiTokenPanel
           :workspace-code="workspaceCode"
           :workspace-ready="workspaceReady"
-          :selected-case-ids="selectedCases.map(item => item.id)"
+          :selected-case-ids="selectedCases.map((item) => item.id)"
           :environment-id="enabledEnvironments[0]?.id ?? null"
           :variable-set-id="enabledVariableSets[0]?.id ?? null"
           :refresh-key="ciTokenPanelRefreshKey"
@@ -1873,14 +1857,7 @@ watch(
           @copy-text="copyText"
         />
 
-        <el-table
-          v-loading="loadingBatches"
-          class="web-ui-batch-table"
-          :data="batches"
-          row-key="id"
-          border
-          empty-text="暂无批次报告"
-        >
+        <el-table v-loading="loadingBatches" class="web-ui-batch-table" :data="batches" row-key="id" border empty-text="暂无批次报告">
           <el-table-column prop="batchName" label="批次名称" min-width="180" show-overflow-tooltip />
           <el-table-column label="来源" width="96">
             <template #default="{ row }">
@@ -1898,9 +1875,7 @@ watch(
             </template>
           </el-table-column>
           <el-table-column label="用例" width="132">
-            <template #default="{ row }">
-              {{ row.successCases }} / {{ row.failedCases }} / {{ row.totalCases }}
-            </template>
+            <template #default="{ row }"> {{ row.successCases }} / {{ row.failedCases }} / {{ row.totalCases }} </template>
           </el-table-column>
           <el-table-column label="耗时" width="104">
             <template #default="{ row }">
@@ -1942,7 +1917,6 @@ watch(
           />
         </div>
       </el-tab-pane>
-
     </el-tabs>
 
     <section v-if="isTemplatesMode" class="web-ui-template-page">
@@ -1959,20 +1933,22 @@ watch(
           <div>
             <h3>{{ getTemplateName(template) }}</h3>
             <p>{{ getTemplateDescription(template) }}</p>
-            <span>{{ getTemplateModuleName(template) }} · {{ getTemplateStepCount(template) }} 步 · {{ formatBrowserType(template.browserType) }}</span>
+            <span
+              >{{ getTemplateModuleName(template) }} · {{ getTemplateStepCount(template) }} 步 ·
+              {{ formatBrowserType(template.browserType) }}</span
+            >
           </div>
           <div class="web-ui-template-card__actions">
-            <AppButton
-              type="primary"
-              size="small"
-              :loading="applyingTemplateId === template.id"
-              @click="createCaseFromTemplate(template)"
-            >
+            <AppButton type="primary" size="small" :loading="applyingTemplateId === template.id" @click="createCaseFromTemplate(template)">
               使用模板
             </AppButton>
             <template v-if="isMaintainedTemplate(template)">
-              <AppButton size="small" :loading="applyingTemplateId === template.id" @click="openEditTemplateDialog(template)">编辑</AppButton>
-              <AppButton size="small" type="danger" :loading="deletingTemplateId === template.id" @click="deleteTemplate(template)">删除</AppButton>
+              <AppButton size="small" :loading="applyingTemplateId === template.id" @click="openEditTemplateDialog(template)"
+                >编辑</AppButton
+              >
+              <AppButton size="small" type="danger" :loading="deletingTemplateId === template.id" @click="deleteTemplate(template)"
+                >删除</AppButton
+              >
             </template>
           </div>
         </article>
@@ -1985,7 +1961,8 @@ watch(
           <span>{{ pendingRunCase?.name || '-' }}</span>
         </el-form-item>
         <el-form-item label="运行环境">
-          <el-select :suffix-icon="AppSelectChevron"
+          <el-select
+            :suffix-icon="AppSelectChevron"
             v-model="runForm.environmentId"
             clearable
             placeholder="使用用例默认配置"
@@ -2008,14 +1985,18 @@ watch(
           </el-select>
           <div v-if="selectedRunEnvironment" class="web-ui-run-env-summary">
             <strong>{{ selectedRunEnvironment.name }}</strong>
-            <span>{{ formatEnvironmentSource(selectedRunEnvironment) }} · {{ formatEnvironmentWorkspace(selectedRunEnvironment) }} · {{ formatRunEnvironmentBaseUrl(selectedRunEnvironment) }}</span>
+            <span
+              >{{ formatEnvironmentSource(selectedRunEnvironment) }} · {{ formatEnvironmentWorkspace(selectedRunEnvironment) }} ·
+              {{ formatRunEnvironmentBaseUrl(selectedRunEnvironment) }}</span
+            >
           </div>
           <div class="web-ui-run-context-tip">
             {{ formatRunContextTip(selectedRunEnvironment, selectedRunVariableSet, '未选择运行环境，将使用用例自身配置。') }}
           </div>
         </el-form-item>
         <el-form-item label="变量集">
-          <el-select :suffix-icon="AppSelectChevron"
+          <el-select
+            :suffix-icon="AppSelectChevron"
             v-model="runForm.variableSetId"
             clearable
             filterable
@@ -2029,9 +2010,7 @@ watch(
               :value="variableSet.id"
             />
           </el-select>
-          <div class="web-ui-run-context-tip">
-            留空时优先继承所选环境绑定的默认变量集；手动选择会覆盖环境默认变量集。
-          </div>
+          <div class="web-ui-run-context-tip">留空时优先继承所选环境绑定的默认变量集；手动选择会覆盖环境默认变量集。</div>
         </el-form-item>
         <el-form-item label="无头模式">
           <el-switch v-model="runForm.headless" />
@@ -2052,7 +2031,8 @@ watch(
           <span>{{ selectedCases.length }} 条</span>
         </el-form-item>
         <el-form-item label="运行环境">
-          <el-select :suffix-icon="AppSelectChevron"
+          <el-select
+            :suffix-icon="AppSelectChevron"
             v-model="batchForm.environmentId"
             clearable
             placeholder="使用各用例默认配置"
@@ -2075,14 +2055,18 @@ watch(
           </el-select>
           <div v-if="selectedBatchEnvironment" class="web-ui-run-env-summary">
             <strong>{{ selectedBatchEnvironment.name }}</strong>
-            <span>{{ formatEnvironmentSource(selectedBatchEnvironment) }} · {{ formatEnvironmentWorkspace(selectedBatchEnvironment) }} · {{ formatRunEnvironmentBaseUrl(selectedBatchEnvironment) }}</span>
+            <span
+              >{{ formatEnvironmentSource(selectedBatchEnvironment) }} · {{ formatEnvironmentWorkspace(selectedBatchEnvironment) }} ·
+              {{ formatRunEnvironmentBaseUrl(selectedBatchEnvironment) }}</span
+            >
           </div>
           <div class="web-ui-run-context-tip">
             {{ formatRunContextTip(selectedBatchEnvironment, selectedBatchVariableSet, '未选择运行环境，将使用各用例自身配置。') }}
           </div>
         </el-form-item>
         <el-form-item label="变量集">
-          <el-select :suffix-icon="AppSelectChevron"
+          <el-select
+            :suffix-icon="AppSelectChevron"
             v-model="batchForm.variableSetId"
             clearable
             filterable
@@ -2096,9 +2080,7 @@ watch(
               :value="variableSet.id"
             />
           </el-select>
-          <div class="web-ui-run-context-tip">
-            留空时优先继承所选环境绑定的默认变量集；手动选择会覆盖环境默认变量集。
-          </div>
+          <div class="web-ui-run-context-tip">留空时优先继承所选环境绑定的默认变量集；手动选择会覆盖环境默认变量集。</div>
         </el-form-item>
         <el-form-item label="无头模式">
           <el-switch v-model="batchForm.headless" />
@@ -2134,12 +2116,7 @@ watch(
         />
         <div>
           <AppButton size="small" :icon="RefreshRight" :loading="loadingTemplates" @click="loadTemplates">刷新</AppButton>
-          <AppButton
-            v-if="usingBuiltinTemplates"
-            size="small"
-            :loading="initializingTemplates"
-            @click="initializeBuiltinTemplates"
-          >
+          <AppButton v-if="usingBuiltinTemplates" size="small" :loading="initializingTemplates" @click="initializeBuiltinTemplates">
             导入内置模板
           </AppButton>
           <AppButton size="small" type="primary" :icon="Plus" @click="openCreateTemplateDialog">新建模板</AppButton>
@@ -2150,20 +2127,22 @@ watch(
           <div>
             <h3>{{ getTemplateName(template) }}</h3>
             <p>{{ getTemplateDescription(template) }}</p>
-            <span>{{ getTemplateModuleName(template) }} · {{ getTemplateStepCount(template) }} 步 · {{ formatBrowserType(template.browserType) }}</span>
+            <span
+              >{{ getTemplateModuleName(template) }} · {{ getTemplateStepCount(template) }} 步 ·
+              {{ formatBrowserType(template.browserType) }}</span
+            >
           </div>
           <div class="web-ui-template-card__actions">
-            <AppButton
-              type="primary"
-              size="small"
-              :loading="applyingTemplateId === template.id"
-              @click="createCaseFromTemplate(template)"
-            >
+            <AppButton type="primary" size="small" :loading="applyingTemplateId === template.id" @click="createCaseFromTemplate(template)">
               使用模板
             </AppButton>
             <template v-if="isMaintainedTemplate(template)">
-              <AppButton size="small" :loading="applyingTemplateId === template.id" @click="openEditTemplateDialog(template)">编辑</AppButton>
-              <AppButton size="small" type="danger" :loading="deletingTemplateId === template.id" @click="deleteTemplate(template)">删除</AppButton>
+              <AppButton size="small" :loading="applyingTemplateId === template.id" @click="openEditTemplateDialog(template)"
+                >编辑</AppButton
+              >
+              <AppButton size="small" type="danger" :loading="deletingTemplateId === template.id" @click="deleteTemplate(template)"
+                >删除</AppButton
+              >
             </template>
           </div>
         </article>
@@ -2205,12 +2184,7 @@ watch(
           <div class="web-ui-run-context-tip">模板步骤建议通过“用例列表 - 保存为模板”沉淀，编辑模板时先维护基础信息。</div>
         </el-form-item>
         <el-form-item v-if="focusedTemplateStepId" label="引用定位">
-          <el-alert
-            type="info"
-            show-icon
-            :closable="false"
-            title="已从元素引用定位到模板步骤，高亮行即为引用该元素的步骤。"
-          />
+          <el-alert type="info" show-icon :closable="false" title="已从元素引用定位到模板步骤，高亮行即为引用该元素的步骤。" />
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="templateForm.description" type="textarea" :rows="3" maxlength="500" show-word-limit />
@@ -2219,16 +2193,11 @@ watch(
       <section v-if="templateForm.steps.length" class="web-ui-template-step-preview">
         <header>
           <strong>模板步骤</strong>
-          <span v-if="focusedTemplateStepId && !templateForm.steps.some(step => step.id === focusedTemplateStepId)">
+          <span v-if="focusedTemplateStepId && !templateForm.steps.some((step) => step.id === focusedTemplateStepId)">
             未找到链接里的步骤，可能该模板步骤已被删除或重新生成。
           </span>
         </header>
-        <el-table
-          :data="templateForm.steps"
-          row-key="id"
-          border
-          :row-class-name="getTemplateStepRowClassName"
-        >
+        <el-table :data="templateForm.steps" row-key="id" border :row-class-name="getTemplateStepRowClassName">
           <el-table-column label="#" width="56">
             <template #default="{ row }">{{ row.sortOrder }}</template>
           </el-table-column>
@@ -2262,12 +2231,7 @@ watch(
           :closable="false"
           title="导入只会创建新用例，不会覆盖已有用例。校验通过后会先打开编辑器，确认无误后再保存。"
         />
-        <el-input
-          v-model="importJsonText"
-          type="textarea"
-          :rows="14"
-          placeholder="粘贴从“导出 JSON”得到的 Web UI 用例内容"
-        />
+        <el-input v-model="importJsonText" type="textarea" :rows="14" placeholder="粘贴从“导出 JSON”得到的 Web UI 用例内容" />
       </div>
       <template #footer>
         <AppButton @click="importDialogVisible = false">取消</AppButton>
@@ -2290,7 +2254,9 @@ watch(
           <span>步骤</span>
         </div>
         <div class="web-ui-record-page__actions">
-          <AppButton :icon="recordPhase === 'recording' ? VideoPause : VideoPlay" @click="toggleVisualRecordingPhase">{{ recordPhase === 'recording' ? '暂停' : '继续' }}</AppButton>
+          <AppButton :icon="recordPhase === 'recording' ? VideoPause : VideoPlay" @click="toggleVisualRecordingPhase">{{
+            recordPhase === 'recording' ? '暂停' : '继续'
+          }}</AppButton>
           <AppButton class="web-ui-record-stop" :icon="CircleClose" @click="stopVisualRecording">停止</AppButton>
           <AppButton v-if="recordingIsComplete" type="primary" :icon="DocumentChecked" @click="stopVisualRecording">进入步骤确认</AppButton>
           <AppButton @click="discardVisualRecording">放弃</AppButton>
@@ -2309,10 +2275,18 @@ watch(
               :key="step.id"
               class="web-ui-record-live-step"
               :class="{ 'is-new': index === recordingVisibleCount - 1 && recordPhase === 'recording' }"
-              :style="{ borderLeftColor: index === recordingVisibleCount - 1 && recordPhase === 'recording' ? getRecordedStepTypeMeta(step.type).color : 'transparent' }"
+              :style="{
+                borderLeftColor:
+                  index === recordingVisibleCount - 1 && recordPhase === 'recording'
+                    ? getRecordedStepTypeMeta(step.type).color
+                    : 'transparent',
+              }"
             >
               <span class="web-ui-record-step-order">{{ step.order }}</span>
-              <span class="web-ui-record-step-badge" :style="{ color: getRecordedStepTypeMeta(step.type).color, backgroundColor: getRecordedStepTypeMeta(step.type).background }">
+              <span
+                class="web-ui-record-step-badge"
+                :style="{ color: getRecordedStepTypeMeta(step.type).color, backgroundColor: getRecordedStepTypeMeta(step.type).background }"
+              >
                 {{ getRecordedStepTypeMeta(step.type).label }}
               </span>
               <span class="web-ui-record-live-step__main">
@@ -2357,7 +2331,9 @@ watch(
     <div v-if="recordFlowMode === 'confirm'" class="web-ui-record-page web-ui-record-page--confirm">
       <header class="web-ui-record-page__bar">
         <button class="web-ui-record-back" type="button" @click="recordFlowMode = 'recording'"><ArrowLeft />录制工作台</button>
-        <span class="web-ui-record-chevron"><el-icon><ArrowRight /></el-icon></span>
+        <span class="web-ui-record-chevron"
+          ><el-icon><ArrowRight /></el-icon
+        ></span>
         <strong class="web-ui-record-title">步骤确认</strong>
         <span class="web-ui-record-complete">录制完成</span>
         <span class="web-ui-record-muted">{{ recordedSteps.length }} 个步骤</span>
@@ -2370,7 +2346,11 @@ watch(
       <div class="web-ui-record-casebar">
         <span>用例名称</span>
         <el-input v-model="recordingConfirmCaseName" />
-        <em>目录：{{ recordingConfig.directory }} · 环境：{{ recordingConfig.environment }} · 浏览器：{{ recordingConfig.browser.split(' ')[0] }}</em>
+        <em
+          >目录：{{ recordingConfig.directory }} · 环境：{{ recordingConfig.environment }} · 浏览器：{{
+            recordingConfig.browser.split(' ')[0]
+          }}</em
+        >
       </div>
 
       <div class="web-ui-record-confirm-body">
@@ -2392,7 +2372,13 @@ watch(
             <span class="web-ui-record-step-order">{{ step.order }}</span>
             <span class="web-ui-record-confirm-step__main">
               <span>
-                <em class="web-ui-record-step-badge" :style="{ color: getRecordedStepTypeMeta(step.type).color, backgroundColor: getRecordedStepTypeMeta(step.type).background }">
+                <em
+                  class="web-ui-record-step-badge"
+                  :style="{
+                    color: getRecordedStepTypeMeta(step.type).color,
+                    backgroundColor: getRecordedStepTypeMeta(step.type).background,
+                  }"
+                >
                   {{ getRecordedStepTypeMeta(step.type).label }}
                 </em>
                 <b v-if="step.id === 'r9'">AI</b>
@@ -2400,9 +2386,15 @@ watch(
               <strong>{{ step.description }}</strong>
             </span>
             <span class="web-ui-record-confirm-step__actions" @click.stop>
-              <button type="button" title="上移" :disabled="index === 0" @click="moveRecordedStep(step, -1)"><el-icon><ArrowUp /></el-icon></button>
-              <button type="button" title="下移" :disabled="index === recordedSteps.length - 1" @click="moveRecordedStep(step, 1)"><el-icon><ArrowDown /></el-icon></button>
-              <button type="button" title="删除" @click="deleteRecordedStep(step)"><el-icon><Delete /></el-icon></button>
+              <button type="button" title="上移" :disabled="index === 0" @click="moveRecordedStep(step, -1)">
+                <el-icon><ArrowUp /></el-icon>
+              </button>
+              <button type="button" title="下移" :disabled="index === recordedSteps.length - 1" @click="moveRecordedStep(step, 1)">
+                <el-icon><ArrowDown /></el-icon>
+              </button>
+              <button type="button" title="删除" @click="deleteRecordedStep(step)">
+                <el-icon><Delete /></el-icon>
+              </button>
             </span>
           </button>
         </aside>
@@ -2429,7 +2421,13 @@ watch(
 
           <section v-if="selectedRecordedStep" class="web-ui-record-step-editor">
             <header>
-              <span class="web-ui-record-step-badge" :style="{ color: getRecordedStepTypeMeta(selectedRecordedStep.type).color, backgroundColor: getRecordedStepTypeMeta(selectedRecordedStep.type).background }">
+              <span
+                class="web-ui-record-step-badge"
+                :style="{
+                  color: getRecordedStepTypeMeta(selectedRecordedStep.type).color,
+                  backgroundColor: getRecordedStepTypeMeta(selectedRecordedStep.type).background,
+                }"
+              >
                 {{ getRecordedStepTypeMeta(selectedRecordedStep.type).label }}
               </span>
               <strong>步骤 {{ selectedRecordedStep.order }} 编辑</strong>
@@ -2457,87 +2455,13 @@ watch(
       </div>
     </div>
 
-    <div v-if="recordConfigVisible" class="web-ui-record-config">
-      <div class="web-ui-record-config__mask" @click="recordConfigVisible = false" />
-      <section class="web-ui-record-config__panel">
-        <aside class="web-ui-record-config__intro">
-          <header>
-            <span />
-            <strong>用例录制</strong>
-          </header>
-          <p>平台将打开指定浏览器并启动录制代理。在浏览器中的每次操作都会被自动捕获为测试步骤，无需手动编写代码。</p>
-          <div class="web-ui-record-config__tips">
-            <article>
-              <LucideMonitor />
-              <div><strong>自动捕获操作</strong><span>点击、输入、导航均自动转为步骤</span></div>
-            </article>
-            <article>
-              <Sparkles />
-              <div><strong>AI 智能优化</strong><span>自动生成步骤名称和断言建议</span></div>
-            </article>
-            <article>
-              <Edit2 />
-              <div><strong>录制后可编辑</strong><span>录完即可删除、调序、修改步骤</span></div>
-            </article>
-          </div>
-          <small>录制期间浏览器将以有头模式运行（headed），完成后自动转为用例步骤。</small>
-        </aside>
-
-        <main class="web-ui-record-config__form">
-          <header>
-            <h3>录制配置</h3>
-            <button type="button" aria-label="关闭录制配置" @click="recordConfigVisible = false"><X /></button>
-          </header>
-          <div class="web-ui-record-config__fields">
-            <label class="web-ui-record-field is-full">
-              <span><em>*</em>用例名称</span>
-              <input v-model="recordingConfig.name" class="web-ui-record-input" placeholder="例：用户登录正常流程" />
-            </label>
-            <label class="web-ui-record-field">
-              <span><em>*</em>所属目录</span>
-              <input v-model="recordingConfig.directory" class="web-ui-record-input" />
-            </label>
-            <label class="web-ui-record-field">
-              <span><em>*</em>目标环境</span>
-              <input v-model="recordingConfig.environment" class="web-ui-record-input" />
-            </label>
-            <label class="web-ui-record-field is-full">
-              <span><em>*</em>起始 URL</span>
-              <input v-model="recordingConfig.startUrl" class="web-ui-record-input is-mono" placeholder="https://test.example.com" />
-            </label>
-            <div class="web-ui-record-field is-full">
-              <span>浏览器</span>
-              <div class="web-ui-record-browser-options">
-                <button
-                  v-for="browser in ['Chrome (headed)', 'Firefox (headed)', 'Safari']"
-                  :key="browser"
-                  type="button"
-                  :class="{ 'is-active': recordingConfig.browser === browser }"
-                  @click="recordingConfig.browser = browser"
-                >
-                  {{ browser }}
-                </button>
-              </div>
-            </div>
-            <section class="web-ui-record-ai-options">
-              <h4>AI 辅助选项</h4>
-              <label>
-                <AppSwitch v-model="recordingConfig.autoCapture" label="自动采集页面元素" />
-                <span><strong>自动采集页面元素</strong><small>录制过程中自动识别并采集页面元素，录制完成后同步到元素库</small></span>
-              </label>
-              <label>
-                <AppSwitch v-model="recordingConfig.autoAssert" label="自动生成断言建议" />
-                <span><strong>自动生成断言建议</strong><small>AI 根据页面状态变化推荐断言规则，在步骤确认页显示</small></span>
-              </label>
-            </section>
-          </div>
-          <footer>
-            <button type="button" class="web-ui-record-config__cancel" @click="recordConfigVisible = false">取消</button>
-            <button type="button" class="web-ui-record-config__start" :disabled="!recordingConfigValid || recordingDraftCreating" @click="startVisualRecording"><i />开始录制</button>
-          </footer>
-        </main>
-      </section>
-    </div>
+    <WebUiRecordingSetupDialog
+      v-model="recordConfigVisible"
+      v-model:recording-config="recordingConfig"
+      :recording-config-valid="recordingConfigValid"
+      :recording-draft-creating="recordingDraftCreating"
+      @start="startVisualRecording"
+    />
 
     <WebUiCaseBasicInfoDialog
       v-model="basicInfoDialogVisible"
@@ -2575,7 +2499,11 @@ watch(
       visual-variant="figma"
       :columns="caseColumnSettings.drawerColumns.value"
       :dragging-key="caseColumnSettings.draggingKey.value"
-      @update:model-value="value => { if (!value) caseColumnSettings.cancel() }"
+      @update:model-value="
+        (value) => {
+          if (!value) caseColumnSettings.cancel()
+        }
+      "
       @toggle-column="caseColumnSettings.toggleColumn"
       @drag-start="caseColumnSettings.dragStart"
       @drag-end="caseColumnSettings.dragEnd"
@@ -2734,7 +2662,7 @@ watch(
   font-size: 13px;
   font-weight: 500;
   line-height: 18px;
-  transition: background .15s ease;
+  transition: background 0.15s ease;
 }
 
 .web-ui-figma-primary-button:hover {
@@ -2829,7 +2757,7 @@ watch(
 }
 
 .web-ui-case-directory__node.is-active {
-  background: rgba(15, 198, 194, .08);
+  background: rgba(15, 198, 194, 0.08);
   color: #0fc6c2;
 }
 
@@ -2914,17 +2842,17 @@ watch(
 
 .web-ui-case-toolbar__selection button:disabled {
   cursor: not-allowed;
-  opacity: .55;
+  opacity: 0.55;
 }
 
 .web-ui-case-toolbar__record {
-  border-color: rgba(15, 198, 194, .38);
-  background: rgba(15, 198, 194, .03);
+  border-color: rgba(15, 198, 194, 0.38);
+  background: rgba(15, 198, 194, 0.03);
   color: #0fc6c2;
 }
 
 .web-ui-case-toolbar__record:hover {
-  background: rgba(15, 198, 194, .08);
+  background: rgba(15, 198, 194, 0.08);
 }
 
 .web-ui-case-toolbar__record i {
@@ -2939,7 +2867,7 @@ watch(
 .web-ui-case-toolbar__record:focus-visible,
 .web-ui-case-toolbar__selection button:focus-visible,
 .web-ui-case-actions button:focus-visible {
-  outline: 2px solid rgba(15, 198, 194, .28);
+  outline: 2px solid rgba(15, 198, 194, 0.28);
   outline-offset: 2px;
 }
 
@@ -2994,7 +2922,7 @@ watch(
   --app-figma-table-border: 1px solid #e5e6eb;
   --app-figma-table-radius: 12px;
   --app-figma-table-background: #ffffff;
-  --app-figma-table-shadow: 0 1px 4px rgba(0, 0, 0, .04);
+  --app-figma-table-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
   --app-figma-table-header-background: #fafafa;
   --app-figma-table-header-color: #86909c;
   --app-figma-table-header-font-size: 11px;
@@ -3308,7 +3236,7 @@ watch(
   color: #86909c;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
   line-height: 16.5px;
 }
 
@@ -3340,11 +3268,11 @@ watch(
 }
 
 .web-ui-record-live-step.is-new {
-  background: rgba(15, 198, 194, .04);
+  background: rgba(15, 198, 194, 0.04);
 }
 
 .web-ui-record-live-step.is-placeholder {
-  opacity: .42;
+  opacity: 0.42;
 }
 
 .web-ui-record-live-step.is-placeholder i {
@@ -3419,7 +3347,7 @@ watch(
 .web-ui-record-live-step > em {
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(15, 198, 194, .12);
+  background: rgba(15, 198, 194, 0.12);
   color: #0fc6c2;
   font-size: 10px;
   font-style: normal;
@@ -3442,7 +3370,7 @@ watch(
   border: 1px solid #e5e6eb;
   border-radius: 16px;
   background: #ffffff;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, .08);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
 }
 
 .web-ui-record-browser__chrome {
@@ -3503,8 +3431,7 @@ watch(
 }
 
 .web-ui-record-browser__viewport p,
-.web-ui-record-tips p,
-.web-ui-record-config__intro p {
+.web-ui-record-tips p {
   margin: 0;
 }
 
@@ -3520,7 +3447,7 @@ watch(
   color: #86909c;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
   line-height: 16.5px;
 }
 
@@ -3541,7 +3468,7 @@ watch(
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  background: rgba(15, 198, 194, .12);
+  background: rgba(15, 198, 194, 0.12);
   color: #0fc6c2;
   font-size: 10px;
   font-weight: 700;
@@ -3662,11 +3589,11 @@ watch(
 }
 
 .web-ui-record-confirm-step.is-active {
-  background: rgba(15, 198, 194, .04);
+  background: rgba(15, 198, 194, 0.04);
 }
 
 .web-ui-record-confirm-step.is-disabled {
-  opacity: .55;
+  opacity: 0.55;
 }
 
 .web-ui-record-confirm-step__main > span {
@@ -3678,7 +3605,7 @@ watch(
 .web-ui-record-confirm-step__main b {
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(15, 198, 194, .12);
+  background: rgba(15, 198, 194, 0.12);
   color: #0fc6c2;
   font-size: 9px;
   line-height: 14px;
@@ -3687,7 +3614,7 @@ watch(
 .web-ui-record-confirm-step__actions {
   display: flex;
   opacity: 0;
-  transition: opacity .15s ease;
+  transition: opacity 0.15s ease;
 }
 
 .web-ui-record-confirm-step:hover .web-ui-record-confirm-step__actions {
@@ -3716,7 +3643,7 @@ watch(
 
 .web-ui-record-confirm-step__actions button:disabled {
   cursor: not-allowed;
-  opacity: .35;
+  opacity: 0.35;
 }
 
 .web-ui-record-confirm-editor {
@@ -3731,7 +3658,7 @@ watch(
 .web-ui-record-ai,
 .web-ui-record-step-editor {
   overflow: hidden;
-  border: 1px solid rgba(15, 198, 194, .32);
+  border: 1px solid rgba(15, 198, 194, 0.32);
   border-radius: 12px;
   background: #ffffff;
 }
@@ -3742,8 +3669,8 @@ watch(
   align-items: center;
   gap: 8px;
   padding: 12px 16px;
-  border-bottom: 1px solid rgba(15, 198, 194, .18);
-  background: rgba(15, 198, 194, .05);
+  border-bottom: 1px solid rgba(15, 198, 194, 0.18);
+  background: rgba(15, 198, 194, 0.05);
 }
 
 .web-ui-record-ai header span,
@@ -3818,7 +3745,7 @@ watch(
   flex: 0 0 auto;
   height: 24px;
   padding: 0 10px;
-  background: rgba(15, 198, 194, .09);
+  background: rgba(15, 198, 194, 0.09);
   color: #0fc6c2;
   font-weight: 500;
 }
@@ -3848,7 +3775,7 @@ watch(
   color: #86909c;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
 }
 
 .web-ui-record-step-editor footer {
@@ -3858,201 +3785,8 @@ watch(
   padding: 0 16px;
 }
 
-.web-ui-record-config {
-  position: fixed;
-  z-index: 60;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: clip;
-  overscroll-behavior: none;
-}
-
-.web-ui-record-config__mask {
-  position: absolute;
-  inset: 0;
-  background: rgba(29, 33, 41, .5);
-}
-
-.web-ui-record-config__panel {
-  position: relative;
-  display: flex;
-  width: 840px;
-  min-height: 558px;
-  height: 558px;
-  max-height: 558px;
-  max-width: calc(100vw - 48px);
-  overflow: hidden;
-  border-radius: 16px;
-  background: #ffffff;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .22);
-}
-
-.web-ui-record-config__intro {
-  display: flex;
-  width: 280px;
-  flex: 0 0 auto;
-  flex-direction: column;
-  padding: 21px;
-  background: #0f1923;
-}
-
-.web-ui-record-config__intro header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 21px;
-}
-
-.web-ui-record-config__intro header span {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: #f53f3f;
-  animation: web-ui-record-pulse 1.1s ease-in-out infinite;
-}
-
-.web-ui-record-config__intro header strong {
-  color: #e5eaf0;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.web-ui-record-config__intro p {
-  color: #6b7d93;
-  font-size: 12px;
-  line-height: 20px;
-}
-
-.web-ui-record-config__tips {
-  display: grid;
-  gap: 12px;
-  margin-top: 24px;
-}
-
-.web-ui-record-config__tips article {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: #1a2635;
-}
-
-.web-ui-record-config__tips svg {
-  width: 13px;
-  height: 13px;
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: #0fc6c2;
-}
-
-.web-ui-record-config__tips strong {
-  display: block;
-  color: #c5d3e0;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-}
-
-.web-ui-record-config__tips span {
-  color: #6b7d93;
-  font-size: 11px;
-  line-height: 16.5px;
-}
-
-.web-ui-record-config__intro small {
-  margin-top: auto;
-  padding: 10px 12px;
-  border: 1px solid rgba(255, 125, 0, .18);
-  border-radius: 8px;
-  background: #1a2635;
-  color: #ff7d00;
-  font-size: 11px;
-  line-height: 16.5px;
-}
-
-.web-ui-record-config__form {
-  display: flex;
+.web-ui-template-page {
   min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-}
-
-.web-ui-record-config__form > header {
-  display: flex;
-  height: 53.5px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 21px;
-  border-bottom: 1px solid #e5e6eb;
-}
-
-.web-ui-record-config__form h3 {
-  margin: 0;
-  color: #1d2129;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 23px;
-}
-
-.web-ui-record-config__form > header button {
-  display: inline-flex;
-  width: 24.5px;
-  height: 24.5px;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #c9cdd4;
-  cursor: pointer;
-}
-
-.web-ui-record-config__form > header button svg {
-  width: 15px;
-  height: 15px;
-}
-
-.web-ui-record-config__form > header button:hover {
-  background: #f4f6fa;
-}
-
-.web-ui-record-config__fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  gap: 14px;
-  min-height: 0;
-  flex: 1;
-  overflow: hidden;
-  padding: 17.5px 21px;
-}
-
-.web-ui-record-field {
-  display: grid;
-  gap: 6px;
-}
-
-.web-ui-record-field.is-full,
-.web-ui-record-ai-options {
-  grid-column: 1 / -1;
-}
-
-.web-ui-record-field > span {
-  color: #4e5969;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-}
-
-.web-ui-record-field em {
-  margin-right: 2px;
-  color: #f53f3f;
-  font-style: normal;
 }
 
 .web-ui-record-step-editor :deep(.el-input__wrapper) {
@@ -4060,161 +3794,6 @@ watch(
   min-height: 31.5px;
   border-radius: 7px;
   box-shadow: inset 0 0 0 1px #e5e6eb;
-}
-
-.web-ui-record-input {
-  box-sizing: border-box;
-  width: 100%;
-  height: 31.5px;
-  min-height: 31.5px;
-  padding: 0 11px;
-  border: 1px solid #e5e6eb;
-  border-radius: 7px;
-  outline: 0;
-  background: #ffffff;
-  color: #1d2129;
-  font: 400 13px/19.5px Inter, "Noto Sans SC", sans-serif;
-}
-
-.web-ui-record-input::placeholder {
-  color: rgba(29, 33, 41, .5);
-}
-
-.web-ui-record-input:focus {
-  border-color: #0fc6c2;
-  box-shadow: 0 0 0 2px rgba(15, 198, 194, .09);
-}
-
-.web-ui-record-input.is-mono {
-  font-family: "JetBrains Mono", monospace;
-}
-
-.web-ui-record-browser-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7px;
-}
-
-.web-ui-record-browser-options button {
-  height: 31.5px;
-  border: 1px solid #e5e6eb;
-  border-radius: 7px;
-  background: #ffffff;
-  color: #4e5969;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.web-ui-record-browser-options button.is-active {
-  border-color: #0fc6c2;
-  background: rgba(15, 198, 194, .03);
-  color: #0fc6c2;
-}
-
-.web-ui-record-ai-options {
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-  border-radius: 11px;
-  background: #f7f8fa;
-}
-
-.web-ui-record-ai-options h4 {
-  margin: 0;
-  color: #86909c;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .08em;
-}
-
-.web-ui-record-ai-options label {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.web-ui-record-ai-options strong {
-  display: block;
-  color: #1d2129;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-}
-
-.web-ui-record-ai-options small {
-  color: #86909c;
-  font-size: 11px;
-  line-height: 16.5px;
-}
-
-.web-ui-record-config__form footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 7px;
-  padding: 14px 21px;
-  border-top: 1px solid #e5e6eb;
-}
-
-.web-ui-record-config__cancel {
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid #e5e6eb;
-  border-radius: 7px;
-  background: #ffffff;
-  color: #4e5969;
-  cursor: pointer;
-  font: 500 13px/19.5px Inter, "Noto Sans SC", sans-serif;
-}
-
-.web-ui-record-config__cancel:hover {
-  background: #f4f6fa;
-}
-
-.web-ui-record-config__start {
-  display: inline-flex;
-  height: 28px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 7px;
-  background: #f53f3f;
-  color: #ffffff;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.web-ui-record-config__start:hover:not(:disabled) {
-  background: #e13a3a;
-}
-
-.web-ui-record-config__start:disabled {
-  background: #c9cdd4;
-  cursor: not-allowed;
-}
-
-.web-ui-record-config__start i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #ffffff;
-}
-
-@keyframes web-ui-record-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: .42;
-  }
-}
-
-.web-ui-template-page {
-  min-width: 0;
 }
 
 .web-ui-filter-toolbar {
@@ -4467,4 +4046,3 @@ watch(
   }
 }
 </style>
-
