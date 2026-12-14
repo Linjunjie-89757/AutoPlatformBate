@@ -34,8 +34,6 @@ import { configApi, type ParamSetItem } from '@/entities/config'
 import { useSession } from '@/entities/session'
 import {
   buildWebUiCaseExportJson,
-  buildWebUiDraftFromTemplate,
-  buildWebUiDraftFromTemplateDetail,
   formatBrowserType,
   formatDurationMs,
   formatExecutionLocation,
@@ -43,23 +41,15 @@ import {
   formatStepType,
   formatWebUiDateTime,
   parseWebUiCaseImportJson,
-  listAllWebUiTemplates,
   webUiAutomationApi,
-  WEB_UI_CASE_TEMPLATES,
   WebUiRunStatusBadge,
-  type WebUiCaseTemplate,
   type WebUiCaseDetail,
   type WebUiCaseItem,
   type WebUiCaseListQuery,
   type WebUiCaseStatus,
   type WebUiBrowserType,
-  type WebUiCaseTemplateDetail,
-  type WebUiCaseTemplateItem,
   type WebUiEnvironmentItem,
-  type WebUiRunBatchDetail,
-  type WebUiRunBatchSummary,
   type WebUiRunStepResult,
-  type WebUiRunSummary,
   type SaveWebUiCasePayload,
 } from '@/entities/web-ui-automation'
 import type { WorkspaceItem } from '@/entities/workspace'
@@ -89,6 +79,8 @@ import WebUiCiTokenPanel from './WebUiCiTokenPanel.vue'
 import WebUiBatchReportDrawer from './WebUiBatchReportDrawer.vue'
 import WebUiReportShareDialog from './WebUiReportShareDialog.vue'
 import WebUiRunDetailDrawer from './WebUiRunDetailDrawer.vue'
+import { useWebUiExecutionReports } from './useWebUiExecutionReports'
+import { useWebUiCaseTemplates } from './useWebUiCaseTemplates'
 
 type WorkspaceMode = WebUiWorkspaceMode
 type WorkspaceTab = Exclude<WorkspaceMode, 'templates'>
@@ -151,11 +143,8 @@ const caseTableFrameRef = ref<HTMLElement | null>(null)
 const figmaCaseTableWidth = ref(0)
 const loadingCases = ref(false)
 const loadingEnvironments = ref(false)
-const loadingRuns = ref(false)
-const loadingBatches = ref(false)
 const loadingCiTokens = ref(false)
 const ciTokenPanelRefreshKey = ref(0)
-const loadingTemplates = ref(false)
 const loadingVariableSets = ref(false)
 const errorMessage = ref('')
 const cases = ref<WebUiCaseItem[]>([])
@@ -165,9 +154,6 @@ const statEnabledCases = ref(0)
 const statDisabledCases = ref(0)
 const environments = ref<WebUiEnvironmentItem[]>([])
 const variableSets = ref<ParamSetItem[]>([])
-const runs = ref<WebUiRunSummary[]>([])
-const batches = ref<WebUiRunBatchSummary[]>([])
-const templates = ref<WebUiCaseTemplateItem[]>([])
 
 const pageNo = ref(1)
 const pageSize = ref(10)
@@ -196,35 +182,15 @@ const batchDeletingCases = ref(false)
 const recordingDraftCreating = ref(false)
 const deletingCaseId = ref<number | null>(null)
 const runningCaseId = ref<number | null>(null)
-const runDetailVisible = ref(false)
-const selectedRunId = ref<number | null>(null)
-const runPageNo = ref(1)
-const runPageSize = ref(10)
-const runListTotal = ref(0)
-const batchPageNo = ref(1)
-const batchPageSize = ref(10)
-const batchListTotal = ref(0)
 const selectedCases = ref<WebUiCaseItem[]>([])
 const singleRunDialogVisible = ref(false)
 const batchRunDialogVisible = ref(false)
 const runSubmitting = ref(false)
 const batchSubmitting = ref(false)
 const pendingRunCase = ref<WebUiCaseItem | null>(null)
-const batchDetailVisible = ref(false)
-const selectedBatchId = ref<number | null>(null)
-const batchDetail = ref<WebUiRunBatchDetail | null>(null)
-const loadingBatchDetail = ref(false)
 const reportShareDialogVisible = ref(false)
 const reportShareType = ref<'RUN' | 'BATCH'>('RUN')
 const reportShareTargetId = ref<number | null>(null)
-const templateDialogVisible = ref(false)
-const templateFormDialogVisible = ref(false)
-const savingTemplate = ref(false)
-const deletingTemplateId = ref<number | null>(null)
-const applyingTemplateId = ref<number | string | null>(null)
-const focusedTemplateStepId = ref<number | null>(null)
-const initializingTemplates = ref(false)
-const savingTemplateCaseId = ref<number | null>(null)
 const importDialogVisible = ref(false)
 const importJsonText = ref('')
 const importingJson = ref(false)
@@ -262,31 +228,83 @@ const batchForm = reactive({
   stopOnFailure: false as boolean,
   variableSetId: null as number | null,
 })
-const templateForm = reactive({
-  id: null as number | null,
-  name: '',
-  moduleName: '',
-  description: '',
-  baseUrl: '',
-  browserType: 'CHROMIUM' as WebUiCaseTemplateDetail['browserType'],
-  headless: true,
-  defaultTimeoutMs: 10000,
-  status: 'ENABLED' as WebUiCaseStatus,
-  steps: [] as WebUiCaseTemplateDetail['steps'],
-})
-
 let caseListRequestSeq = 0
 let caseStatsRequestSeq = 0
 let environmentRequestSeq = 0
 let variableSetRequestSeq = 0
-let runListRequestSeq = 0
-let batchListRequestSeq = 0
-let batchDetailRequestSeq = 0
-let templateRequestSeq = 0
 let copyCaseRequestSeq = 0
 let basicInfoRequestSeq = 0
 let drawerStateSeq = 0
 let consumedDeepLinkKey = ''
+
+const {
+  applyingTemplateId,
+  deletingTemplateId,
+  focusedTemplateStepId,
+  initializingTemplates,
+  loadingTemplates,
+  savingTemplate,
+  templateDialogVisible,
+  templateForm,
+  templateFormDialogVisible,
+  templates,
+  usingBuiltinTemplates,
+  visibleTemplates,
+  createCaseFromTemplate,
+  deleteTemplate,
+  getTemplateDescription,
+  getTemplateKey,
+  getTemplateModuleName,
+  getTemplateName,
+  getTemplateStepCount,
+  getTemplateStepRowClassName,
+  initializeBuiltinTemplates,
+  invalidatePendingRequests: invalidateTemplateRequests,
+  isMaintainedTemplate,
+  loadTemplates,
+  openCreateTemplateDialog,
+  openEditTemplateDialog,
+  openTemplateDeepLink,
+  openTemplateDialog,
+  saveCaseAsTemplate,
+  saveTemplateForm,
+} = useWebUiCaseTemplates({
+  getWorkspaceCode: () => props.workspaceCode,
+  isWorkspaceReady,
+  canCreate: () => props.canCreate,
+  openDraftCase,
+})
+
+const {
+  loadingRuns,
+  loadingBatches,
+  runs,
+  batches,
+  runPageNo,
+  runPageSize,
+  runListTotal,
+  batchPageNo,
+  batchPageSize,
+  batchListTotal,
+  runDetailVisible,
+  selectedRunId,
+  batchDetailVisible,
+  selectedBatchId,
+  batchDetail,
+  loadingBatchDetail,
+  invalidatePendingRequests: invalidateReportRequests,
+  loadRuns,
+  loadBatches,
+  openRunDetail,
+  openBatchDetail,
+  handleRunPageChange,
+  handleRunPageSizeChange,
+  handleBatchPageChange,
+  handleBatchPageSizeChange,
+} = useWebUiExecutionReports({
+  getWorkspaceCode: () => props.workspaceCode,
+  isWorkspaceReady,
+})
 
 const enabledEnvironments = computed(() => environments.value.filter(item => item.status !== 0))
 const enabledVariableSets = computed(() => variableSets.value.filter(item => item.status !== 0))
@@ -294,8 +312,6 @@ const selectedRunEnvironment = computed(() => enabledEnvironments.value.find(ite
 const selectedRunVariableSet = computed(() => enabledVariableSets.value.find(item => item.id === runForm.variableSetId) ?? null)
 const selectedBatchEnvironment = computed(() => enabledEnvironments.value.find(item => item.id === batchForm.environmentId) ?? null)
 const selectedBatchVariableSet = computed(() => enabledVariableSets.value.find(item => item.id === batchForm.variableSetId) ?? null)
-const visibleTemplates = computed(() => templates.value.length ? templates.value : WEB_UI_CASE_TEMPLATES)
-const usingBuiltinTemplates = computed(() => templates.value.length === 0)
 const isCasesMode = computed(() => props.mode === 'cases')
 const isTemplatesMode = computed(() => props.mode === 'templates')
 const isRunsMode = computed(() => props.mode === 'runs')
@@ -730,106 +746,6 @@ async function loadVariableSets() {
   }
 }
 
-async function loadRuns() {
-  if (!isWorkspaceReady()) {
-    return
-  }
-
-  const requestId = ++runListRequestSeq
-  const workspaceCode = props.workspaceCode
-  const currentPageNo = runPageNo.value
-  const currentPageSize = runPageSize.value
-
-  loadingRuns.value = true
-  try {
-    const page = await webUiAutomationApi.getRuns(workspaceCode, {
-      pageNo: currentPageNo,
-      pageSize: currentPageSize,
-    })
-    if (
-      requestId === runListRequestSeq
-      && isWorkspaceReady()
-      && props.workspaceCode === workspaceCode
-      && runPageNo.value === currentPageNo
-      && runPageSize.value === currentPageSize
-    ) {
-      runs.value = page.items
-      runListTotal.value = page.total
-    }
-  } catch (error) {
-    if (requestId === runListRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      ElMessage.error(getRequestErrorMessage(error))
-    }
-  } finally {
-    if (requestId === runListRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      loadingRuns.value = false
-    }
-  }
-}
-
-async function loadBatches() {
-  if (!isWorkspaceReady()) {
-    return
-  }
-
-  const requestId = ++batchListRequestSeq
-  const workspaceCode = props.workspaceCode
-  const currentPageNo = batchPageNo.value
-  const currentPageSize = batchPageSize.value
-
-  loadingBatches.value = true
-  try {
-    const page = await webUiAutomationApi.getBatches(workspaceCode, {
-      pageNo: currentPageNo,
-      pageSize: currentPageSize,
-    })
-    if (
-      requestId === batchListRequestSeq
-      && isWorkspaceReady()
-      && props.workspaceCode === workspaceCode
-      && batchPageNo.value === currentPageNo
-      && batchPageSize.value === currentPageSize
-    ) {
-      batches.value = page.items
-      batchListTotal.value = page.total
-    }
-  } catch (error) {
-    if (requestId === batchListRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      ElMessage.error(getRequestErrorMessage(error))
-    }
-  } finally {
-    if (requestId === batchListRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      loadingBatches.value = false
-    }
-  }
-}
-
-async function loadTemplates() {
-  if (!isWorkspaceReady()) {
-    return
-  }
-
-  const requestId = ++templateRequestSeq
-  const workspaceCode = props.workspaceCode
-
-  loadingTemplates.value = true
-  try {
-    const items = await listAllWebUiTemplates(workspaceCode)
-    if (requestId === templateRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      templates.value = items
-    }
-  } catch (error) {
-    if (requestId === templateRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      templates.value = []
-      ElMessage.warning(`模板库暂不可用，已显示内置模板：${getRequestErrorMessage(error)}`)
-    }
-  } finally {
-    if (requestId === templateRequestSeq && isWorkspaceReady() && props.workspaceCode === workspaceCode) {
-      loadingTemplates.value = false
-    }
-  }
-}
-
 async function loadWorkspaceData() {
   const loaders: Record<WebUiWorkspaceDataResource, () => Promise<void>> = {
     cases: loadCases,
@@ -1135,12 +1051,6 @@ function openCreateDrawer() {
   basicInfoDialogVisible.value = true
 }
 
-function openTemplateDialog() {
-  if (!props.canCreate) return
-  templateDialogVisible.value = true
-  void loadTemplates()
-}
-
 function openImportDialog() {
   if (!props.canCreate) return
   importJsonText.value = ''
@@ -1154,244 +1064,6 @@ function openDraftCase(detail: WebUiCaseDetail) {
   focusedEditorStepId.value = null
   draftCase.value = detail
   editorVisible.value = true
-}
-
-async function createCaseFromTemplate(template: WebUiCaseTemplate | WebUiCaseTemplateItem) {
-  applyingTemplateId.value = template.id
-  try {
-    if ('steps' in template) {
-      templateDialogVisible.value = false
-      openDraftCase(buildWebUiDraftFromTemplate(template, props.workspaceCode))
-      return
-    }
-
-    const detail = await webUiAutomationApi.getTemplateDetail(props.workspaceCode, template.id)
-    templateDialogVisible.value = false
-    openDraftCase(buildWebUiDraftFromTemplateDetail(detail, props.workspaceCode))
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    applyingTemplateId.value = null
-  }
-}
-
-function openCreateTemplateDialog() {
-  focusedTemplateStepId.value = null
-  Object.assign(templateForm, {
-    id: null,
-    name: '',
-    moduleName: '',
-    description: '',
-    baseUrl: '',
-    browserType: 'CHROMIUM',
-    headless: true,
-    defaultTimeoutMs: 10000,
-    status: 'ENABLED',
-    steps: [],
-  })
-  templateFormDialogVisible.value = true
-}
-
-async function openEditTemplateDialog(template: WebUiCaseTemplateItem) {
-  applyingTemplateId.value = template.id
-  try {
-    const detail = await webUiAutomationApi.getTemplateDetail(props.workspaceCode, template.id)
-    Object.assign(templateForm, {
-      id: detail.id,
-      name: detail.name,
-      moduleName: detail.moduleName || '',
-      description: detail.description || '',
-      baseUrl: detail.baseUrl || '',
-      browserType: detail.browserType,
-      headless: detail.headless,
-      defaultTimeoutMs: detail.defaultTimeoutMs,
-      status: detail.status,
-      steps: detail.steps,
-    })
-    templateFormDialogVisible.value = true
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    applyingTemplateId.value = null
-  }
-}
-
-async function openTemplateDeepLink(templateId: number, stepId: number | null) {
-  focusedTemplateStepId.value = stepId
-  const template = templates.value.find(item => item.id === templateId)
-  if (template) {
-    await openEditTemplateDialog(template)
-    return
-  }
-
-  applyingTemplateId.value = templateId
-  try {
-    const detail = await webUiAutomationApi.getTemplateDetail(props.workspaceCode, templateId)
-    Object.assign(templateForm, {
-      id: detail.id,
-      name: detail.name,
-      moduleName: detail.moduleName || '',
-      description: detail.description || '',
-      baseUrl: detail.baseUrl || '',
-      browserType: detail.browserType,
-      headless: detail.headless,
-      defaultTimeoutMs: detail.defaultTimeoutMs,
-      status: detail.status,
-      steps: detail.steps,
-    })
-    templateFormDialogVisible.value = true
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    applyingTemplateId.value = null
-  }
-}
-
-async function saveTemplateForm() {
-  if (!templateForm.name.trim()) {
-    ElMessage.warning('请输入模板名称')
-    return
-  }
-  if (!templateForm.steps.length) {
-    ElMessage.warning('模板至少需要 1 个步骤；建议先从已有用例保存为模板')
-    return
-  }
-
-  savingTemplate.value = true
-  try {
-    const payload = {
-      workspaceCode: props.workspaceCode,
-      name: templateForm.name.trim(),
-      moduleName: templateForm.moduleName.trim() || null,
-      description: templateForm.description.trim() || null,
-      baseUrl: templateForm.baseUrl.trim() || null,
-      browserType: templateForm.browserType,
-      headless: templateForm.headless,
-      defaultTimeoutMs: templateForm.defaultTimeoutMs,
-      status: templateForm.status,
-      steps: templateForm.steps,
-    }
-    if (templateForm.id) {
-      await webUiAutomationApi.updateTemplate(props.workspaceCode, templateForm.id, payload)
-      ElMessage.success('模板已更新')
-    } else {
-      await webUiAutomationApi.createTemplate(props.workspaceCode, payload)
-      ElMessage.success('模板已创建')
-    }
-    templateFormDialogVisible.value = false
-    await loadTemplates()
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    savingTemplate.value = false
-  }
-}
-
-async function saveCaseAsTemplate(caseItem: WebUiCaseItem) {
-  const input = await ElMessageBox.prompt('请输入模板名称', '保存为模板', {
-    inputValue: `${caseItem.name} 模板`,
-    inputPattern: /\S+/,
-    inputErrorMessage: '模板名称不能为空',
-    confirmButtonText: '保存',
-    cancelButtonText: '取消',
-  }).catch(() => null)
-  if (!input) {
-    return
-  }
-
-  savingTemplateCaseId.value = caseItem.id
-  try {
-    await webUiAutomationApi.saveCaseAsTemplate(props.workspaceCode, caseItem.id, {
-      workspaceCode: props.workspaceCode,
-      templateName: input.value.trim(),
-      description: caseItem.description || null,
-    })
-    ElMessage.success('已保存为模板')
-    await loadTemplates()
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    savingTemplateCaseId.value = null
-  }
-}
-
-async function deleteTemplate(template: WebUiCaseTemplateItem) {
-  try {
-    await confirmDelete({
-      title: '删除模板',
-      message: `确认删除模板「${template.name}」吗？删除后不可恢复。`,
-      confirmText: '确认删除',
-    })
-  } catch {
-    return
-  }
-
-  deletingTemplateId.value = template.id
-  try {
-    await webUiAutomationApi.deleteTemplate(props.workspaceCode, template.id)
-    ElMessage.success('模板已删除')
-    await loadTemplates()
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    deletingTemplateId.value = null
-  }
-}
-
-async function initializeBuiltinTemplates() {
-  initializingTemplates.value = true
-  try {
-    await Promise.all(WEB_UI_CASE_TEMPLATES.map(template => webUiAutomationApi.createTemplate(props.workspaceCode, {
-      workspaceCode: props.workspaceCode,
-      name: template.name,
-      moduleName: template.moduleName,
-      description: template.description,
-      baseUrl: template.baseUrl,
-      browserType: template.browserType,
-      headless: template.headless,
-      defaultTimeoutMs: template.defaultTimeoutMs,
-      status: template.status,
-      steps: template.steps,
-    })))
-    ElMessage.success('内置模板已导入当前工作空间')
-    await loadTemplates()
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    initializingTemplates.value = false
-  }
-}
-
-function getTemplateStepCount(template: WebUiCaseTemplate | WebUiCaseTemplateItem) {
-  return 'steps' in template ? template.steps.length : template.stepCount
-}
-
-function getTemplateModuleName(template: WebUiCaseTemplate | WebUiCaseTemplateItem) {
-  return template.moduleName || '-'
-}
-
-function getTemplateDescription(template: WebUiCaseTemplate | WebUiCaseTemplateItem) {
-  return template.description || '暂无描述'
-}
-
-function isMaintainedTemplate(template: WebUiCaseTemplate | WebUiCaseTemplateItem): template is WebUiCaseTemplateItem {
-  return !('steps' in template)
-}
-
-function getTemplateKey(template: WebUiCaseTemplate | WebUiCaseTemplateItem) {
-  return isMaintainedTemplate(template) ? `remote-${template.id}` : `builtin-${template.id}`
-}
-
-function getTemplateName(template: WebUiCaseTemplate | WebUiCaseTemplateItem) {
-  return template.name
-}
-
-function isFocusedTemplateStep(step: WebUiCaseTemplateDetail['steps'][number]) {
-  return Boolean(focusedTemplateStepId.value && step.id === focusedTemplateStepId.value)
-}
-
-function getTemplateStepRowClassName({ row }: { row: WebUiCaseTemplateDetail['steps'][number] }) {
-  return isFocusedTemplateStep(row) ? 'web-ui-template-step-table__row--focused' : ''
 }
 
 function openStepDrawer(caseItem: WebUiCaseItem) {
@@ -1660,32 +1332,6 @@ async function submitBatchRun() {
   }
 }
 
-function openRunDetail(runId: number) {
-  selectedRunId.value = runId
-  runDetailVisible.value = true
-}
-
-async function openBatchDetail(batchId: number) {
-  const requestId = ++batchDetailRequestSeq
-  selectedBatchId.value = batchId
-  batchDetailVisible.value = true
-  loadingBatchDetail.value = true
-  try {
-    const detail = await webUiAutomationApi.getBatchDetail(props.workspaceCode, batchId)
-    if (requestId === batchDetailRequestSeq && selectedBatchId.value === batchId) {
-      batchDetail.value = detail
-    }
-  } catch (error) {
-    if (requestId === batchDetailRequestSeq && selectedBatchId.value === batchId) {
-      ElMessage.error(getRequestErrorMessage(error))
-    }
-  } finally {
-    if (requestId === batchDetailRequestSeq && selectedBatchId.value === batchId) {
-      loadingBatchDetail.value = false
-    }
-  }
-}
-
 async function copyText(text: string, message = '已复制') {
   try {
     await navigator.clipboard.writeText(text)
@@ -1732,17 +1378,6 @@ function handlePageSizeChange(value: number) {
   void loadCases()
 }
 
-function handleRunPageChange(value: number) {
-  runPageNo.value = value
-  void loadRuns()
-}
-
-function handleRunPageSizeChange(value: number) {
-  runPageSize.value = value
-  runPageNo.value = 1
-  void loadRuns()
-}
-
 function handleCaseMoreAction(command: string, caseItem: WebUiCaseItem) {
   if ((command === 'basic-edit' && !props.canEdit) || ((command === 'copy' || command === 'save-template') && !props.canCreate) || (command === 'delete' && !props.canDelete)) return
   if (command === 'basic-edit') {
@@ -1764,17 +1399,6 @@ function handleCaseMoreAction(command: string, caseItem: WebUiCaseItem) {
   if (command === 'delete') {
     void removeCase(caseItem)
   }
-}
-
-function handleBatchPageChange(value: number) {
-  batchPageNo.value = value
-  void loadBatches()
-}
-
-function handleBatchPageSizeChange(value: number) {
-  batchPageSize.value = value
-  batchPageNo.value = 1
-  void loadBatches()
 }
 
 async function handleCaseSaved() {
@@ -1857,29 +1481,20 @@ watch(editorVisible, () => {
   copyCaseRequestSeq += 1
 })
 
-watch(templateFormDialogVisible, (visible) => {
-  if (!visible) {
-    focusedTemplateStepId.value = null
-  }
-})
-
 watch(
   () => [props.workspaceCode, props.workspaceReady] as const,
   () => {
     caseListRequestSeq += 1
     caseStatsRequestSeq += 1
     environmentRequestSeq += 1
-    runListRequestSeq += 1
-    batchListRequestSeq += 1
-    batchDetailRequestSeq += 1
+    invalidateReportRequests()
     drawerStateSeq += 1
     copyCaseRequestSeq += 1
+    invalidateTemplateRequests()
 
     if (!isWorkspaceReady()) {
       loadingCases.value = false
       loadingEnvironments.value = false
-      loadingRuns.value = false
-      loadingBatches.value = false
       loadingCiTokens.value = false
       return
     }
