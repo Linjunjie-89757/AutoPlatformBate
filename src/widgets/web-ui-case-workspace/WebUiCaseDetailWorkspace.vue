@@ -20,33 +20,18 @@ import {
   Type as LucideType,
   Variable,
 } from '@lucide/vue'
-import {
-  ArrowDown,
-  ArrowUp,
-  CopyDocument,
-  Delete,
-  Plus,
-  View,
-  VideoCamera,
-  VideoPlay,
-} from '@element-plus/icons-vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage } from 'element-plus'
 
 import { configApi, type ParamSetItem } from '@/entities/config'
 import {
-  buildRecordedCollectCandidateFingerprint,
   findMatchingWebUiElementForRecordedStep,
-  formatRunStatus,
   requiresInput,
   requiresLocator,
   listAllWebUiElements,
-  toWebUiCollectCandidatesFromRecordedSteps,
   toWebUiCaseStepFromRecordedStep,
   webUiAutomationApi,
   WEB_UI_BROWSER_OPTIONS,
-  WEB_UI_LOCATOR_OPTIONS,
   WEB_UI_SCREENSHOT_POLICY_OPTIONS,
-  WEB_UI_STEP_TYPE_OPTIONS,
   type SaveWebUiCasePayload,
   type WebUiBrowserType,
   type WebUiCaseDetail,
@@ -80,14 +65,8 @@ import {
 import { createRecordingDraftPersistence } from '@/entities/web-ui-automation/lib/recordingDraftPersistence'
 import {
   buildRecordingReplayDiagnostics,
-  buildRecordingReplayRepairActions,
-  buildRecordingReplayRerunPrompt,
-  buildRecordingReplayStepContext,
 } from '@/entities/web-ui-automation/lib/recordingReplayDiagnostics'
-import {
-  buildRecordingAssertionDraft,
-  type RecordingAssertionType,
-} from '@/entities/web-ui-automation/lib/recordingAssertions'
+import { buildRecordingAssertionDraft } from '@/entities/web-ui-automation/lib/recordingAssertions'
 import {
   artifactFileIdFromInputValue,
   bindRecordedWebUiFileUploadArtifact,
@@ -104,27 +83,15 @@ import {
   type WebUiFileUploadArtifactBindingWithTimestamp,
   type WebUiFileUploadArtifactStep,
 } from '@/entities/web-ui-automation/lib/fileUploadArtifacts'
-import {
-  buildRecordingCompletionSummary,
-  buildRecordingQualityCheck,
-  hasTimingRisk,
-  isFragileLocatorStep,
-} from '@/entities/web-ui-automation/lib/recordingQuality'
 import { useStepListSelection } from '@/entities/web-ui-automation/lib/useStepListSelection'
 import { getRequestErrorMessage } from '@/shared/api/error'
 import AppButton from '@/shared/ui/app-button/AppButton.vue'
 import AppEmptyState from '@/shared/ui/app-empty-state/AppEmptyState.vue'
 import AppLoadingState from '@/shared/ui/app-loading-state/AppLoadingState.vue'
 import {
-  captureLocalRunnerPage,
-  mapRunnerCandidateToCollectCandidate,
   openLocalRunnerPage,
-  pauseLocalRunnerRecording,
-  resumeLocalRunnerRecording,
   startLocalRunnerRecording,
   startLocalRunnerTaskPolling,
-  stopLocalRunnerRecording,
-  undoLocalRunnerRecordingStep,
   type LocalRunnerRecordedStep,
   type LocalRunnerRecordingResult,
 } from '@/entities/web-ui-automation/lib/localRunnerClient'
@@ -135,18 +102,6 @@ import { useWebUiRecordingStatus } from './useWebUiRecordingStatus'
 type RecordingElementMatchStatus = 'MATCHED' | 'CANDIDATE'
 type CollectTaskReturnSource = typeof WEB_UI_RECORDED_CASE_COLLECT_RETURN_ORIGIN | null
 type UploadArtifactBinding = WebUiFileUploadArtifactBindingWithTimestamp
-type RecordingRepairAction =
-  | 'UPLOAD_FIRST'
-  | 'UPLOAD_NEXT'
-  | 'ELEMENT_FOCUS'
-  | 'ELEMENT_CREATE'
-  | 'ELEMENT_REMATCH'
-  | 'ASSERT_ADD'
-  | 'LOCATOR_FOCUS'
-  | 'TIMING_FOCUS'
-  | 'REPLAY_FOCUS'
-  | 'REPLAY_RUN'
-  | 'REPLAY_REPORT'
 type WebUiCaseDetailTab = 'steps' | 'info' | 'settings'
 type FigmaStepSuggestionKey = 'rename' | 'assert' | 'duplicate'
 
@@ -215,25 +170,23 @@ const running = ref(false)
 const localRunning = ref(false)
 const recordingOpening = ref(false)
 const recordingCapturing = ref(false)
-const recordingCandidateTaskCreating = ref(false)
 const recordingCandidateRematching = ref(false)
 const recordingStarting = ref(false)
-const recordingStopping = ref(false)
-const recordingPausing = ref(false)
-const recordingResuming = ref(false)
-const recordingUndoing = ref(false)
-const recordingReplayRepairing = ref(false)
+
+
+
+
+
 const recordingReplayRepairDirty = ref(false)
 const recordingDraftMessage = ref('')
 const recordingDraftActive = ref(false)
 const appliedRecordingRecorderId = ref<string | null>(null)
 const appliedRecordingStepCount = ref(0)
+const lastCollectTaskId = ref<number | null>(null)
+const lastCollectTaskReturnSource = ref<CollectTaskReturnSource>(null)
 const currentCaseUpdatedAt = ref<string | null>(null)
 const savedCaseStepCount = ref(0)
 const savedFileUploadSteps = ref<WebUiFileUploadArtifactStep[]>([])
-const lastCollectTaskId = ref<number | null>(null)
-const lastCollectTaskReturnSource = ref<CollectTaskReturnSource>(null)
-const lastRecordingCandidateCollectTaskFingerprint = ref('')
 const lastRecordingPageUrl = ref<string | null>(null)
 const localRunnerTask = ref<LocalRunnerTaskDetailResponse | null>(null)
 const localRunnerFormalRunId = ref<number | null>(null)
@@ -254,7 +207,6 @@ const loadingRunOptions = ref(false)
 const latestRunSummary = ref<WebUiRunSummary | null>(null)
 const latestRunResult = ref<WebUiRunResponse | null>(null)
 const latestRunCompletedAt = ref<string | null>(null)
-const legacyDetailToolsVisible = ref(false)
 const figmaAiSuggestionsVisible = ref(true)
 const figmaAiSuggestionsExpanded = ref(false)
 const handledFigmaAiSuggestionKeys = ref<string[]>([])
@@ -267,7 +219,6 @@ const stepListSelection = useStepListSelection({
   selectedIndexes: selectedStepIndexes,
   draggingIndex: draggingStepIndex,
 })
-const uploadFileInputRef = ref<HTMLInputElement | null>(null)
 const uploadRepairPanelRef = ref<HTMLElement | null>(null)
 const stepLocatorSectionRef = ref<HTMLElement | null>(null)
 const stepActionSectionRef = ref<HTMLElement | null>(null)
@@ -316,19 +267,7 @@ const caseId = computed(() => {
 })
 
 const {
-  recordingActive,
-  recordingElapsedNow,
-  recordingEventCount,
   recordingInProgress,
-  recordingPaused,
-  recordingRecoveryMessage,
-  recordingStartedAt,
-  recordingStatus,
-  recordingStatusErrorMessage,
-  recordingStatusRefreshing,
-  recordingStepCount,
-  clearRecordingMessages,
-  recoverRecordingDraftFromStatus,
   refreshRecordingStatus,
   scheduleRecordingStatusRefresh,
   stopRecordingStatusRefresh,
@@ -491,7 +430,7 @@ const visibleFigmaStepSuggestions = computed(() => figmaStepSuggestions.value
 async function adoptFigmaAiSuggestion(key: FigmaStepSuggestionKey) {
   if (saving.value) return
 
-  let rollback = () => undefined
+  let rollback: () => void
   if (key === 'rename') {
     const index = findRenameSuggestionStepIndex()
     const step = form.value.steps[index]
@@ -559,35 +498,15 @@ function formatFigmaQuickRunTime(value: string | null | undefined) {
   if (!value) return '-'
   return String(value).replace('T', ' ').replace(/:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$/, '').slice(0, 16)
 }
-const selectedStepUploadFileId = computed(() => {
-  const step = selectedStep.value
-  return step?.type === 'FILE_UPLOAD' ? artifactFileIdFromInputValue(step.inputValue) : null
-})
-const selectedStepUploadBinding = computed(() => {
-  const fileId = selectedStepUploadFileId.value
-  return fileId ? uploadArtifactBindings.value[fileId] || null : null
-})
+
+
 const selectedStepUploadReplayIssue = computed(() => getWebUiFileUploadReplayIssue(selectedStep.value, uploadArtifactBindings.value))
-const selectedStepRecordedUploadArtifactStatus = computed(() => selectedStep.value?.type === 'FILE_UPLOAD' ? selectedStep.value.recordedUploadArtifactStatus || null : null)
-const selectedStepRecordedUploadArtifactMessage = computed(() => selectedStep.value?.type === 'FILE_UPLOAD' ? selectedStep.value.recordedUploadArtifactMessage || '' : '')
-const localRunnerRunSummary = computed(() => localRunnerRunDetail.value?.summary ?? null)
+
+
 const recordingReplayDiagnostics = computed(() => buildRecordingReplayDiagnostics({
   replayRunId: recordingReplayRunId.value,
   task: localRunnerTask.value,
   runDetail: localRunnerRunDetail.value,
-}))
-const recordingReplayRepairActions = computed(() => buildRecordingReplayRepairActions(recordingReplayDiagnostics.value))
-const recordingQualityCheck = computed(() => buildRecordingQualityCheck({
-  steps: form.value.steps,
-  replayPassed: recordingReplayDiagnostics.value?.tone === 'success',
-  uploadBindings: uploadArtifactBindings.value,
-}))
-const recordingCompletionSummary = computed(() => buildRecordingCompletionSummary({
-  stepCount: form.value.steps.length,
-  savedStepCount: savedCaseStepCount.value,
-  quality: recordingQualityCheck.value,
-  replayPassed: recordingReplayDiagnostics.value?.tone === 'success',
-  elementCandidateCount: recordingElementCandidateCount.value,
 }))
 const focusedStepId = computed(() => {
   const raw = Array.isArray(route.query.stepId) ? route.query.stepId[0] : route.query.stepId
@@ -595,173 +514,11 @@ const focusedStepId = computed(() => {
   return Number.isFinite(numeric) && numeric > 0 ? numeric : null
 })
 const recordingElementUnboundLocatorSteps = computed(() => form.value.steps.filter(isUnboundLocatorStep))
-const recordingElementUnboundLocatorCount = computed(() => recordingElementUnboundLocatorSteps.value.length)
-const recordingElementCandidateSteps = computed(() => form.value.steps.filter(isRecordingElementCandidateStep))
-const recordingElementCandidateCount = computed(() => recordingElementCandidateSteps.value.length)
-const uploadReplayIssueStepIndexes = computed(() => form.value.steps
-  .map((step, index) => (getWebUiFileUploadReplayIssue(step, uploadArtifactBindings.value) ? index : -1))
-  .filter(index => index >= 0))
-const fragileLocatorStepIndexes = computed(() => form.value.steps
-  .map((step, index) => (step.enabled !== false && isFragileLocatorStep(step) ? index : -1))
-  .filter(index => index >= 0))
-const timingRiskStepIndexes = computed(() => form.value.steps
-  .map((step, index) => (step.enabled !== false && hasTimingRisk(step) ? index : -1))
-  .filter(index => index >= 0))
-const recordingReplayRerunPrompt = computed(() => buildRecordingReplayRerunPrompt({
-  repairDirty: recordingReplayRepairDirty.value,
-  diagnostics: recordingReplayDiagnostics.value,
-  uploadIssueCount: uploadReplayIssueStepIndexes.value.length,
-  canRun: canRunRecordingReplayFromQualityCheck(),
-}))
-const selectedRecordingReplayStepContext = computed(() => buildRecordingReplayStepContext({
-  selectedSortOrder: selectedStep.value?.sortOrder || (selectedStep.value ? selectedStepIndex.value + 1 : null),
-  diagnostics: recordingReplayDiagnostics.value,
-  runDetail: localRunnerRunDetail.value,
-}))
-const recordingWorkbenchVisible = computed(() => form.value.steps.length > 0
-  || recordingStepCount.value > 0
-  || recordingEventCount.value > 0
-  || Boolean(recordingReplayDiagnostics.value))
-const recordingWorkbenchReplaySummary = computed(() => {
-  const diagnostics = recordingReplayDiagnostics.value
-  if (!diagnostics) {
-    return '保存并本地回放后显示结果'
-  }
-  return diagnostics.failedStepLabel || diagnostics.summary || '等待回放结果'
-})
-const recordingRepairQueueItems = computed(() => {
-  const items: Array<{
-    key: string
-    tone: 'warning' | 'danger' | 'info'
-    title: string
-    summary: string
-    count: number
-    primaryLabel: string
-    primaryAction: RecordingRepairAction
-    secondaryLabel?: string
-    secondaryAction?: RecordingRepairAction
-  }> = []
-  if (uploadReplayIssueStepIndexes.value.length > 0) {
-    items.push({
-      key: 'uploads',
-      tone: 'warning',
-      title: '上传文件待重绑',
-      summary: '文件上传步骤需要 artifact 或本机可回放路径，否则本地回放会找不到文件。',
-      count: uploadReplayIssueStepIndexes.value.length,
-      primaryLabel: '定位首个',
-      primaryAction: 'UPLOAD_FIRST',
-      secondaryLabel: uploadReplayIssueStepIndexes.value.length > 1 ? '下一个' : undefined,
-      secondaryAction: uploadReplayIssueStepIndexes.value.length > 1 ? 'UPLOAD_NEXT' : undefined,
-    })
-  }
-  if (recordingElementUnboundLocatorCount.value > 0) {
-    items.push({
-      key: 'elements',
-      tone: 'warning',
-      title: '元素库绑定待收口',
-      summary: recordingElementCandidateCount.value > 0
-        ? `${recordingElementCandidateCount.value} 个步骤已标记候选，确认入库后可自动回填。`
-        : '未绑定元素库的定位步骤建议先候选入库或重新匹配。',
-      count: recordingElementUnboundLocatorCount.value,
-      primaryLabel: recordingElementCandidateCount.value > 0 ? '定位候选' : '候选入库',
-      primaryAction: recordingElementCandidateCount.value > 0 ? 'ELEMENT_FOCUS' : 'ELEMENT_CREATE',
-      secondaryLabel: '重新匹配',
-      secondaryAction: 'ELEMENT_REMATCH',
-    })
-  }
-  if (recordingQualityCheck.value.assertionCount <= 0 && form.value.steps.length > 0) {
-    items.push({
-      key: 'assertions',
-      tone: 'info',
-      title: '缺少结果断言',
-      summary: '至少补一个可见、文本或 URL 断言，避免只验证操作流程。',
-      count: 1,
-      primaryLabel: '添加可见断言',
-      primaryAction: 'ASSERT_ADD',
-    })
-  }
-  if (fragileLocatorStepIndexes.value.length > 0) {
-    items.push({
-      key: 'locators',
-      tone: 'warning',
-      title: '脆弱定位器待替换',
-      summary: 'XPath、nth-child 或过长 CSS 容易因页面结构变化导致回放失败。',
-      count: fragileLocatorStepIndexes.value.length,
-      primaryLabel: '定位首个',
-      primaryAction: 'LOCATOR_FOCUS',
-    })
-  }
-  if (timingRiskStepIndexes.value.length > 0) {
-    items.push({
-      key: 'timing',
-      tone: 'warning',
-      title: '等待与超时待复核',
-      summary: '短等待容易偶发失败，过长超时会拖慢回归。',
-      count: timingRiskStepIndexes.value.length,
-      primaryLabel: '定位首个',
-      primaryAction: 'TIMING_FOCUS',
-    })
-  }
-  if (recordingReplayDiagnostics.value?.tone === 'danger' || recordingReplayDiagnostics.value?.tone === 'warning') {
-    items.push({
-      key: 'replay',
-      tone: recordingReplayDiagnostics.value.tone === 'danger' ? 'danger' : 'warning',
-      title: '回放失败待修复',
-      summary: recordingReplayDiagnostics.value.failedStepLabel || recordingReplayDiagnostics.value.summary || '最近一次本地回放未通过。',
-      count: recordingReplayDiagnostics.value.failedStepSortOrder ? 1 : 0,
-      primaryLabel: recordingReplayDiagnostics.value.failedStepSortOrder ? '定位失败步骤' : '重新回放',
-      primaryAction: recordingReplayDiagnostics.value.failedStepSortOrder ? 'REPLAY_FOCUS' : 'REPLAY_RUN',
-      secondaryLabel: recordingReplayDiagnostics.value.reportAvailable && localRunnerFormalRunId.value ? '查看报告' : undefined,
-      secondaryAction: recordingReplayDiagnostics.value.reportAvailable && localRunnerFormalRunId.value ? 'REPLAY_REPORT' : undefined,
-    })
-  } else if (!recordingReplayDiagnostics.value && canRunRecordingReplayFromQualityCheck() && form.value.steps.length > 0) {
-    items.push({
-      key: 'replay',
-      tone: 'info',
-      title: '等待本地回放验证',
-      summary: '保存后跑一次本地回放，确认录制步骤可以稳定执行。',
-      count: 1,
-      primaryLabel: '保存并回放',
-      primaryAction: 'REPLAY_RUN',
-    })
-  }
-  return items
-})
+
+
 const uploadRepairFocusActive = ref(false)
 const recordingReplayRepairFocusSection = ref<'locator' | 'action' | 'advanced' | null>(null)
 const recordingReplayTerminalNoticeKey = ref('')
-const recordingStatusLabel = computed(() => {
-  if (recordingStatus.value === 'RECORDING') return '录制中'
-  if (recordingStatus.value === 'PAUSED') return '已暂停'
-  if (recordingStatus.value === 'STOPPED') return '已停止'
-  return '未开始'
-})
-const recordingStatusDescription = computed(() => {
-  if (recordingStatus.value === 'RECORDING') {
-    return recordingStepCount.value > 0 ? `已生成 ${recordingStepCount.value} 步` : '等待页面操作'
-  }
-  if (recordingStatus.value === 'PAUSED') {
-    return recordingStepCount.value > 0 ? `已暂停，当前 ${recordingStepCount.value} 步` : '已暂停，尚未生成步骤'
-  }
-  if (recordingStatus.value === 'STOPPED') {
-    return recordingStepCount.value > 0 ? `已停止，最近生成 ${recordingStepCount.value} 步` : '已停止'
-  }
-  return '打开目标页后，可开始录制页面操作'
-})
-const recordingRecoveryHint = computed(() => recordingStatusErrorMessage.value || recordingRecoveryMessage.value || recordingDraftMessage.value)
-const recordingElapsedText = computed(() => {
-  if (!recordingStartedAt.value || !recordingInProgress.value) {
-    return ''
-  }
-  const startedAt = Date.parse(recordingStartedAt.value)
-  if (!Number.isFinite(startedAt)) {
-    return ''
-  }
-  const totalSeconds = Math.max(0, Math.floor((recordingElapsedNow.value - startedAt) / 1000))
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-})
 const enabledStepCount = computed(() => form.value.steps.filter(step => step.enabled).length)
 const figmaStepListItems = computed<WebUiCaseStepListItem[]>(() => form.value.steps.map((step, index) => {
   const typeMeta = getStepFigmaTypeMeta(step.type)
@@ -893,7 +650,6 @@ function fillForm(item: WebUiCaseDetail, options: { restoreRecordingDraft?: bool
   appliedRecordingStepCount.value = 0
   selectedStepIndexes.value = []
   draggingStepIndex.value = null
-  lastRecordingCandidateCollectTaskFingerprint.value = ''
   uploadArtifactBindings.value = buildWebUiFileUploadArtifactBindingsFromSteps(item.steps)
   suppressRecordingDraftPersist = true
   form.value = {
@@ -976,12 +732,6 @@ function restoreRecordingDraft(item: WebUiCaseDetail) {
   )
   recordingDraftMessage.value = `已恢复本地录制草稿，${form.value.steps.length} 个步骤待保存`
   ElMessage.warning('已恢复未保存的录制草稿，保存用例后会自动清除')
-}
-
-function discardRecordingDraft() {
-  clearRecordingDraft()
-  ElMessage.success('已丢弃本地录制草稿')
-  void loadDetail()
 }
 
 function selectInitialStep() {
@@ -1088,25 +838,6 @@ function isLocalRunnerTaskTerminal(status?: string | null) {
   return ['SUCCESS', 'FAILED', 'DEGRADED', 'CANCELED'].includes(String(status || '').toUpperCase())
 }
 
-function formatLocalRunnerTaskStatus(status?: string | null) {
-  if (status === 'SUCCESS') return '成功'
-  if (status === 'FAILED') return '失败'
-  if (status === 'DEGRADED') return '降级'
-  if (status === 'CANCELED') return '已取消'
-  if (status === 'RUNNING') return '运行中'
-  if (status === 'ASSIGNED') return '已分配'
-  if (status === 'PENDING') return '等待中'
-  return status || '暂无任务'
-}
-
-function getLocalRunnerTaskStatusType(status?: string | null) {
-  if (status === 'SUCCESS') return 'success'
-  if (status === 'FAILED') return 'danger'
-  if (status === 'DEGRADED') return 'warning'
-  if (status === 'CANCELED') return 'info'
-  return 'primary'
-}
-
 function stopLocalRunnerTaskRefresh() {
   if (localRunnerTaskTimer) {
     window.clearTimeout(localRunnerTaskTimer)
@@ -1160,29 +891,9 @@ async function refreshLocalRunnerFormalRun() {
   localRunnerRunDetail.value = await webUiAutomationApi.getRunDetail(props.workspaceCode, localRunnerFormalRunId.value)
 }
 
-function openLocalRunnerFormalReport() {
-  if (!localRunnerFormalRunId.value) {
-    ElMessage.warning('暂无可查看的正式报告')
-    return
-  }
-  void router.push({
-    path: '/automation/web/runs',
-    query: {
-      workspace: props.workspaceCode,
-      tab: 'runs',
-      runId: String(localRunnerFormalRunId.value),
-    },
-  })
-}
 
-function openRecordingReplayStepScreenshot() {
-  const url = selectedRecordingReplayStepContext.value?.screenshotUrl
-  if (!url) {
-    ElMessage.warning('当前失败步骤没有可打开的截图地址')
-    return
-  }
-  window.open(url, '_blank', 'noopener')
-}
+
+
 
 function readRecordingTargetUrl() {
   const baseUrl = form.value.baseUrl.trim()
@@ -1200,7 +911,6 @@ function getRecordingRecorderId(result: LocalRunnerRecordingResult) {
 function resetRecordingDraftProtection() {
   appliedRecordingRecorderId.value = null
   appliedRecordingStepCount.value = 0
-  clearRecordingMessages()
 }
 
 async function appendRecordingResultSteps(result: LocalRunnerRecordingResult) {
@@ -1393,15 +1103,7 @@ function getRecordedUploadArtifactMessage(result: RecordedWebUiFileUploadArtifac
   return '录制文件信息不完整，请手动重新选择文件'
 }
 
-function triggerSelectedStepFileUpload() {
-  if (!selectedStep.value || selectedStep.value.type !== 'FILE_UPLOAD') {
-    return
-  }
-  if (uploadFileInputRef.value) {
-    uploadFileInputRef.value.value = ''
-    uploadFileInputRef.value.click()
-  }
-}
+
 
 async function handleUploadFileSelected(event: Event) {
   const input = event.target as HTMLInputElement | null
@@ -1455,25 +1157,7 @@ async function handleUploadFileSelected(event: Event) {
   }
 }
 
-function clearSelectedStepUploadArtifact() {
-  const step = selectedStep.value
-  if (!step || step.type !== 'FILE_UPLOAD') {
-    return
-  }
-  const beforeIssue = getWebUiFileUploadReplayIssue(step, uploadArtifactBindings.value)
-  const fileId = artifactFileIdFromInputValue(step.inputValue)
-  if (fileId) {
-    const nextBindings = { ...uploadArtifactBindings.value }
-    delete nextBindings[fileId]
-    uploadArtifactBindings.value = nextBindings
-  }
-  step.inputValue = ''
-  step.recordedUploadArtifactStatus = null
-  step.recordedUploadArtifactMessage = null
-  if (!beforeIssue) {
-    ElMessage.warning('已清除当前上传绑定，该步骤需要重新选择文件后才能本地回放')
-  }
-}
+
 
 function buildLocalRunnerUploadArtifactRefs(): Record<string, unknown>[] | null {
   const result = buildWebUiFileUploadArtifactRefs(form.value.steps, uploadArtifactBindings.value)
@@ -1567,20 +1251,7 @@ async function saveCase(options: { successMessage?: string | null } = {}) {
   }
 }
 
-async function saveCaseAndRunRecordingReplay() {
-  if (recordingInProgress.value) {
-    ElMessage.warning('请先停止录制，再保存并本地回放')
-    return
-  }
-  const saved = await saveCase()
-  if (!saved) {
-    return
-  }
-  await runCase(true, {
-    localSuccessMessage: '录制回放任务已创建',
-    recordingReplay: true,
-  })
-}
+
 
 function validateStepBeforeDebug(index: number) {
   if (!form.value.name.trim()) {
@@ -1818,7 +1489,7 @@ async function focusRecordingReplayRepairArea() {
   }
   target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   recordingReplayRepairFocusSection.value = section
-  const focusable = target.querySelector('input, textarea, button, [role=\"radio\"], [tabindex]')
+  const focusable = target.querySelector('input, textarea, button, [role="radio"], [tabindex]')
   if (focusable instanceof HTMLElement) {
     focusable.focus()
   }
@@ -1828,112 +1499,11 @@ async function focusRecordingReplayRepairArea() {
   }, 2200)
 }
 
-async function createRecordingReplayFailedStepCollectTask() {
-  const failedStep = getRecordingReplayFailedEditableStep()
-  if (!failedStep || !requiresLocator(failedStep.type) || !failedStep.locatorType || !failedStep.locatorValue.trim()) {
-    ElMessage.warning('失败步骤缺少可采集的定位信息')
-    return
-  }
 
-  const candidates = toWebUiCollectCandidatesFromRecordedSteps([failedStep], {
-    groupName: getRecordingCandidateGroupName(),
-  })
-  if (!candidates.length) {
-    ElMessage.warning('失败步骤暂不能生成候选元素')
-    return
-  }
 
-  focusRecordingReplayFailedStep()
-  recordingReplayRepairing.value = true
-  try {
-    const task = await webUiAutomationApi.createLocalRunnerCollectTask(props.workspaceCode, {
-      runnerId: 'local-runner-recording-replay',
-      sessionId: null,
-      actualUrl: lastRecordingPageUrl.value || form.value.baseUrl.trim() || null,
-      pageTitle: null,
-      moduleId: null,
-      pageId: null,
-      pageName: form.value.name.trim() || null,
-      scope: 'ALL',
-      providerConnectionId: null,
-      modelName: null,
-      rawCount: candidates.length,
-      screenshotBase64: null,
-      candidates,
-    })
-    lastCollectTaskId.value = task.taskId
-    lastCollectTaskReturnSource.value = WEB_UI_RECORDED_CASE_COLLECT_RETURN_ORIGIN
-    markRecordedStepAsElementCandidate(failedStep)
-    ElMessage.success(`已为失败步骤创建候选入库任务：#${task.taskId}`)
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    recordingReplayRepairing.value = false
-  }
-}
 
-function applyRecordingReplayTimeoutSuggestion() {
-  const failedStep = getRecordingReplayFailedEditableStep()
-  if (!failedStep) {
-    ElMessage.warning('暂无可调整的失败步骤')
-    return
-  }
 
-  focusRecordingReplayFailedStep()
-  const currentTimeout = Number(failedStep.timeoutMs || form.value.defaultTimeoutMs || 10000)
-  failedStep.timeoutMs = Math.min(60000, Math.max(20000, currentTimeout + 5000))
-  markRecordingReplayRepairDirty(failedStep)
-  ElMessage.success(`已将第 ${failedStep.sortOrder} 步超时调整为 ${failedStep.timeoutMs}ms，请保存后重新回放`)
-}
 
-async function addRecordingAssertionStep(assertionType: RecordingAssertionType) {
-  let expectedValue = ''
-  if (assertionType === 'ASSERT_TEXT') {
-    const result = await promptRecordingAssertionValue('添加文本断言', '请输入期望包含的文本', selectedStep.value?.inputValue || '')
-    if (result === null) {
-      return
-    }
-    expectedValue = result
-  }
-  if (assertionType === 'ASSERT_URL') {
-    const result = await promptRecordingAssertionValue('添加 URL 断言', '请输入 URL 需要包含的片段', getDefaultUrlAssertionValue())
-    if (result === null) {
-      return
-    }
-    expectedValue = result
-  }
-
-  const draft = buildRecordingAssertionDraft({
-    steps: form.value.steps,
-    selectedIndex: selectedStepIndex.value,
-    assertionType,
-    expectedValue,
-  })
-  if (!draft) {
-    ElMessage.warning('请先选择一个带定位器的录制步骤，再添加该断言')
-    return
-  }
-
-  form.value.steps.splice(draft.insertIndex, 0, draft.step)
-  selectedStepIndex.value = draft.insertIndex
-  reorderSteps()
-  activateRecordingDraftPersistence()
-  ElMessage.success(`已添加${getAssertionActionLabel(assertionType)}，保存后生效`)
-}
-
-async function promptRecordingAssertionValue(title: string, message: string, inputValue: string) {
-  try {
-    const result = await ElMessageBox.prompt(message, title, {
-      confirmButtonText: '添加',
-      cancelButtonText: '取消',
-      inputValue,
-      inputValidator: value => Boolean(String(value || '').trim()) || '请输入断言内容',
-    })
-    return String(result.value || '').trim()
-  } catch {
-    return null
-  }
-}
 
 function getDefaultUrlAssertionValue() {
   const value = lastRecordingPageUrl.value || form.value.baseUrl
@@ -1946,12 +1516,6 @@ function getDefaultUrlAssertionValue() {
   } catch {
     return value
   }
-}
-
-function getAssertionActionLabel(assertionType: RecordingAssertionType) {
-  if (assertionType === 'ASSERT_VISIBLE') return '可见断言'
-  if (assertionType === 'ASSERT_TEXT') return '文本断言'
-  return 'URL 断言'
 }
 
 function backToList() {
@@ -2017,101 +1581,7 @@ async function maybeStartRecordingFromRoute() {
   }
 }
 
-async function captureRecordingPage() {
-  recordingCapturing.value = true
-  try {
-    const result = await captureLocalRunnerPage(300)
-    const candidates = (result.candidates || []).map(candidate => mapRunnerCandidateToCollectCandidate({
-      candidate,
-      groupName: form.value.moduleName.trim() || form.value.name.trim() || '页面元素',
-      screenshotBase64: result.screenshotBase64 || null,
-    }))
-    if (!candidates.length) {
-      ElMessage.warning('本地 Runner 未采集到候选元素')
-      return
-    }
-    const task = await webUiAutomationApi.createLocalRunnerCollectTask(props.workspaceCode, {
-      runnerId: 'local-runner',
-      sessionId: result.session?.sessionId || null,
-      actualUrl: result.page?.url || result.session?.currentUrl || lastRecordingPageUrl.value || null,
-      pageTitle: result.page?.title || null,
-      moduleId: null,
-      pageId: null,
-      pageName: form.value.name.trim() || result.page?.title || null,
-      scope: 'ALL',
-      providerConnectionId: null,
-      modelName: null,
-      rawCount: result.rawCount,
-      screenshotBase64: result.screenshotBase64 || null,
-      candidates,
-    })
-    lastCollectTaskId.value = task.taskId
-    lastCollectTaskReturnSource.value = null
-    ElMessage.success(`采集任务已创建：#${task.taskId}`)
-    openCollectTask(task.taskId)
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    recordingCapturing.value = false
-  }
-}
 
-async function createRecordingCandidateCollectTask(options: { autoCreated?: boolean } = {}) {
-  const candidateSteps = recordingElementCandidateSteps.value.length
-    ? recordingElementCandidateSteps.value
-    : recordingElementUnboundLocatorSteps.value
-  const candidates = toWebUiCollectCandidatesFromRecordedSteps(candidateSteps, {
-    groupName: getRecordingCandidateGroupName(),
-  })
-  if (!candidates.length) {
-    ElMessage.warning('暂无可入库的未绑定定位步骤')
-    return
-  }
-  const fingerprint = buildRecordedCollectCandidateFingerprint(candidates)
-  if (options.autoCreated && fingerprint && fingerprint === lastRecordingCandidateCollectTaskFingerprint.value) {
-    return
-  }
-
-  recordingCandidateTaskCreating.value = true
-  try {
-    const task = await webUiAutomationApi.createLocalRunnerCollectTask(props.workspaceCode, {
-      runnerId: 'local-runner-recording',
-      sessionId: null,
-      actualUrl: lastRecordingPageUrl.value || form.value.baseUrl.trim() || null,
-      pageTitle: null,
-      moduleId: null,
-      pageId: null,
-      pageName: form.value.name.trim() || null,
-      scope: 'ALL',
-      providerConnectionId: null,
-      modelName: null,
-      rawCount: candidates.length,
-      screenshotBase64: null,
-      candidates,
-    })
-    lastCollectTaskId.value = task.taskId
-    lastCollectTaskReturnSource.value = WEB_UI_RECORDED_CASE_COLLECT_RETURN_ORIGIN
-    lastRecordingCandidateCollectTaskFingerprint.value = fingerprint
-    ElMessage.success(options.autoCreated
-      ? `已自动创建 ${candidates.length} 个录制候选入库任务：#${task.taskId}`
-      : `已创建 ${candidates.length} 个录制候选入库任务：#${task.taskId}，请保存用例后再查看审核`)
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    recordingCandidateTaskCreating.value = false
-  }
-}
-
-async function autoCreateRecordingCandidateCollectTask(appendSummary: { candidateCount: number; matchFailed: boolean }) {
-  if (appendSummary.matchFailed || appendSummary.candidateCount <= 0) {
-    return
-  }
-  await createRecordingCandidateCollectTask({ autoCreated: true })
-}
-
-async function rematchRecordingElementSteps() {
-  await rematchRecordingElementStepsWithFeedback(false)
-}
 
 async function rematchRecordingElementStepsWithFeedback(autoRematch: boolean) {
   const targetSteps = recordingElementUnboundLocatorSteps.value
@@ -2210,93 +1680,13 @@ async function startRecordingSteps() {
   }
 }
 
-async function stopRecordingSteps() {
-  recordingStopping.value = true
-  stopRecordingStatusRefresh()
-  try {
-    const result = await stopLocalRunnerRecording()
-    syncRecordingState(result)
-    const appendSummary = await appendRecordingResultSteps(result)
-    if (appendSummary.appendedCount > 0) {
-      const matchSummary = appendSummary.matchFailed
-        ? '，元素库匹配失败，可稍后手动选择'
-        : `，匹配元素库 ${appendSummary.matchedCount} 个，新候选 ${appendSummary.candidateCount} 个`
-      const uploadSummary = appendSummary.fileUploadNeedsRepairCount > 0
-        ? `，其中 ${appendSummary.fileUploadNeedsRepairCount} 个文件上传步骤需要重新绑定，已定位到首个待修复步骤`
-        : ''
-      if (appendSummary.fileUploadNeedsRepairCount > 0) {
-        focusUploadReplayIssueStep('first')
-      }
-      ElMessage({
-        type: appendSummary.fileUploadNeedsRepairCount > 0 ? 'warning' : 'success',
-        message: `已生成 ${appendSummary.appendedCount} 个录制步骤${matchSummary}${uploadSummary}，保存后生效`,
-        duration: appendSummary.fileUploadNeedsRepairCount > 0 ? 5000 : 3000,
-      })
-      await autoCreateRecordingCandidateCollectTask(appendSummary)
-    } else {
-      ElMessage.warning('本次录制没有生成可用步骤')
-    }
-  } catch (error) {
-    await recoverRecordingDraftFromStatus(`停止录制失败：${getRequestErrorMessage(error)}`)
-  } finally {
-    recordingStopping.value = false
-  }
-}
 
-async function pauseRecordingSteps() {
-  recordingPausing.value = true
-  try {
-    const result = await pauseLocalRunnerRecording()
-    syncRecordingState(result)
-    scheduleRecordingStatusRefresh()
-    if (recordingPaused.value) {
-      ElMessage.success('本地录制已暂停')
-    } else {
-      ElMessage.warning('当前没有正在录制的任务')
-    }
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    recordingPausing.value = false
-  }
-}
 
-async function resumeRecordingSteps() {
-  recordingResuming.value = true
-  try {
-    const result = await resumeLocalRunnerRecording()
-    syncRecordingState(result)
-    scheduleRecordingStatusRefresh()
-    if (recordingActive.value) {
-      ElMessage.success('本地录制已继续')
-    } else {
-      ElMessage.warning('当前没有可继续的录制任务')
-    }
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    recordingResuming.value = false
-  }
-}
 
-async function undoRecordingStep() {
-  recordingUndoing.value = true
-  try {
-    const result = await undoLocalRunnerRecordingStep()
-    syncRecordingState(result)
-    appliedRecordingStepCount.value = Math.min(appliedRecordingStepCount.value, Number(result.steps?.length || 0))
-    scheduleRecordingStatusRefresh()
-    if (result.undone) {
-      ElMessage.success('已撤销最后一步录制')
-    } else {
-      ElMessage.warning('暂无可撤销的录制步骤')
-    }
-  } catch (error) {
-    ElMessage.error(getRequestErrorMessage(error))
-  } finally {
-    recordingUndoing.value = false
-  }
-}
+
+
+
+
 
 async function appendRecordedSteps(steps: LocalRunnerRecordedStep[], options: { activateDraft?: boolean } = {}) {
   const nextUploadArtifactBindings = { ...uploadArtifactBindings.value }
@@ -2402,14 +1792,6 @@ function isUnboundLocatorStep(step: EditableStep) {
   return requiresLocator(step.type) && !step.elementId && Boolean(step.locatorType) && Boolean(step.locatorValue.trim())
 }
 
-function isRecordingElementCandidateStep(step: EditableStep) {
-  return step.recordingElementMatchStatus === 'CANDIDATE' && isUnboundLocatorStep(step)
-}
-
-function getRecordingCandidateGroupName() {
-  return form.value.moduleName.trim() || form.value.name.trim() || '录制候选元素'
-}
-
 function toEditableRecordedStep(step: LocalRunnerRecordedStep, sortOrder: number): EditableStep | null {
   const draft = toWebUiCaseStepFromRecordedStep(step, sortOrder)
   if (!draft) {
@@ -2435,27 +1817,9 @@ function toEditableRecordedStep(step: LocalRunnerRecordedStep, sortOrder: number
   }
 }
 
-function openCollectTask(taskId: number, returnSource: CollectTaskReturnSource = null) {
-  const query: Record<string, string> = {
-    workspaceCode: props.workspaceCode,
-  }
-  if (returnSource === WEB_UI_RECORDED_CASE_COLLECT_RETURN_ORIGIN && caseId.value) {
-    query.origin = WEB_UI_RECORDED_CASE_COLLECT_RETURN_ORIGIN
-    query.returnCaseId = String(caseId.value)
-    query.returnWorkspaceCode = props.workspaceCode
-  }
 
-  void router.push({
-    path: `/automation/web/elements/collect-tasks/${taskId}`,
-    query,
-  })
-}
 
-function openLastCollectTask() {
-  if (lastCollectTaskId.value) {
-    openCollectTask(lastCollectTaskId.value, lastCollectTaskReturnSource.value)
-  }
-}
+
 
 function addStep() {
   const insertIndex = form.value.steps.length ? Math.min(selectedStepIndex.value + 1, form.value.steps.length) : 0
@@ -2465,9 +1829,7 @@ function addStep() {
   reorderSteps()
 }
 
-function copySelectedStep() {
-  copyStepAt(selectedStepIndex.value)
-}
+
 
 function copyStepAt(index: number) {
   const step = form.value.steps[index]
@@ -2484,9 +1846,7 @@ function copyStepAt(index: number) {
   reorderSteps()
 }
 
-async function removeSelectedStep() {
-  await removeStepAt(selectedStepIndex.value)
-}
+
 
 async function removeStepAt(index: number) {
   if (!form.value.steps[index]) {
@@ -2528,50 +1888,13 @@ function restoreStepSelectionByRefs(steps: EditableStep[]) {
   stepListSelection.restore(steps)
 }
 
-function startStepDrag(index: number, event: DragEvent) {
-  stepListSelection.startDrag(index)
-  event.dataTransfer?.setData('text/plain', String(index))
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move'
-  }
-}
 
-function dropStep(targetIndex: number) {
-  stepListSelection.drop(targetIndex)
-}
 
-function finishStepDrag() {
-  stepListSelection.finishDrag()
-}
 
-function clearStepElementAssociation(step: EditableStep) {
-  step.elementId = null
-  step.elementName = null
-  step.framePath = null
-  step.shadowPath = null
-  clearRecordedElementMatchState(step)
-}
 
-function clearRecordedElementMatchState(step: EditableStep) {
-  step.recordingElementMatchStatus = null
-  step.recordingElementCandidateName = null
-}
 
-function handleManualLocatorChange(step: EditableStep) {
-  if (step.elementId || step.elementName || step.recordingElementMatchStatus) {
-    clearStepElementAssociation(step)
-  }
-  markRecordingReplayRepairDirty(step)
-}
 
-function openElementPicker() {
-  const step = selectedStep.value
-  if (!step || !requiresLocator(step.type)) {
-    ElMessage.warning('请先选择需要元素定位的步骤')
-    return
-  }
-  elementPickerVisible.value = true
-}
+
 
 function applyElementToSelectedStep(item: WebUiElementItem) {
   const step = selectedStep.value
@@ -2605,81 +1928,15 @@ function setStepEnabled(index: number, enabled: boolean) {
   }
 }
 
-function handleStepTypeChange(step: EditableStep) {
-  if (!requiresLocator(step.type)) {
-    step.elementId = null
-    step.elementName = null
-    step.locatorType = null
-    step.locatorValue = ''
-    step.framePath = null
-    step.shadowPath = null
-    clearRecordedElementMatchState(step)
-  } else if (!step.locatorType) {
-    step.locatorType = 'CSS'
-  }
-  if (!requiresInput(step.type)) {
-    step.inputValue = ''
-  }
-  if (step.type !== 'FILE_UPLOAD') {
-    step.recordedUploadArtifactStatus = null
-    step.recordedUploadArtifactMessage = null
-  }
-}
 
-function getStepActionConfigTitle(type: WebUiStepType) {
-  if (type === 'OPEN') return '页面地址'
-  if (type === 'FILL') return '输入配置'
-  if (type === 'SELECT') return '下拉选择'
-  if (type === 'DRAG_TO') return '拖拽配置'
-  if (type === 'DRAG_COORDINATES') return '坐标拖拽'
-  if (type === 'FILE_UPLOAD') return '上传配置'
-  if (type === 'FILE_PICKER') return '文件选择器'
-  if (type === 'PRESS_KEY') return '按键配置'
-  if (type === 'ASSERT_TEXT') return '文本断言'
-  if (type === 'ASSERT_URL') return 'URL 断言'
-  if (type === 'ASSERT_TITLE') return '标题断言'
-  if (type === 'ASSERT_ATTRIBUTE') return '属性断言'
-  if (type === 'ASSERT_COUNT') return '数量断言'
-  return '动作配置'
-}
 
-function getStepInputLabel(type: WebUiStepType) {
-  if (type === 'OPEN') return '页面地址'
-  if (type === 'FILL') return '输入文本'
-  if (type === 'SELECT') return '选项值或标签'
-  if (type === 'DRAG_TO') return '目标定位器'
-  if (type === 'DRAG_COORDINATES') return '起止坐标'
-  if (type === 'ASSERT_TEXT') return '期望文本'
-  if (type === 'ASSERT_URL') return 'URL 关键字'
-  if (type === 'ASSERT_TITLE') return '标题关键字'
-  if (type === 'ASSERT_ATTRIBUTE') return '属性与期望值'
-  if (type === 'ASSERT_COUNT') return '数量表达式'
-  if (type === 'PRESS_KEY') return '按键'
-  if (type === 'FILE_UPLOAD') return '文件路径'
-  if (type === 'FILE_PICKER') return '文件路径'
-  return '输入/目标'
-}
 
-function getStepInputPlaceholder(type: WebUiStepType) {
-  if (type === 'OPEN') return '输入相对路径或完整 URL'
-  if (type === 'FILL') return '输入要填充的文本内容'
-  if (type === 'SELECT') return '输入 option 的值或可见文本'
-  if (type === 'DRAG_TO') return '例如 CSS=#drop-zone、TEST_ID=target 或 #drop-zone'
-  if (type === 'DRAG_COORDINATES') return '例如 20,20 -> 180,120，或 {"from":{"x":20,"y":20},"to":{"x":180,"y":120}}'
-  if (type === 'FILE_UPLOAD') return '输入本机文件路径'
-  if (type === 'FILE_PICKER') return '输入本机文件路径或 artifact:文件ID'
-  if (type === 'PRESS_KEY') return '例如 Enter、Escape、Control+A'
-  if (type === 'ASSERT_TEXT') return '输入元素应包含的文本'
-  if (type === 'ASSERT_URL') return '输入当前 URL 应包含的关键字'
-  if (type === 'ASSERT_TITLE') return '输入页面标题应包含的关键字'
-  if (type === 'ASSERT_ATTRIBUTE') return '格式：属性=期望值，例如 href=/home'
-  if (type === 'ASSERT_COUNT') return '例如 =1、>0、<3'
-  return '输入当前步骤需要的目标值'
-}
 
-function shouldUseTextarea(type: WebUiStepType) {
-  return ['FILL', 'ASSERT_TEXT'].includes(type)
-}
+
+
+
+
+
 
 function truncateText(value: string, maxLength: number) {
   return value.length > maxLength ? `${value.slice(0, maxLength)}...` : value
@@ -2739,264 +1996,41 @@ function getStepFigmaTypeMeta(type: WebUiStepType) {
   return { color: '#FAAD14', background: '#FFFBE8', icon: Variable }
 }
 
-function getStepFileUploadReplayIssue(step: EditableStep) {
-  return getWebUiFileUploadReplayIssue(step, uploadArtifactBindings.value)
-}
 
-function getStepFileUploadReplayLabel(step: EditableStep) {
-  const issue = getStepFileUploadReplayIssue(step)
-  if (issue === 'MISSING_BINDING') {
-    return '需重绑文件'
-  }
-  if (issue === 'NON_REPLAYABLE_VALUE') {
-    return '不可直接回放'
-  }
-  return ''
-}
 
-function getStepRecordedUploadArtifactLabel(step: EditableStep) {
-  if (step.type !== 'FILE_UPLOAD') {
-    return ''
-  }
-  if (step.recordedUploadArtifactStatus === 'BOUND') {
-    return '录制已自动绑定'
-  }
-  if (step.recordedUploadArtifactStatus === 'TOO_LARGE') {
-    return '录制文件过大'
-  }
-  if (step.recordedUploadArtifactStatus === 'UNSUPPORTED_MULTIPLE') {
-    return '多文件待手动绑定'
-  }
-  if (step.recordedUploadArtifactStatus === 'EMPTY_CONTENT') {
-    return '录制文件内容缺失'
-  }
-  if (step.recordedUploadArtifactStatus === 'INVALID_ARTIFACT') {
-    return '录制文件待重绑'
-  }
-  return ''
-}
 
-function getStepRecordedUploadArtifactTagType(step: EditableStep) {
-  return step.recordedUploadArtifactStatus === 'BOUND' ? 'success' : 'warning'
-}
 
-function hasRecordingQualityAction(key: string, status: string) {
-  if (key === 'UPLOADS') {
-    return status === 'WARN'
-  }
-  if (key === 'REPLAY') {
-    return hasReplayRecordingQualityAction(status)
-  }
-  return false
-}
 
-function handleRecordingCompletionAction() {
-  const stage = recordingCompletionSummary.value.stage
-  if (stage === 'UNSAVED' || stage === 'REPLAY') {
-    void saveCaseAndRunRecordingReplay()
-    return
-  }
-  if (stage === 'UPLOAD_REPAIR') {
-    focusUploadReplayIssueStep('first')
-    return
-  }
-  if (stage === 'ELEMENT_BINDING') {
-    if (recordingElementCandidateCount.value > 0) {
-      void focusFirstRecordingElementCandidateStep()
-      return
-    }
-    void createRecordingCandidateCollectTask()
-  }
-}
 
-function canRunRecordingReplayFromQualityCheck() {
-  return Boolean(caseId.value) && uploadReplayIssueStepIndexes.value.length === 0
-}
 
-function canFocusNextUploadReplayIssueStep() {
-  return uploadReplayIssueStepIndexes.value.length > 1
-}
 
-function handleRecordingRepairAction(action: RecordingRepairAction) {
-  if (action === 'UPLOAD_FIRST') {
-    focusUploadReplayIssueStep('first')
-    return
-  }
-  if (action === 'UPLOAD_NEXT') {
-    focusUploadReplayIssueStep('next')
-    return
-  }
-  if (action === 'ELEMENT_FOCUS') {
-    void focusFirstRecordingElementCandidateStep()
-    return
-  }
-  if (action === 'ELEMENT_CREATE') {
-    void createRecordingCandidateCollectTask()
-    return
-  }
-  if (action === 'ELEMENT_REMATCH') {
-    void rematchRecordingElementSteps()
-    return
-  }
-  if (action === 'ASSERT_ADD') {
-    void addDefaultRecordingAssertionStep()
-    return
-  }
-  if (action === 'LOCATOR_FOCUS') {
-    void focusFirstFragileLocatorStep()
-    return
-  }
-  if (action === 'TIMING_FOCUS') {
-    void focusFirstTimingRiskStep()
-    return
-  }
-  if (action === 'REPLAY_FOCUS') {
-    focusRecordingReplayFailedStep()
-    return
-  }
-  if (action === 'REPLAY_RUN') {
-    void saveCaseAndRunRecordingReplay()
-    return
-  }
-  if (action === 'REPLAY_REPORT') {
-    openLocalRunnerFormalReport()
-  }
-}
 
-function isReplayRecordingQualityAction(key: string) {
-  return key === 'REPLAY' && canRunRecordingReplayFromQualityCheck()
-}
 
-function hasReplayRecordingQualityAction(status: string) {
-  if (recordingReplayDiagnostics.value?.failedStepSortOrder) {
-    return true
-  }
-  if (recordingReplayDiagnostics.value?.reportAvailable && Boolean(localRunnerFormalRunId.value)) {
-    return true
-  }
-  return status === 'WARN' && canRunRecordingReplayFromQualityCheck()
-}
 
-function getRecordingQualityCheckSummary(
-  item: { key: string; summary: string },
-) {
-  if (item.key !== 'REPLAY' || !recordingReplayDiagnostics.value) {
-    return item.summary
-  }
-  if (recordingReplayDiagnostics.value.tone === 'primary') {
-    return `回放运行中：${recordingReplayDiagnostics.value.summary}`
-  }
-  if (recordingReplayDiagnostics.value.tone === 'danger') {
-    return `最近一次回放失败：${recordingReplayDiagnostics.value.failedStepLabel || recordingReplayDiagnostics.value.issueLabel || recordingReplayDiagnostics.value.summary}`
-  }
-  if (recordingReplayDiagnostics.value.tone === 'success') {
-    return `最近一次回放已通过：${recordingReplayDiagnostics.value.summary}`
-  }
-  return recordingReplayDiagnostics.value.summary || item.summary
-}
 
-function getRecordingQualityCheckSuggestion(
-  item: { key: string; suggestion: string | null },
-) {
-  if (item.key !== 'REPLAY') {
-    return item.suggestion
-  }
-  return recordingReplayDiagnostics.value?.suggestion || item.suggestion
-}
 
-async function focusLocatorEditorAfterStepSelection() {
-  await nextTick()
-  const target = stepLocatorSectionRef.value
-  if (!target) {
-    return
-  }
-  target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  const focusable = target.querySelector('input, textarea, button, [role="radio"], [tabindex]')
-  if (focusable instanceof HTMLElement) {
-    focusable.focus()
-  }
-}
 
-async function focusAdvancedEditorAfterStepSelection() {
-  await nextTick()
-  const target = stepAdvancedSectionRef.value
-  if (!target) {
-    return
-  }
-  target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  const focusable = target.querySelector('input, textarea, button, [role="radio"], [tabindex]')
-  if (focusable instanceof HTMLElement) {
-    focusable.focus()
-  }
-}
 
-async function focusFirstUnboundLocatorStep() {
-  const index = form.value.steps.findIndex(isUnboundLocatorStep)
-  if (index < 0) {
-    ElMessage.success('当前没有未绑定的录制定位器')
-    return
-  }
-  selectedStepIndex.value = index
-  await focusLocatorEditorAfterStepSelection()
-}
 
-async function focusFirstRecordingElementCandidateStep() {
-  const index = form.value.steps.findIndex(isRecordingElementCandidateStep)
-  if (index < 0) {
-    ElMessage.success('当前没有待入库的新元素候选')
-    return
-  }
-  selectedStepIndex.value = index
-  await focusLocatorEditorAfterStepSelection()
-}
 
-async function focusFirstFragileLocatorStep() {
-  const index = fragileLocatorStepIndexes.value[0] ?? -1
-  if (index < 0) {
-    ElMessage.success('当前没有明显脆弱的定位器')
-    return
-  }
-  selectedStepIndex.value = index
-  await focusLocatorEditorAfterStepSelection()
-}
 
-async function focusFirstTimingRiskStep() {
-  const index = timingRiskStepIndexes.value[0] ?? -1
-  if (index < 0) {
-    ElMessage.success('当前没有明显等待或超时风险')
-    return
-  }
-  selectedStepIndex.value = index
-  await focusAdvancedEditorAfterStepSelection()
-}
 
-async function addDefaultRecordingAssertionStep() {
-  const current = selectedStep.value
-  if (!current || !requiresLocator(current.type) || !current.locatorType || !current.locatorValue.trim()) {
-    const index = form.value.steps.findIndex(step => step.enabled !== false && requiresLocator(step.type) && step.locatorType && step.locatorValue.trim())
-    if (index >= 0) {
-      selectedStepIndex.value = index
-      await nextTick()
-    }
-  }
-  await addRecordingAssertionStep('ASSERT_VISIBLE')
-}
 
-function focusUploadReplayIssueStep(mode: 'first' | 'next' = 'first') {
-  const indexes = uploadReplayIssueStepIndexes.value
-  if (!indexes.length) {
-    ElMessage.success('当前没有需要修复的文件上传步骤')
-    return
-  }
-  if (mode === 'first') {
-    selectedStepIndex.value = indexes[0]
-    void focusSelectedUploadRepairAction()
-    return
-  }
-  const nextIndex = indexes.find(index => index > selectedStepIndex.value)
-  selectedStepIndex.value = nextIndex ?? indexes[0]
-  void focusSelectedUploadRepairAction()
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 async function focusSelectedUploadRepairAction() {
   if (uploadRepairFocusTimer) {
@@ -3023,82 +2057,6 @@ async function focusSelectedUploadRepairAction() {
     uploadRepairFocusActive.value = false
     uploadRepairFocusTimer = null
   }, 2200)
-}
-
-function getSelectedStepUploadTitle() {
-  if (selectedStepRecordedUploadArtifactStatus.value === 'TOO_LARGE') {
-    return '录制文件未自动绑定'
-  }
-  if (selectedStepRecordedUploadArtifactStatus.value === 'UNSUPPORTED_MULTIPLE') {
-    return '录制到多文件上传'
-  }
-  if (selectedStepRecordedUploadArtifactStatus.value === 'EMPTY_CONTENT') {
-    return '录制文件内容缺失'
-  }
-  if (selectedStepRecordedUploadArtifactStatus.value === 'INVALID_ARTIFACT') {
-    return '录制文件待重新绑定'
-  }
-  if (selectedStepUploadBinding.value?.fileName) {
-    return selectedStepUploadBinding.value.fileName
-  }
-  if (selectedStepUploadReplayIssue.value === 'MISSING_BINDING') {
-    return '等待重新选择文件'
-  }
-  if (selectedStepUploadReplayIssue.value === 'NON_REPLAYABLE_VALUE') {
-    return '需要重新绑定文件'
-  }
-  return '未绑定本地文件'
-}
-
-function getSelectedStepUploadNote() {
-  if (selectedStepRecordedUploadArtifactStatus.value === 'BOUND') {
-    return selectedStepRecordedUploadArtifactMessage.value || '该文件已由录制自动绑定，可直接本地回放；保存用例不会写入文件内容'
-  }
-  if (selectedStepRecordedUploadArtifactStatus.value === 'TOO_LARGE') {
-    return selectedStepRecordedUploadArtifactMessage.value || '录制文件超过自动绑定大小上限，请重新选择本地文件后再运行'
-  }
-  if (selectedStepRecordedUploadArtifactStatus.value === 'UNSUPPORTED_MULTIPLE') {
-    return selectedStepRecordedUploadArtifactMessage.value || '当前步骤录制到了多文件上传，暂不自动绑定，请手动重新选择目标文件'
-  }
-  if (selectedStepRecordedUploadArtifactStatus.value === 'EMPTY_CONTENT') {
-    return selectedStepRecordedUploadArtifactMessage.value || '录制时没有拿到可回放的文件内容，请重新选择本地文件后再运行'
-  }
-  if (selectedStepRecordedUploadArtifactStatus.value === 'INVALID_ARTIFACT') {
-    return selectedStepRecordedUploadArtifactMessage.value || '录制文件信息不完整，请重新选择本地文件后再运行'
-  }
-  if (selectedStepUploadReplayIssue.value === 'MISSING_BINDING') {
-    return '当前 artifact 还没有绑定本地文件，本地运行前需要重新选择'
-  }
-  if (selectedStepUploadReplayIssue.value === 'NON_REPLAYABLE_VALUE') {
-    return '录制通常只会保存文件名，不能直接回放。请重新选择文件，或改成本机绝对路径后再运行'
-  }
-  return '本地运行会携带已选择文件，保存用例不写入文件内容'
-}
-
-function getRecordingElementMatchTagType(step: EditableStep) {
-  return step.recordingElementMatchStatus === 'MATCHED' ? 'success' : 'warning'
-}
-
-function getRecordingElementMatchLabel(step: EditableStep) {
-  if (step.recordingElementMatchStatus === 'MATCHED') {
-    return '已匹配元素库'
-  }
-  if (step.recordingElementMatchStatus === 'CANDIDATE') {
-    return '新元素候选'
-  }
-  return ''
-}
-
-function getRecordingElementMatchHint(step: EditableStep) {
-  if (step.recordingElementMatchStatus === 'MATCHED') {
-    return step.elementName ? `已按定位器匹配到元素库：${step.elementName}` : '已按定位器匹配到元素库'
-  }
-  if (step.recordingElementMatchStatus === 'CANDIDATE') {
-    return step.recordingElementCandidateName
-      ? `元素库未找到相同定位器，可后续入库：${step.recordingElementCandidateName}`
-      : '元素库未找到相同定位器，可后续入库'
-  }
-  return ''
 }
 
 function getStepSummary(step: EditableStep) {
@@ -3129,9 +2087,7 @@ function getStepSummary(step: EditableStep) {
   return '未配置步骤'
 }
 
-function showStepFeaturePlaceholder(featureName: string) {
-  ElMessage.info(`${featureName}需要后端步骤字段和本地 Runner 执行逻辑配套，当前先预留配置入口。`)
-}
+
 
 onMounted(() => {
   void loadDetail()
@@ -3288,142 +2244,6 @@ watch(
     </AppEmptyState>
 
     <template v-else>
-      <section v-if="legacyDetailToolsVisible && localRunnerTask" class="web-ui-local-runner-result">
-        <div class="web-ui-local-runner-result__main">
-          <el-tag :type="getLocalRunnerTaskStatusType(localRunnerTask.status)" effect="light">
-            {{ formatLocalRunnerTaskStatus(localRunnerTask.status) }}
-          </el-tag>
-          <span class="web-ui-local-runner-result__run-id">{{ localRunnerTask.runId }}</span>
-          <span v-if="localRunnerFormalRunId">报告 #{{ localRunnerFormalRunId }}</span>
-          <el-tag v-if="localRunnerRunSummary" size="small" effect="light">
-            正式报告：{{ formatRunStatus(localRunnerRunSummary.status) }}
-          </el-tag>
-          <span>{{ localRunnerTask.statusMessage || localRunnerTask.errorMessage || '本地运行任务已创建，等待 Runner 回传结果' }}</span>
-        </div>
-        <el-progress
-          class="web-ui-local-runner-result__progress"
-          :percentage="localRunnerTask.progress.percent"
-          :status="localRunnerTask.status === 'FAILED' ? 'exception' : localRunnerTask.status === 'SUCCESS' ? 'success' : undefined"
-        />
-        <div v-if="recordingReplayDiagnostics" class="web-ui-recording-replay-diagnostics" :class="`is-${recordingReplayDiagnostics.tone}`">
-          <div class="web-ui-recording-replay-diagnostics__summary">
-            <el-tag :type="recordingReplayDiagnostics.tone" effect="light" size="small">
-              {{ recordingReplayDiagnostics.title }}
-            </el-tag>
-            <span>{{ recordingReplayDiagnostics.summary }}</span>
-          </div>
-          <div class="web-ui-recording-replay-diagnostics__grid">
-            <div>
-              <span>失败步骤</span>
-              <strong>{{ recordingReplayDiagnostics.failedStepLabel || '暂无失败步骤' }}</strong>
-              <small v-if="recordingReplayDiagnostics.failedStepDetail">{{ recordingReplayDiagnostics.failedStepDetail }}</small>
-            </div>
-            <div>
-              <span>问题类型</span>
-              <strong>{{ recordingReplayDiagnostics.issueLabel || '等待结果' }}</strong>
-              <small>{{ recordingReplayDiagnostics.suggestion || '完成后会给出诊断建议' }}</small>
-            </div>
-            <div>
-              <span>下一步</span>
-              <strong>{{ recordingReplayDiagnostics.reportAvailable ? '查看报告或定位步骤' : '等待正式报告生成' }}</strong>
-              <small>正式报告会保留截图、错误信息和步骤明细</small>
-            </div>
-          </div>
-          <div v-if="recordingReplayRerunPrompt" class="web-ui-recording-replay-diagnostics__rerun">
-            <div>
-              <strong>{{ recordingReplayRerunPrompt.title }}</strong>
-              <small>{{ recordingReplayRerunPrompt.summary }}</small>
-            </div>
-            <AppButton
-              v-if="recordingReplayRerunPrompt.canRerun"
-              size="small"
-              type="primary"
-              :loading="saving"
-              :disabled="loading || running || localRunning || recordingInProgress"
-              @click="saveCaseAndRunRecordingReplay"
-            >
-              {{ recordingReplayRerunPrompt.actionLabel }}
-            </AppButton>
-            <AppButton
-              v-else-if="uploadReplayIssueStepIndexes.length > 0"
-              size="small"
-              @click="focusUploadReplayIssueStep('first')"
-            >
-              {{ recordingReplayRerunPrompt.actionLabel }}
-            </AppButton>
-          </div>
-          <div class="web-ui-recording-replay-diagnostics__actions">
-            <AppButton
-              v-if="recordingReplayDiagnostics.failedStepSortOrder"
-              size="small"
-              @click="focusRecordingReplayFailedStep"
-            >
-              定位失败步骤
-            </AppButton>
-            <AppButton
-              v-if="recordingReplayRepairActions.collectLocatorCandidate"
-              size="small"
-              :loading="recordingReplayRepairing"
-              @click="createRecordingReplayFailedStepCollectTask"
-            >
-              生成失败步骤候选
-            </AppButton>
-            <AppButton
-              v-if="recordingReplayRepairActions.applyTimeoutSuggestion"
-              size="small"
-              @click="applyRecordingReplayTimeoutSuggestion"
-            >
-              应用超时建议
-            </AppButton>
-            <AppButton
-              v-if="recordingReplayDiagnostics.tone === 'success'"
-              size="small"
-              @click="addRecordingAssertionStep('ASSERT_VISIBLE')"
-            >
-              添加可见断言
-            </AppButton>
-            <AppButton
-              v-if="recordingReplayDiagnostics.tone === 'success'"
-              size="small"
-              @click="addRecordingAssertionStep('ASSERT_TEXT')"
-            >
-              添加文本断言
-            </AppButton>
-            <AppButton
-              v-if="recordingReplayDiagnostics.tone === 'success'"
-              size="small"
-              @click="addRecordingAssertionStep('ASSERT_URL')"
-            >
-              添加 URL 断言
-            </AppButton>
-            <AppButton
-              v-if="recordingReplayDiagnostics.reportAvailable && localRunnerFormalRunId"
-              size="small"
-              type="primary"
-              :icon="View"
-              @click="openLocalRunnerFormalReport"
-            >
-              查看回放报告
-            </AppButton>
-          </div>
-        </div>
-        <div class="web-ui-local-runner-result__actions">
-          <span>阶段：{{ localRunnerTask.currentStage || '-' }}</span>
-          <span>步骤：{{ localRunnerTask.progress.current }}/{{ localRunnerTask.progress.total }}</span>
-          <span v-if="localRunnerRunSummary">报告步骤：{{ localRunnerRunSummary.passedSteps }}/{{ localRunnerRunSummary.failedSteps }}/{{ localRunnerRunSummary.skippedSteps }}</span>
-          <AppButton size="small" @click="() => refreshLocalRunnerTask(false)">刷新</AppButton>
-          <AppButton
-            v-if="localRunnerFormalRunId"
-            size="small"
-            type="primary"
-            :icon="View"
-            @click="openLocalRunnerFormalReport"
-          >
-            查看正式报告
-          </AppButton>
-        </div>
-      </section>
-
       <div v-if="detailActiveTab === 'steps'" class="web-ui-case-detail__body web-ui-case-detail__body--figma">
         <section class="web-ui-case-detail__figma-main web-ui-case-detail__figma-main--steps">
           <section v-if="figmaAiSuggestionsVisible && visibleFigmaStepSuggestions.length" class="web-ui-case-detail__ai-suggestions">
@@ -3487,563 +2307,6 @@ watch(
             <div><span>最近运行</span><strong>{{ formatFigmaQuickRunTime(figmaRecentRunTime) }}</strong></div>
           </div>
         </aside>
-      </div>
-
-      <div v-else-if="legacyDetailToolsVisible" class="web-ui-case-detail__body">
-      <aside class="web-ui-case-detail__steps" aria-label="步骤列表">
-        <div class="web-ui-case-detail__panel-header">
-          <span>步骤列表 ({{ form.steps.length }})</span>
-          <AppButton size="small" :icon="Plus" @click="addStep">添加步骤</AppButton>
-        </div>
-        <div v-if="form.steps.length" class="web-ui-step-list">
-          <div
-            v-for="(step, index) in form.steps"
-            :key="`${step.id || 'new'}-${index}`"
-            role="button"
-            tabindex="0"
-            class="web-ui-step-list__item"
-            :class="{ 'is-active': selectedStepIndex === index, 'is-disabled': !step.enabled, 'is-dragging': draggingStepIndex === index }"
-            :style="{ borderLeftColor: selectedStepIndex === index ? getStepFigmaTypeMeta(step.type).color : 'transparent' }"
-            :aria-current="selectedStepIndex === index ? 'step' : undefined"
-            draggable="true"
-            @click="selectedStepIndex = index"
-            @keydown.enter.prevent="selectedStepIndex = index"
-            @keydown.space.prevent="selectedStepIndex = index"
-            @dragstart="startStepDrag(index, $event)"
-            @dragover.prevent
-            @drop.prevent="dropStep(index)"
-            @dragend="finishStepDrag"
-          >
-            <el-switch
-              class="web-ui-step-list__switch"
-              :model-value="step.enabled"
-              @click.stop
-              @change="step.enabled = Boolean($event)"
-            />
-            <span class="web-ui-step-list__order">{{ index + 1 }}</span>
-            <span class="web-ui-step-list__content">
-              <span class="web-ui-step-list__badges">
-                <span
-                  class="web-ui-step-list__type"
-                  :style="{ color: getStepFigmaTypeMeta(step.type).color, backgroundColor: getStepFigmaTypeMeta(step.type).background }"
-                >
-                  {{ getStepCardTypeLabel(step.type) }}
-                </span>
-                <el-tag v-if="getStepFileUploadReplayLabel(step)" type="warning" effect="light" size="small">
-                  {{ getStepFileUploadReplayLabel(step) }}
-                </el-tag>
-                <el-tag v-if="getStepRecordedUploadArtifactLabel(step)" :type="getStepRecordedUploadArtifactTagType(step)" effect="light" size="small">
-                  {{ getStepRecordedUploadArtifactLabel(step) }}
-                </el-tag>
-                <el-tag v-if="step.recordingElementMatchStatus" :type="getRecordingElementMatchTagType(step)" effect="light" size="small">
-                  {{ getRecordingElementMatchLabel(step) }}
-                </el-tag>
-              </span>
-              <strong>{{ getStepSummary(step) }}</strong>
-            </span>
-            <span class="web-ui-step-list__actions" aria-label="步骤操作">
-              <button type="button" title="上移" aria-label="上移" :disabled="index === 0" @click.stop="moveStep(index, -1)">
-                <el-icon><ArrowUp /></el-icon>
-              </button>
-              <button type="button" title="下移" aria-label="下移" :disabled="index === form.steps.length - 1" @click.stop="moveStep(index, 1)">
-                <el-icon><ArrowDown /></el-icon>
-              </button>
-              <button type="button" title="复制" aria-label="复制" @click.stop="copyStepAt(index)">
-                <el-icon><CopyDocument /></el-icon>
-              </button>
-              <button type="button" title="删除" aria-label="删除" @click.stop="removeStepAt(index)">
-                <el-icon><Delete /></el-icon>
-              </button>
-            </span>
-          </div>
-          <button type="button" class="web-ui-step-list__add" @click="addStep">
-            <Plus />
-            添加测试步骤
-          </button>
-        </div>
-        <AppEmptyState v-else title="还没有步骤" description="新增第一步后即可配置打开页面、点击、输入和断言。" />
-      </aside>
-
-      <main class="web-ui-case-detail__editor">
-        <section class="web-ui-case-detail__section web-ui-case-detail__section--step">
-          <div class="web-ui-case-detail__section-title">
-            <div>
-              <h3>当前步骤</h3>
-              <p v-if="selectedStep">第 {{ selectedStepIndex + 1 }} 步 · {{ WEB_UI_STEP_TYPE_OPTIONS.find(item => item.value === selectedStep?.type)?.description }}</p>
-            </div>
-            <div class="web-ui-case-detail__step-actions">
-              <AppButton :icon="CopyDocument" :disabled="!selectedStep" @click="copySelectedStep">复制</AppButton>
-              <AppButton :icon="Delete" :disabled="!selectedStep" @click="removeSelectedStep">删除</AppButton>
-            </div>
-          </div>
-
-          <AppEmptyState v-if="!selectedStep" title="请选择步骤" description="左侧新增或选择一个步骤后，在这里编辑动作、定位器和断言目标。" />
-          <div v-else class="web-ui-step-editor">
-            <section class="web-ui-step-config">
-              <h4>基础信息</h4>
-              <div class="web-ui-step-config__grid">
-                <el-form-item label="步骤名称">
-                  <el-input v-model="selectedStep.name" maxlength="80" clearable />
-                </el-form-item>
-                <el-form-item label="步骤类型">
-                  <el-select :suffix-icon="AppSelectChevron" v-model="selectedStep.type" @change="handleStepTypeChange(selectedStep)">
-                    <el-option v-for="item in WEB_UI_STEP_TYPE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
-                  </el-select>
-                </el-form-item>
-              </div>
-            </section>
-
-            <section
-              v-if="selectedRecordingReplayStepContext"
-              class="web-ui-step-config web-ui-step-replay-context"
-            >
-              <div class="web-ui-step-config__title-row">
-                <h4>{{ selectedRecordingReplayStepContext.title }}</h4>
-                <el-tag v-if="selectedRecordingReplayStepContext.issueLabel" type="warning" effect="light" size="small">
-                  {{ selectedRecordingReplayStepContext.issueLabel }}
-                </el-tag>
-              </div>
-              <div class="web-ui-step-replay-context__body">
-                <div>
-                  <span>失败步骤</span>
-                  <strong>{{ selectedRecordingReplayStepContext.stepLabel }}</strong>
-                </div>
-                <div v-if="selectedRecordingReplayStepContext.locatorLabel">
-                  <span>Runner 定位器</span>
-                  <strong>{{ selectedRecordingReplayStepContext.locatorLabel }}</strong>
-                </div>
-                <div v-if="selectedRecordingReplayStepContext.durationLabel">
-                  <span>耗时</span>
-                  <strong>{{ selectedRecordingReplayStepContext.durationLabel }}</strong>
-                </div>
-                <div v-if="selectedRecordingReplayStepContext.screenshotArtifactId">
-                  <span>失败截图</span>
-                  <strong>#{{ selectedRecordingReplayStepContext.screenshotArtifactId }}</strong>
-                </div>
-              </div>
-              <p v-if="selectedRecordingReplayStepContext.errorMessage" class="web-ui-step-replay-context__error">
-                {{ selectedRecordingReplayStepContext.errorMessage }}
-              </p>
-              <div class="web-ui-step-replay-context__actions">
-                <AppButton
-                  v-if="selectedRecordingReplayStepContext.screenshotUrl"
-                  size="small"
-                  @click="openRecordingReplayStepScreenshot"
-                >
-                  查看失败截图
-                </AppButton>
-                <AppButton
-                  v-if="selectedRecordingReplayStepContext.reportAvailable && localRunnerFormalRunId"
-                  size="small"
-                  @click="openLocalRunnerFormalReport"
-                >
-                  查看完整报告
-                </AppButton>
-                <AppButton size="small" @click="focusRecordingReplayRepairArea">定位修复区</AppButton>
-              </div>
-            </section>
-
-            <section
-              v-if="requiresLocator(selectedStep.type)"
-              ref="stepLocatorSectionRef"
-              class="web-ui-step-config"
-              :class="{ 'is-repair-focus': recordingReplayRepairFocusSection === 'locator' }"
-            >
-              <div class="web-ui-step-config__title-row">
-                <h4>元素定位</h4>
-                <el-tag v-if="selectedStep.recordingElementMatchStatus" :type="getRecordingElementMatchTagType(selectedStep)" effect="light" size="small">
-                  {{ getRecordingElementMatchLabel(selectedStep) }}
-                </el-tag>
-              </div>
-              <p v-if="selectedStep.recordingElementMatchStatus" class="web-ui-step-config__hint">
-                {{ getRecordingElementMatchHint(selectedStep) }}
-              </p>
-              <el-form-item label="定位方式">
-                <el-radio-group v-model="selectedStep.locatorType" class="web-ui-locator-radio" @change="handleManualLocatorChange(selectedStep)">
-                  <el-radio
-                    v-for="item in WEB_UI_LOCATOR_OPTIONS"
-                    :key="item.value"
-                    :label="item.value"
-                  >
-                    {{ item.label }}
-                  </el-radio>
-                </el-radio-group>
-              </el-form-item>
-              <el-form-item label="定位值">
-                <el-input
-                  v-model="selectedStep.locatorValue"
-                  placeholder="输入 CSS、文本、角色、XPath 等定位值"
-                  clearable
-                  @input="handleManualLocatorChange(selectedStep)"
-                >
-                  <template #append>
-                    <el-button @click="openElementPicker">元素库</el-button>
-                  </template>
-                </el-input>
-              </el-form-item>
-            </section>
-
-            <section
-              v-if="requiresInput(selectedStep.type)"
-              ref="stepActionSectionRef"
-              class="web-ui-step-config"
-              :class="{ 'is-repair-focus': recordingReplayRepairFocusSection === 'action' }"
-            >
-              <h4>{{ getStepActionConfigTitle(selectedStep.type) }}</h4>
-              <el-form-item :label="getStepInputLabel(selectedStep.type)">
-                <el-input
-                  v-model="selectedStep.inputValue"
-                  :type="shouldUseTextarea(selectedStep.type) ? 'textarea' : 'text'"
-                  :rows="shouldUseTextarea(selectedStep.type) ? 3 : undefined"
-                  :placeholder="getStepInputPlaceholder(selectedStep.type)"
-                  clearable
-                />
-              </el-form-item>
-              <div
-                v-if="selectedStep.type === 'FILE_UPLOAD'"
-                ref="uploadRepairPanelRef"
-                class="web-ui-upload-artifact"
-                :class="{
-                  'is-warning': selectedStepUploadReplayIssue,
-                  'is-repair-focus': uploadRepairFocusActive,
-                }"
-              >
-                <div class="web-ui-upload-artifact__main">
-                  <strong>
-                    {{ getSelectedStepUploadTitle() }}
-                  </strong>
-                  <span v-if="selectedStepUploadBinding">
-                    {{ formatFileSize(selectedStepUploadBinding.size) }} · {{ selectedStepUploadBinding.contentType || 'application/octet-stream' }}
-                  </span>
-                  <span v-else-if="selectedStepRecordedUploadArtifactStatus === 'TOO_LARGE'">
-                    超过自动绑定上限，需重新选择文件
-                  </span>
-                  <span v-else-if="selectedStepRecordedUploadArtifactStatus === 'UNSUPPORTED_MULTIPLE'">
-                    多文件上传暂不自动绑定
-                  </span>
-                  <span v-else-if="selectedStepRecordedUploadArtifactStatus === 'EMPTY_CONTENT'">
-                    录制文件内容不可用
-                  </span>
-                  <span v-else-if="selectedStepUploadFileId">artifact:{{ selectedStepUploadFileId }}</span>
-                  <span v-else>支持本机绝对路径，或选择文件生成 artifact 引用</span>
-                </div>
-                <div class="web-ui-upload-artifact__actions">
-                  <AppButton @click="triggerSelectedStepFileUpload">{{ selectedStepUploadBinding ? '更换文件' : '选择文件' }}</AppButton>
-                  <AppButton :disabled="!selectedStep.inputValue" @click="clearSelectedStepUploadArtifact">清除</AppButton>
-                </div>
-                <small
-                  class="web-ui-upload-artifact__note"
-                  :class="{ 'is-warning': selectedStepUploadReplayIssue || (selectedStepRecordedUploadArtifactStatus && selectedStepRecordedUploadArtifactStatus !== 'BOUND') }"
-                >
-                  {{ getSelectedStepUploadNote() }}
-                </small>
-              </div>
-            </section>
-
-            <section
-              ref="stepAdvancedSectionRef"
-              class="web-ui-step-config"
-              :class="{ 'is-repair-focus': recordingReplayRepairFocusSection === 'advanced' }"
-            >
-              <h4>前置 / 后置处理</h4>
-              <div class="web-ui-step-config__grid">
-                <el-form-item label="前置等待(ms)">
-                  <el-input-number :model-value="0" :min="0" :step="500" controls-position="right" disabled />
-                </el-form-item>
-                <el-form-item label="后置等待(ms)">
-                  <el-input-number :model-value="0" :min="0" :step="500" controls-position="right" disabled />
-                </el-form-item>
-              </div>
-              <div class="web-ui-step-config__action-row">
-                <span>提取变量</span>
-                <AppButton @click="showStepFeaturePlaceholder('提取变量')">添加提取变量</AppButton>
-                <small>可从页面元素中提取值存入运行时变量，供后续步骤使用</small>
-              </div>
-            </section>
-
-            <section class="web-ui-step-config">
-              <h4>高级配置</h4>
-              <div class="web-ui-step-config__grid">
-                <el-form-item label="超时时间(ms)">
-                  <el-input-number v-model="selectedStep.timeoutMs" :min="1000" :max="60000" :step="1000" controls-position="right" placeholder="默认" />
-                </el-form-item>
-                <el-form-item label="失败后继续">
-                  <el-switch v-model="selectedStep.continueOnFailure" />
-                </el-form-item>
-                <el-form-item label="重试次数">
-                  <el-input-number :model-value="0" :min="0" :max="5" controls-position="right" disabled />
-                </el-form-item>
-                <el-form-item label="截图策略">
-                  <el-select :suffix-icon="AppSelectChevron" v-model="selectedStep.screenshotPolicy">
-                    <el-option v-for="item in WEB_UI_SCREENSHOT_POLICY_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="启用步骤">
-                  <el-switch v-model="selectedStep.enabled" />
-                </el-form-item>
-              </div>
-            </section>
-          </div>
-        </section>
-      </main>
-
-      <aside class="web-ui-case-detail__inspector" aria-label="运行与录制">
-        <section class="web-ui-case-detail__section">
-          <h3>运行设置</h3>
-          <div class="web-ui-run-settings">
-            <el-form-item label="基础地址">
-              <el-input v-model="form.baseUrl" placeholder="环境默认地址或完整 URL" clearable />
-            </el-form-item>
-            <el-form-item label="浏览器">
-              <el-select :suffix-icon="AppSelectChevron" v-model="form.browserType">
-                <el-option v-for="item in WEB_UI_BROWSER_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="默认超时">
-              <el-input-number v-model="form.defaultTimeoutMs" :min="1000" :max="60000" :step="1000" controls-position="right" />
-            </el-form-item>
-            <el-form-item label="浏览器模式">
-              <el-switch v-model="form.headless" active-text="无头" inactive-text="有界面" />
-            </el-form-item>
-          </div>
-        </section>
-
-        <section class="web-ui-case-detail__section">
-          <h3>录制控制台</h3>
-          <div class="web-ui-recording-placeholder">
-            <el-icon><VideoPlay /></el-icon>
-            <strong>本地 Runner 页面采集</strong>
-            <p>{{ lastRecordingPageUrl || '打开目标页后，可采集当前页候选元素。' }}</p>
-            <div class="web-ui-recording-placeholder__status" :class="`is-${recordingStatus.toLowerCase()}`">
-              <span />
-              <strong>{{ recordingStatusLabel }}</strong>
-              <small>{{ recordingStatusDescription }}</small>
-              <small v-if="recordingElapsedText">{{ recordingElapsedText }}</small>
-              <small v-if="recordingRecoveryHint">{{ recordingRecoveryHint }}</small>
-              <small v-if="recordingEventCount > 0">事件 {{ recordingEventCount }}</small>
-              <small v-if="recordingElementCandidateCount > 0">新候选 {{ recordingElementCandidateCount }}</small>
-              <small v-if="recordingElementUnboundLocatorCount > 0">未绑定 {{ recordingElementUnboundLocatorCount }}</small>
-            </div>
-            <div v-if="recordingWorkbenchVisible" class="web-ui-recording-workbench" aria-label="录制草稿概览">
-              <div class="web-ui-recording-workbench__item">
-                <span>步骤草稿</span>
-                <strong>{{ form.steps.length }}</strong>
-                <small>{{ recordingDraftActive ? '草稿未保存' : '当前用例步骤' }}</small>
-              </div>
-              <div class="web-ui-recording-workbench__item">
-                <span>Runner 缓存</span>
-                <strong>{{ recordingStepCount }}</strong>
-                <small>{{ recordingEventCount > 0 ? `事件 ${recordingEventCount}` : '等待同步' }}</small>
-              </div>
-              <div
-                class="web-ui-recording-workbench__item"
-                :class="{ 'is-warning': recordingElementUnboundLocatorCount > 0 }"
-              >
-                <span>待匹配定位</span>
-                <strong>{{ recordingElementUnboundLocatorCount }}</strong>
-                <small>{{ recordingElementCandidateCount > 0 ? `新候选 ${recordingElementCandidateCount}` : '已绑定元素库' }}</small>
-                <div v-if="recordingElementUnboundLocatorCount > 0" class="web-ui-recording-workbench__actions">
-                  <AppButton size="small" @click="focusFirstUnboundLocatorStep">定位首个</AppButton>
-                  <AppButton
-                    v-if="recordingElementCandidateCount > 0"
-                    size="small"
-                    @click="focusFirstRecordingElementCandidateStep"
-                  >
-                    定位候选
-                  </AppButton>
-                </div>
-              </div>
-              <div
-                class="web-ui-recording-workbench__item"
-                :class="{ 'is-warning': uploadReplayIssueStepIndexes.length > 0 }"
-              >
-                <span>上传修复</span>
-                <strong>{{ uploadReplayIssueStepIndexes.length }}</strong>
-                <small>{{ uploadReplayIssueStepIndexes.length > 0 ? '本地回放前需重绑文件' : '文件上传可回放' }}</small>
-                <div v-if="uploadReplayIssueStepIndexes.length > 0" class="web-ui-recording-workbench__actions">
-                  <AppButton size="small" @click="focusUploadReplayIssueStep('first')">定位问题</AppButton>
-                  <AppButton
-                    v-if="canFocusNextUploadReplayIssueStep()"
-                    size="small"
-                    @click="focusUploadReplayIssueStep('next')"
-                  >
-                    下一处
-                  </AppButton>
-                </div>
-              </div>
-              <div
-                v-if="recordingReplayDiagnostics"
-                class="web-ui-recording-workbench__item"
-                :class="{
-                  'is-warning': recordingReplayDiagnostics.tone === 'danger',
-                  'is-success': recordingReplayDiagnostics.tone === 'success',
-                }"
-              >
-                <span>回放诊断</span>
-                <strong>{{ recordingReplayDiagnostics.title }}</strong>
-                <small>{{ recordingWorkbenchReplaySummary }}</small>
-                <div
-                  v-if="recordingReplayDiagnostics.failedStepSortOrder || (recordingReplayDiagnostics.reportAvailable && localRunnerFormalRunId)"
-                  class="web-ui-recording-workbench__actions"
-                >
-                  <AppButton
-                    v-if="recordingReplayDiagnostics.failedStepSortOrder"
-                    size="small"
-                    @click="focusRecordingReplayFailedStep"
-                  >
-                    定位失败
-                  </AppButton>
-                  <AppButton
-                    v-if="recordingReplayDiagnostics.reportAvailable && localRunnerFormalRunId"
-                    size="small"
-                    @click="openLocalRunnerFormalReport"
-                  >
-                    查看报告
-                  </AppButton>
-                </div>
-              </div>
-            </div>
-            <div class="web-ui-recording-placeholder__actions">
-              <AppButton :icon="VideoCamera" :loading="recordingOpening" :disabled="recordingCapturing || recordingInProgress" @click="openRecordingPage">打开目标页</AppButton>
-              <AppButton :icon="VideoPlay" :loading="recordingStarting" :disabled="recordingOpening || recordingCapturing || recordingInProgress" @click="startRecordingSteps">开始录制</AppButton>
-              <AppButton v-if="recordingActive" :loading="recordingPausing" :disabled="recordingStopping" @click="pauseRecordingSteps">暂停录制</AppButton>
-              <AppButton v-else-if="recordingPaused" :loading="recordingResuming" :disabled="recordingStopping" @click="resumeRecordingSteps">继续录制</AppButton>
-              <AppButton :loading="recordingUndoing" :disabled="!recordingInProgress || recordingStepCount <= 0" @click="undoRecordingStep">撤销上一步</AppButton>
-              <AppButton :loading="recordingStatusRefreshing" :disabled="recordingStarting || recordingStopping" @click="() => refreshRecordingStatus({ silent: false })">同步状态</AppButton>
-              <AppButton v-if="recordingDraftActive" :disabled="saving" @click="discardRecordingDraft">丢弃草稿</AppButton>
-              <AppButton type="primary" :loading="recordingStopping" :disabled="!recordingInProgress" @click="stopRecordingSteps">停止并生成步骤</AppButton>
-              <AppButton type="primary" :loading="recordingCapturing" :disabled="recordingOpening || recordingInProgress" @click="captureRecordingPage">采集当前页</AppButton>
-              <AppButton :loading="recordingCandidateTaskCreating" :disabled="recordingElementUnboundLocatorCount <= 0" @click="() => createRecordingCandidateCollectTask()">候选入库</AppButton>
-              <AppButton :loading="recordingCandidateRematching" :disabled="recordingElementUnboundLocatorCount <= 0" @click="rematchRecordingElementSteps">重新匹配</AppButton>
-              <AppButton v-if="lastCollectTaskId" @click="openLastCollectTask">查看采集任务</AppButton>
-            </div>
-          </div>
-        </section>
-
-        <section v-if="form.steps.length" class="web-ui-case-detail__section">
-          <h3>录制质量</h3>
-          <div class="web-ui-recording-quality" :class="`is-${recordingQualityCheck.status.toLowerCase()}`">
-            <div class="web-ui-recording-quality__summary">
-              <strong>{{ recordingQualityCheck.score }}</strong>
-              <span>{{ recordingQualityCheck.title }}</span>
-              <small>{{ recordingQualityCheck.summary }}</small>
-              <div
-                class="web-ui-recording-completion"
-                :class="`is-${recordingCompletionSummary.tone}`"
-              >
-                <div>
-                  <span>闭环状态</span>
-                  <strong>{{ recordingCompletionSummary.title }}</strong>
-                  <small>{{ recordingCompletionSummary.summary }}</small>
-                </div>
-                <AppButton
-                  v-if="recordingCompletionSummary.actionLabel"
-                  size="small"
-                  :type="recordingCompletionSummary.canRunReplay ? 'primary' : 'default'"
-                  :loading="saving || recordingCandidateTaskCreating"
-                  :disabled="loading || running || localRunning || recordingInProgress"
-                  @click="handleRecordingCompletionAction"
-                >
-                  {{ recordingCompletionSummary.actionLabel }}
-                </AppButton>
-              </div>
-            </div>
-            <div v-if="recordingRepairQueueItems.length" class="web-ui-recording-repair-queue" aria-label="录制修复队列">
-              <div class="web-ui-recording-repair-queue__header">
-                <div>
-                  <span>修复队列</span>
-                  <strong>{{ recordingRepairQueueItems.length }} 项待处理</strong>
-                </div>
-                <small>按保存前闭环优先级排序</small>
-              </div>
-              <div class="web-ui-recording-repair-queue__list">
-                <div
-                  v-for="item in recordingRepairQueueItems"
-                  :key="item.key"
-                  class="web-ui-recording-repair-queue__item"
-                  :class="`is-${item.tone}`"
-                >
-                  <div class="web-ui-recording-repair-queue__main">
-                    <span>{{ item.title }}</span>
-                    <small>{{ item.summary }}</small>
-                  </div>
-                  <strong v-if="item.count > 0">{{ item.count }}</strong>
-                  <div class="web-ui-recording-repair-queue__actions">
-                    <AppButton size="small" type="primary" @click="handleRecordingRepairAction(item.primaryAction)">
-                      {{ item.primaryLabel }}
-                    </AppButton>
-                    <AppButton
-                      v-if="item.secondaryLabel && item.secondaryAction"
-                      size="small"
-                      @click="handleRecordingRepairAction(item.secondaryAction)"
-                    >
-                      {{ item.secondaryLabel }}
-                    </AppButton>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div class="web-ui-recording-quality__checks">
-              <div
-                v-for="item in recordingQualityCheck.checks"
-                :key="item.key"
-                class="web-ui-recording-quality__check"
-                :class="`is-${item.status.toLowerCase()}`"
-              >
-                <el-tag :type="item.status === 'PASS' ? 'success' : 'warning'" effect="light" size="small">
-                  {{ item.label }}
-                </el-tag>
-                <div class="web-ui-recording-quality__check-main">
-                  <span>{{ getRecordingQualityCheckSummary(item) }}</span>
-                  <div
-                    v-if="hasRecordingQualityAction(item.key, item.status)"
-                    class="web-ui-recording-quality__check-actions"
-                  >
-                    <AppButton
-                      v-if="item.key === 'UPLOADS'"
-                      size="small"
-                      @click="focusUploadReplayIssueStep('first')"
-                    >
-                      定位问题步骤
-                    </AppButton>
-                    <AppButton
-                      v-if="item.key === 'UPLOADS' && canFocusNextUploadReplayIssueStep()"
-                      size="small"
-                      @click="focusUploadReplayIssueStep('next')"
-                    >
-                      下一处
-                    </AppButton>
-                    <AppButton
-                      v-if="isReplayRecordingQualityAction(item.key)"
-                      size="small"
-                      :loading="saving"
-                      :disabled="loading || running || localRunning || recordingInProgress"
-                      @click="saveCaseAndRunRecordingReplay"
-                    >
-                      保存并本地回放
-                    </AppButton>
-                    <AppButton
-                      v-if="item.key === 'REPLAY' && recordingReplayDiagnostics?.failedStepSortOrder"
-                      size="small"
-                      @click="focusRecordingReplayFailedStep"
-                    >
-                      定位失败步骤
-                    </AppButton>
-                    <AppButton
-                      v-if="item.key === 'REPLAY' && recordingReplayDiagnostics?.reportAvailable && localRunnerFormalRunId"
-                      size="small"
-                      @click="openLocalRunnerFormalReport"
-                    >
-                      查看回放报告
-                    </AppButton>
-                  </div>
-                </div>
-                <small v-if="getRecordingQualityCheckSuggestion(item)">{{ getRecordingQualityCheckSuggestion(item) }}</small>
-              </div>
-            </div>
-          </div>
-        </section>
-      </aside>
       </div>
 
       <div v-else class="web-ui-case-detail__body web-ui-case-detail__body--figma">
@@ -4223,179 +2486,8 @@ watch(
   gap: var(--app-space-4);
 }
 
-.web-ui-local-runner-result {
-  display: grid;
-  gap: var(--app-space-3);
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg-panel);
-}
 
-.web-ui-local-runner-result__main,
-.web-ui-local-runner-result__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-2);
-  min-width: 0;
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-sm);
-}
 
-.web-ui-local-runner-result__run-id {
-  max-width: 280px;
-  overflow: hidden;
-  color: var(--app-text-primary);
-  font-family: var(--app-font-family-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-local-runner-result__progress {
-  max-width: 720px;
-}
-
-.web-ui-local-runner-result__actions {
-  justify-content: flex-start;
-}
-
-.web-ui-recording-replay-diagnostics {
-  display: grid;
-  gap: var(--app-space-3);
-  max-width: 920px;
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-bg-muted);
-}
-
-.web-ui-recording-replay-diagnostics.is-success {
-  border-color: var(--app-success);
-  background: var(--app-success-soft);
-}
-
-.web-ui-recording-replay-diagnostics.is-danger {
-  border-color: var(--app-danger);
-  background: var(--app-danger-soft);
-}
-
-.web-ui-recording-replay-diagnostics__summary,
-.web-ui-recording-replay-diagnostics__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-2);
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-recording-replay-diagnostics__rerun {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-2);
-  padding: var(--app-space-2);
-  border: 1px solid var(--app-primary);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-primary-soft);
-}
-
-.web-ui-recording-replay-diagnostics__rerun div {
-  display: grid;
-  gap: var(--app-space-1);
-  min-width: 0;
-}
-
-.web-ui-recording-replay-diagnostics__rerun strong {
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-recording-replay-diagnostics__rerun small {
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-xs);
-}
-
-.web-ui-recording-replay-diagnostics__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--app-space-3);
-}
-
-.web-ui-recording-replay-diagnostics__grid div {
-  display: grid;
-  gap: var(--app-space-1);
-  min-width: 0;
-}
-
-.web-ui-recording-replay-diagnostics__grid span,
-.web-ui-recording-replay-diagnostics__grid small {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-  line-height: var(--app-line-height-xs);
-}
-
-.web-ui-recording-replay-diagnostics__grid strong {
-  overflow: hidden;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-sm);
-  line-height: var(--app-line-height-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-case-detail__steps,
-.web-ui-case-detail__inspector,
-.web-ui-case-detail__section {
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg-panel);
-}
-
-.web-ui-case-detail__steps,
-.web-ui-case-detail__inspector {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-3);
-  padding: var(--app-space-3);
-}
-
-.web-ui-case-detail__editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-4);
-}
-
-.web-ui-case-detail__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-4);
-  padding: var(--app-space-4);
-}
-
-.web-ui-case-detail__section--step {
-  flex: 1;
-}
-
-.web-ui-case-detail__section-title,
-.web-ui-case-detail__panel-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-}
-
-.web-ui-case-detail__panel-header :deep(.app-button) {
-  flex-shrink: 0;
-}
-
-.web-ui-step-list {
-  display: grid;
-  gap: var(--app-space-2);
-  overflow: auto;
-}
 
 .web-ui-step-list-toolbar {
   display: flex;
@@ -4458,46 +2550,6 @@ watch(
   gap: var(--app-space-2);
 }
 
-.web-ui-step-list__item {
-  display: grid;
-  position: relative;
-  grid-template-columns: 22px 24px minmax(0, 1fr);
-  gap: var(--app-space-2);
-  align-items: flex-start;
-  width: 100%;
-  min-height: 64px;
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg-panel);
-  color: var(--app-text-main);
-  cursor: pointer;
-  text-align: left;
-}
-
-.web-ui-step-list__item:focus-visible {
-  outline: 2px solid var(--app-primary);
-  outline-offset: 2px;
-}
-
-.web-ui-step-list__item:hover,
-.web-ui-step-list__item.is-active {
-  border-color: var(--app-primary);
-  background: var(--app-primary-soft);
-}
-
-.web-ui-step-list__item.is-selected {
-  border-color: color-mix(in srgb, var(--app-primary) 72%, var(--app-border));
-  box-shadow: inset 3px 0 0 var(--app-primary);
-}
-
-.web-ui-step-list__item.is-dragging {
-  opacity: 0.52;
-}
-
-.web-ui-step-list__item.is-disabled {
-  opacity: 0.68;
-}
 
 .web-ui-step-list__select {
   display: inline-flex;
@@ -4511,740 +2563,6 @@ watch(
   display: none;
 }
 
-.web-ui-step-list__order {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--app-bg-muted);
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-xs);
-  font-weight: 700;
-  line-height: 1;
-  margin-top: 1px;
-}
-
-.web-ui-step-list__item.is-active .web-ui-step-list__order {
-  background: var(--app-primary);
-  color: #fff;
-}
-
-.web-ui-step-list__content {
-  display: grid;
-  justify-items: start;
-  gap: var(--app-space-1);
-  min-width: 0;
-}
-
-.web-ui-step-list__content small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-step-list__type {
-  display: inline-flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 24px;
-  padding: 0 var(--app-space-2);
-  border-radius: 999px;
-  background: var(--app-bg-muted);
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-xs);
-  font-weight: 600;
-  line-height: var(--app-line-height-xs);
-}
-
-.web-ui-step-list__type.is-primary {
-  background: var(--app-primary-soft);
-  color: var(--app-primary);
-}
-
-.web-ui-step-list__type.is-success {
-  background: var(--app-success-soft);
-  color: var(--app-success);
-}
-
-.web-ui-step-list__type.is-warning {
-  background: var(--app-warning-soft);
-  color: var(--app-warning);
-}
-
-.web-ui-step-list__type.is-default {
-  background: var(--app-bg-muted);
-  color: var(--app-text-secondary);
-}
-
-.web-ui-step-list__content small {
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-sm);
-  line-height: var(--app-line-height-sm);
-}
-
-.web-ui-step-list__actions {
-  position: absolute;
-  top: 50%;
-  right: var(--app-space-3);
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-bg-panel);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-50%);
-  transition: opacity 0.12s ease;
-}
-
-.web-ui-step-list__item:hover .web-ui-step-list__actions,
-.web-ui-step-list__item:focus-within .web-ui-step-list__actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.web-ui-step-list__actions button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--app-text-muted);
-  cursor: pointer;
-}
-
-.web-ui-step-list__actions button:hover:not(:disabled),
-.web-ui-step-list__actions button:focus-visible {
-  background: var(--app-primary-soft);
-  color: var(--app-primary);
-  outline: none;
-}
-
-.web-ui-step-list__actions button:disabled {
-  cursor: not-allowed;
-  opacity: 0.42;
-}
-
-.web-ui-step-editor {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-5);
-}
-
-.web-ui-step-config {
-  display: flex;
-  flex-direction: column;
-  gap: var(--app-space-3);
-  padding-bottom: var(--app-space-4);
-  border-bottom: 1px solid var(--app-border-soft);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-}
-
-.web-ui-step-config.is-repair-focus {
-  border-color: color-mix(in srgb, var(--app-warning) 50%, var(--app-border-soft));
-  background: color-mix(in srgb, var(--app-warning) 8%, var(--app-bg-panel));
-  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--app-warning) 60%, transparent);
-}
-
-.web-ui-step-config:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.web-ui-step-config__title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-2);
-}
-
-.web-ui-step-config h4 {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-2);
-  margin: 0;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-md);
-  line-height: var(--app-line-height-md);
-}
-
-.web-ui-step-config h4::before {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--app-primary);
-  content: '';
-}
-
-.web-ui-step-config__hint {
-  margin: calc(var(--app-space-2) * -1) 0 0;
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-sm);
-  line-height: var(--app-line-height-sm);
-}
-
-.web-ui-step-config__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--app-space-2) var(--app-space-4);
-}
-
-.web-ui-step-replay-context {
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-warning);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-warning-soft);
-}
-
-.web-ui-step-replay-context__body {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--app-space-2);
-}
-
-.web-ui-step-replay-context__body div {
-  display: grid;
-  gap: var(--app-space-1);
-  min-width: 0;
-}
-
-.web-ui-step-replay-context__body span {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-}
-
-.web-ui-step-replay-context__body strong {
-  overflow: hidden;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-step-replay-context__error {
-  margin: 0;
-  padding: var(--app-space-2);
-  border-left: 3px solid var(--app-warning);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-bg-panel);
-  color: var(--app-text-secondary);
-  font-family: var(--app-font-family-mono);
-  font-size: var(--app-font-size-xs);
-  line-height: var(--app-line-height-sm);
-  white-space: pre-wrap;
-}
-
-.web-ui-step-replay-context__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-2);
-}
-
-.web-ui-step-config :deep(.el-form-item) {
-  display: block;
-  margin-bottom: 0;
-}
-
-.web-ui-step-config :deep(.el-form-item__label) {
-  display: flex;
-  height: auto;
-  justify-content: flex-start;
-  margin-bottom: var(--app-space-1);
-  color: var(--app-text-secondary);
-  line-height: var(--app-line-height-xs);
-}
-
-.web-ui-step-config :deep(.el-form-item__content) {
-  margin-left: 0 !important;
-}
-
-.web-ui-step-config :deep(.el-select),
-.web-ui-step-config :deep(.el-input-number) {
-  width: 100%;
-}
-
-.web-ui-upload-artifact {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--app-space-2) var(--app-space-3);
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-primary-soft);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
-}
-
-.web-ui-upload-artifact.is-warning {
-  border-color: color-mix(in srgb, var(--app-warning) 42%, var(--app-border-soft));
-  background: color-mix(in srgb, var(--app-warning) 10%, var(--app-primary-soft));
-}
-
-.web-ui-upload-artifact.is-repair-focus {
-  border-color: color-mix(in srgb, var(--app-warning) 60%, var(--app-border-soft));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-warning) 20%, transparent);
-}
-
-.web-ui-upload-artifact__main {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.web-ui-upload-artifact__main strong {
-  overflow: hidden;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-sm);
-  font-weight: 600;
-  line-height: var(--app-line-height-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-upload-artifact__main span,
-.web-ui-upload-artifact__note {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-  line-height: var(--app-line-height-xs);
-}
-
-.web-ui-upload-artifact__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--app-space-2);
-}
-
-.web-ui-upload-artifact__note {
-  grid-column: 1 / -1;
-}
-
-.web-ui-upload-artifact__note.is-warning {
-  color: var(--app-warning);
-}
-
-.web-ui-step-config__action-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-2);
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-step-config__action-row span {
-  color: var(--app-text-primary);
-  font-weight: 500;
-}
-
-.web-ui-step-config__action-row small {
-  color: var(--app-text-muted);
-  line-height: var(--app-line-height-sm);
-}
-
-.web-ui-locator-radio {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-2) var(--app-space-4);
-}
-
-.web-ui-locator-radio :deep(.el-radio) {
-  margin-right: 0;
-}
-
-.web-ui-run-settings {
-  display: grid;
-  gap: var(--app-space-1);
-}
-
-.web-ui-run-settings :deep(.el-form-item) {
-  display: block;
-  margin-bottom: var(--app-space-2);
-}
-
-.web-ui-run-settings :deep(.el-form-item__label) {
-  display: flex;
-  height: auto;
-  justify-content: flex-start;
-  margin-bottom: var(--app-space-1);
-  color: var(--app-text-secondary);
-  line-height: var(--app-line-height-xs);
-}
-
-.web-ui-run-settings :deep(.el-form-item__content) {
-  margin-left: 0 !important;
-}
-
-.web-ui-run-settings :deep(.el-select),
-.web-ui-run-settings :deep(.el-input-number) {
-  width: 100%;
-}
-
-.web-ui-recording-placeholder {
-  display: grid;
-  justify-items: start;
-  gap: var(--app-space-2);
-  width: 100%;
-  min-width: 0;
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-recording-placeholder .el-icon {
-  display: inline-flex;
-  width: 36px;
-  height: 36px;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--app-radius-md);
-  background: var(--app-primary-soft);
-  color: var(--app-primary);
-  font-size: 18px;
-}
-
-.web-ui-recording-placeholder strong {
-  color: var(--app-text-primary);
-}
-
-.web-ui-recording-placeholder p {
-  max-width: 100%;
-  margin: 0;
-  overflow: hidden;
-  line-height: var(--app-line-height-md);
-  text-overflow: ellipsis;
-}
-
-.web-ui-recording-placeholder__status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-1);
-  min-width: 0;
-  color: var(--app-text-primary);
-}
-
-.web-ui-recording-placeholder__status span {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--app-text-muted);
-}
-
-.web-ui-recording-placeholder__status.is-recording span {
-  background: var(--app-success);
-}
-
-.web-ui-recording-placeholder__status.is-paused span {
-  background: var(--app-warning);
-}
-
-.web-ui-recording-placeholder__status.is-stopped span {
-  background: var(--app-text-secondary);
-}
-
-.web-ui-recording-placeholder__status small {
-  color: var(--app-text-secondary);
-}
-
-.web-ui-recording-workbench {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
-  gap: var(--app-space-2);
-  width: 100%;
-  max-width: 100%;
-  justify-self: stretch;
-}
-
-.web-ui-recording-workbench__item {
-  display: grid;
-  gap: var(--app-space-1);
-  align-content: start;
-  min-width: 0;
-  padding: var(--app-space-2);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-bg-muted);
-}
-
-.web-ui-recording-workbench__item.is-warning {
-  border-color: var(--app-warning);
-  background: var(--app-warning-soft);
-}
-
-.web-ui-recording-workbench__item.is-success {
-  border-color: var(--app-success);
-  background: var(--app-success-soft);
-}
-
-.web-ui-recording-workbench__item span {
-  overflow: hidden;
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-xs);
-  line-height: var(--app-line-height-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-recording-workbench__item strong {
-  overflow: hidden;
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-lg);
-  line-height: var(--app-line-height-md);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-recording-workbench__item small {
-  overflow: hidden;
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-  line-height: var(--app-line-height-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-recording-workbench__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-1);
-}
-
-.web-ui-recording-placeholder__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-2);
-  max-width: 100%;
-}
-
-.web-ui-recording-quality {
-  display: grid;
-  gap: var(--app-space-3);
-}
-
-.web-ui-recording-quality__summary {
-  display: grid;
-  gap: var(--app-space-1);
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-bg-muted);
-}
-
-.web-ui-recording-quality.is-ready .web-ui-recording-quality__summary {
-  border-color: var(--app-success);
-  background: var(--app-success-soft);
-}
-
-.web-ui-recording-quality__summary strong {
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-xl);
-  line-height: var(--app-line-height-lg);
-}
-
-.web-ui-recording-quality__summary span {
-  color: var(--app-text-primary);
-  font-weight: 700;
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-recording-quality__summary small,
-.web-ui-recording-quality__check small {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-  line-height: var(--app-line-height-xs);
-}
-
-.web-ui-recording-completion {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-2);
-  margin-top: var(--app-space-2);
-  padding: var(--app-space-2);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-bg-panel);
-}
-
-.web-ui-recording-completion.is-warning {
-  border-color: var(--app-warning);
-  background: var(--app-warning-soft);
-}
-
-.web-ui-recording-completion.is-success {
-  border-color: var(--app-success);
-  background: var(--app-success-soft);
-}
-
-.web-ui-recording-completion div {
-  display: grid;
-  gap: var(--app-space-1);
-  min-width: 0;
-}
-
-.web-ui-recording-completion span {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-  font-weight: 600;
-}
-
-.web-ui-recording-completion strong {
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-sm);
-  line-height: var(--app-line-height-sm);
-}
-
-.web-ui-recording-repair-queue {
-  display: grid;
-  gap: var(--app-space-2);
-  min-width: 0;
-}
-
-.web-ui-recording-repair-queue__header,
-.web-ui-recording-repair-queue__item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--app-space-3);
-}
-
-.web-ui-recording-repair-queue__header {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-}
-
-.web-ui-recording-repair-queue__header div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-2);
-  min-width: 0;
-}
-
-.web-ui-recording-repair-queue__header span {
-  color: var(--app-text-secondary);
-  font-weight: 600;
-}
-
-.web-ui-recording-repair-queue__header strong {
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-sm);
-}
-
-.web-ui-recording-repair-queue__list {
-  display: grid;
-  gap: var(--app-space-2);
-}
-
-.web-ui-recording-repair-queue__item {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-border-soft);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-bg-panel);
-}
-
-.web-ui-recording-repair-queue__item.is-warning {
-  border-color: color-mix(in srgb, var(--app-warning) 36%, var(--app-border-soft));
-  background: color-mix(in srgb, var(--app-warning) 8%, var(--app-bg-panel));
-}
-
-.web-ui-recording-repair-queue__item.is-danger {
-  border-color: color-mix(in srgb, var(--app-danger) 36%, var(--app-border-soft));
-  background: color-mix(in srgb, var(--app-danger) 8%, var(--app-bg-panel));
-}
-
-.web-ui-recording-repair-queue__item.is-info {
-  border-color: color-mix(in srgb, var(--app-primary) 24%, var(--app-border-soft));
-  background: color-mix(in srgb, var(--app-primary) 6%, var(--app-bg-panel));
-}
-
-.web-ui-recording-repair-queue__main {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.web-ui-recording-repair-queue__main span {
-  color: var(--app-text-primary);
-  font-size: var(--app-font-size-sm);
-  font-weight: 600;
-}
-
-.web-ui-recording-repair-queue__main small {
-  color: var(--app-text-muted);
-  font-size: var(--app-font-size-xs);
-  line-height: var(--app-line-height-xs);
-}
-
-.web-ui-recording-repair-queue__item > strong {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  background: var(--app-bg-muted);
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-xs);
-}
-
-.web-ui-recording-repair-queue__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--app-space-2);
-}
-
-.web-ui-recording-quality__checks {
-  display: grid;
-  gap: var(--app-space-2);
-}
-
-.web-ui-recording-quality__check {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--app-space-1) var(--app-space-2);
-  align-items: center;
-  min-width: 0;
-}
-
-.web-ui-recording-quality__check-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--app-space-2);
-  min-width: 0;
-}
-
-.web-ui-recording-quality__check-main > span {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  color: var(--app-text-secondary);
-  font-size: var(--app-font-size-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-recording-quality__check-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-1);
-}
-
-.web-ui-recording-quality__check small {
-  grid-column: 1 / -1;
-}
 
 .web-ui-case-detail {
   gap: 0;
@@ -5422,295 +2740,7 @@ watch(
   background: #f4f6fa;
 }
 
-.web-ui-case-detail__steps {
-  width: 340px;
-  min-width: 340px;
-  gap: 0;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  border-right: 1px solid #e5e6eb;
-  border-radius: 0;
-  background: #ffffff;
-}
 
-.web-ui-case-detail__panel-header {
-  min-height: 42px;
-  align-items: center;
-  padding: 10px 16px;
-  border-bottom: 1px solid #e5e6eb;
-}
-
-.web-ui-case-detail__panel-header span {
-  color: #86909c;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .08em;
-  line-height: 16.5px;
-}
-
-.web-ui-case-detail__panel-header :deep(.app-button) {
-  height: 24px;
-  min-height: 24px;
-  padding: 0 8px;
-  border-radius: 8px;
-  color: #86909c;
-  font-size: 11px;
-}
-
-.web-ui-step-list {
-  display: block;
-  flex: 1;
-  overflow-y: auto;
-}
-
-.web-ui-step-list__item {
-  display: flex;
-  min-height: 62px;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 10px 9px 7px;
-  border: 0;
-  border-bottom: 1px solid #e5e6eb;
-  border-left: 3px solid transparent;
-  border-radius: 0;
-  background: #ffffff;
-}
-
-.web-ui-step-list__item:hover {
-  background: #fafbff;
-}
-
-.web-ui-step-list__item.is-active {
-  border-color: #e5e6eb;
-  border-left-color: #0fc6c2;
-  background: rgba(15, 198, 194, .04);
-}
-
-.web-ui-step-list__item.is-disabled {
-  opacity: .55;
-}
-
-.web-ui-step-list__switch {
-  flex: 0 0 auto;
-}
-
-.web-ui-step-list__switch :deep(.el-switch) {
-  height: 16px;
-}
-
-.web-ui-step-list__switch :deep(.el-switch__core) {
-  width: 32px;
-  height: 16px;
-  min-width: 32px;
-  border: 0;
-  border-radius: 999px;
-}
-
-.web-ui-step-list__switch :deep(.el-switch__action) {
-  width: 12px;
-  height: 12px;
-}
-
-.web-ui-step-list__order {
-  width: 16px;
-  height: auto;
-  margin: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #c9cdd4;
-  font-family: var(--app-font-family-mono);
-  font-size: 10px;
-  font-weight: 400;
-  line-height: 15px;
-  text-align: right;
-}
-
-.web-ui-step-list__item.is-active .web-ui-step-list__order {
-  background: transparent;
-  color: #c9cdd4;
-}
-
-.web-ui-step-list__content {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-}
-
-.web-ui-step-list__badges {
-  display: flex;
-  max-width: 100%;
-  align-items: center;
-  gap: 6px;
-  overflow: hidden;
-}
-
-.web-ui-step-list__type {
-  min-height: 20px;
-  padding: 0 7px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 15px;
-  white-space: nowrap;
-}
-
-.web-ui-step-list__content strong {
-  max-width: 100%;
-  overflow: hidden;
-  color: #1d2129;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.web-ui-step-list__actions {
-  position: static;
-  flex: 0 0 auto;
-  gap: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  opacity: 0;
-  pointer-events: none;
-  transform: none;
-}
-
-.web-ui-step-list__item:hover .web-ui-step-list__actions,
-.web-ui-step-list__item:focus-within .web-ui-step-list__actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.web-ui-step-list__actions button {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-}
-
-.web-ui-step-list__add {
-  display: flex;
-  width: 100%;
-  height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 0;
-  border-bottom: 1px solid #e5e6eb;
-  background: #ffffff;
-  color: #c9cdd4;
-  cursor: pointer;
-  font-size: 13px;
-  line-height: 20px;
-}
-
-.web-ui-step-list__add:hover {
-  background: #f4f6fa;
-  color: #0fc6c2;
-}
-
-.web-ui-step-list__add svg {
-  width: 14px;
-  height: 14px;
-}
-
-.web-ui-case-detail__editor {
-  flex: 1;
-  gap: 16px;
-  overflow-y: auto;
-  padding: 20px;
-}
-
-.web-ui-case-detail__section {
-  gap: 16px;
-  padding: 20px;
-  border: 1px solid #e5e6eb;
-  border-radius: 12px;
-  background: #ffffff;
-}
-
-.web-ui-case-detail__section-title h3,
-.web-ui-case-detail__section h3 {
-  color: #1d2129;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.web-ui-step-editor {
-  gap: 20px;
-}
-
-.web-ui-step-config {
-  gap: 12px;
-  padding-bottom: 16px;
-}
-
-.web-ui-step-config h4 {
-  color: #1d2129;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-}
-
-.web-ui-step-config h4::before {
-  display: none;
-}
-
-.web-ui-step-config__grid {
-  gap: 12px 16px;
-}
-
-.web-ui-step-config :deep(.el-form-item__label),
-.web-ui-run-settings :deep(.el-form-item__label) {
-  margin-bottom: 6px;
-  color: #86909c;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .08em;
-}
-
-.web-ui-step-config :deep(.el-input__wrapper),
-.web-ui-step-config :deep(.el-select__wrapper),
-.web-ui-run-settings :deep(.el-input__wrapper),
-.web-ui-run-settings :deep(.el-select__wrapper),
-.web-ui-run-settings :deep(.el-input-number) {
-  min-height: 32px;
-  border-radius: 8px;
-}
-
-.web-ui-case-detail__inspector {
-  width: 210px;
-  min-width: 210px;
-  gap: 12px;
-  overflow-y: auto;
-  padding: 14px;
-  border: 0;
-  border-left: 1px solid #e5e6eb;
-  border-radius: 0;
-  background: #ffffff;
-}
-
-.web-ui-case-detail__inspector .web-ui-case-detail__section {
-  gap: 10px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.web-ui-run-settings {
-  gap: 10px;
-}
-
-.web-ui-run-settings :deep(.el-form-item) {
-  margin-bottom: 8px;
-}
 
 .web-ui-case-detail__tab-panel {
   flex: 1;
@@ -5766,10 +2796,6 @@ watch(
   padding: 14px 15px;
 }
 
-.web-ui-case-detail__inspector--quick .web-ui-run-settings {
-  display: grid;
-  gap: 10.5px;
-}
 
 .web-ui-case-detail__inspector--quick :deep(.el-select__wrapper),
 .web-ui-case-detail__inspector--quick :deep(.el-input__wrapper) {
@@ -6278,9 +3304,6 @@ watch(
     grid-template-columns: 300px minmax(0, 1fr);
   }
 
-  .web-ui-case-detail__inspector {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 900px) {
@@ -6300,12 +3323,5 @@ watch(
     grid-template-columns: 1fr;
   }
 
-  .web-ui-recording-repair-queue__item {
-    grid-template-columns: 1fr;
-  }
-
-  .web-ui-recording-repair-queue__actions {
-    justify-content: flex-start;
-  }
 }
 </style>
