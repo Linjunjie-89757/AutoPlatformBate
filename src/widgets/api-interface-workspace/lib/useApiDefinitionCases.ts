@@ -16,6 +16,7 @@ import {
 import type { WorkspaceItem } from '@/entities/workspace'
 import { getRequestErrorMessage } from '@/shared/api/error'
 import type { AiCaseGenerationTabState, ApiAiGeneratedCaseResult } from '../apiInterfaceTypes'
+import { isCurrentApiCaseRun } from './apiCaseRunRequest'
 import { createApiCaseMutationGuard } from './apiCaseMutationGuard'
 import type { EditorTab } from './useApiRequestEditor'
 
@@ -165,6 +166,8 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   function clearCases() {
     caseLoadEpoch += 1
     caseLoadVersions.clear()
+    caseRunVersion += 1
+    caseRunningId.value = null
     caseDetailLoadVersion += 1
     caseDetailLoading.value = false
     caseLoadStates.value = {}
@@ -494,19 +497,29 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
     const targetWorkspaceCode = resolveCaseItemWorkspaceCode(item)
     if (!requireConcreteCaseWorkspace(targetWorkspaceCode, '执行用例')) return
     const runVersion = ++caseRunVersion
+    const requestEpoch = caseLoadEpoch
+    const isCurrentRun = () => isCurrentApiCaseRun({
+      runVersion,
+      currentRunVersion: caseRunVersion,
+      requestEpoch,
+      currentRequestEpoch: caseLoadEpoch,
+    })
     caseRunningId.value = item.id
     try {
       await apiAutomationApi.runCase(targetWorkspaceCode, item.id, {
         ...options.currentRunPayload(),
         workspaceCode: targetWorkspaceCode,
       })
+      if (!isCurrentRun()) return
       await loadCasesForDefinition(item.definitionId, targetWorkspaceCode)
+      if (!isCurrentRun()) return
       await options.refreshCaseHistoriesIfViewing(item, targetWorkspaceCode)
+      if (!isCurrentRun()) return
       ElMessage.success('用例执行完成')
     } catch (error) {
-      ElMessage.error(getRequestErrorMessage(error))
+      if (isCurrentRun()) ElMessage.error(getRequestErrorMessage(error))
     } finally {
-      if (runVersion === caseRunVersion) caseRunningId.value = null
+      if (isCurrentRun()) caseRunningId.value = null
     }
   }
 
