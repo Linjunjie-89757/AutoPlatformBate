@@ -936,19 +936,26 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
     await syncDirectoryTreeExpandedState()
   }
 
-  async function createModule(parentId: number | null = null, name: string) {
-    const value = name.trim()
-    if (!value) return
+  function resolveCreateModuleWorkspaceCode(parentId: number | null) {
     const parentModule = parentId == null
       ? null
       : flattenDefinitionModules(modules.value).find(item => item.id === parentId) ?? null
-    const targetWorkspaceCode = parentModule?.workspaceCode || options.workspaceCode.value
-    await apiAutomationApi.createDefinitionModule(targetWorkspaceCode, {
-      workspaceCode: targetWorkspaceCode === 'ALL' ? undefined : targetWorkspaceCode,
+    return parentModule?.workspaceCode || options.workspaceCode.value
+  }
+
+  async function createModule(
+    parentId: number | null = null,
+    name: string,
+    requestedWorkspaceCode = resolveCreateModuleWorkspaceCode(parentId),
+  ) {
+    const value = name.trim()
+    if (!value) return
+    await apiAutomationApi.createDefinitionModule(requestedWorkspaceCode, {
+      workspaceCode: requestedWorkspaceCode === 'ALL' ? undefined : requestedWorkspaceCode,
       parentId,
       name: value,
     })
-    await refreshWorkspaceDirectoryData(targetWorkspaceCode)
+    await refreshWorkspaceDirectoryData(requestedWorkspaceCode)
     ElMessage.success('模块已创建')
   }
 
@@ -1118,6 +1125,7 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
     findModuleByDirectoryName,
     moduleNodeFromModule,
     createModule,
+    resolveCreateModuleWorkspaceCode,
     renameModule,
     deleteModule,
     createRequestInDirectory,

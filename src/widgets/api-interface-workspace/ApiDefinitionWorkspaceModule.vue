@@ -190,6 +190,7 @@ const directoryDialogName = ref('')
 const directoryDialogError = ref('')
 const directoryDialogSaving = ref(false)
 const directoryDialogParentId = ref<number | null>(null)
+const directoryDialogWorkspaceCode = ref('ALL')
 const directoryDialogNode = ref<DirectoryNode | null>(null)
 const deleteDirectoryTarget = ref<DirectoryNode | null>(null)
 const deleteDirectorySaving = ref(false)
@@ -490,6 +491,7 @@ const {
   refreshWorkspaceDirectoryData,
   revealDefinition,
   createModule,
+  resolveCreateModuleWorkspaceCode,
   renameModule,
   deleteModule,
   createRequestInDirectory,
@@ -514,6 +516,7 @@ function openCreateDirectoryDialog(parentId: number | null) {
   if (props.canCreate === false) return
   directoryDialogMode.value = 'create'
   directoryDialogParentId.value = parentId
+  directoryDialogWorkspaceCode.value = resolveCreateModuleWorkspaceCode(parentId)
   directoryDialogNode.value = null
   directoryDialogName.value = ''
   directoryDialogError.value = ''
@@ -524,6 +527,7 @@ function openRenameDirectoryDialog(node: DirectoryNode) {
   if (props.canEdit === false) return
   directoryDialogMode.value = 'rename'
   directoryDialogParentId.value = null
+  directoryDialogWorkspaceCode.value = node.workspaceCode
   directoryDialogNode.value = node
   directoryDialogName.value = node.label.split('/').pop() || node.label
   directoryDialogError.value = ''
@@ -544,7 +548,11 @@ async function submitDirectoryDialog() {
   directoryDialogError.value = ''
   try {
     if (directoryDialogMode.value === 'create') {
-      await createModule(directoryDialogParentId.value, directoryDialogName.value)
+      await createModule(
+        directoryDialogParentId.value,
+        directoryDialogName.value,
+        directoryDialogWorkspaceCode.value,
+      )
       ElMessage.success('目录已创建')
     } else if (directoryDialogNode.value) {
       await renameModule(directoryDialogNode.value, directoryDialogName.value)
@@ -678,6 +686,7 @@ const {
   submitImportDialog,
 } = useApiImportDialog({
   workspaceCode: computed(() => props.workspaceCode),
+  workspaceReady: computed(() => props.workspaceReady),
   definitions,
   currentImportDirectoryName,
   loadWorkspaceData,
@@ -689,6 +698,7 @@ const {
   createModuleFromSaveDialog,
 } = useApiDefinitionSaveModuleDialog({
   workspaceCode: computed(() => props.workspaceCode),
+  workspaceReady: computed(() => props.workspaceReady),
   activeEditor,
   loadWorkspaceData,
 })

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   isApiDirectoryWorkspaceContextCurrent,
   isCurrentApiDirectoryRequest,
+  isSameApiWorkspaceContext,
 } from '../src/widgets/api-interface-workspace/lib/apiDirectoryRequest.ts'
 
 function requestState(overrides = {}) {
@@ -54,6 +55,30 @@ test('directory refresh is rejected after switching to another workspace', () =>
 
 test('directory refresh is rejected while the workspace is not ready', () => {
   assert.equal(isApiDirectoryWorkspaceContextCurrent({
+    workspaceReady: false,
+    requestedWorkspaceCode: 'team-a',
+    currentWorkspaceCode: 'team-a',
+  }), false)
+})
+
+test('workspace-scoped dialog result remains valid in its original workspace', () => {
+  assert.equal(isSameApiWorkspaceContext({
+    workspaceReady: true,
+    requestedWorkspaceCode: 'team-a',
+    currentWorkspaceCode: 'team-a',
+  }), true)
+})
+
+test('workspace-scoped dialog result is rejected after a workspace switch', () => {
+  assert.equal(isSameApiWorkspaceContext({
+    workspaceReady: true,
+    requestedWorkspaceCode: 'team-a',
+    currentWorkspaceCode: 'team-b',
+  }), false)
+})
+
+test('workspace-scoped dialog result is rejected while the workspace is not ready', () => {
+  assert.equal(isSameApiWorkspaceContext({
     workspaceReady: false,
     requestedWorkspaceCode: 'team-a',
     currentWorkspaceCode: 'team-a',

@@ -20,3 +20,11 @@ export function isApiDirectoryWorkspaceContextCurrent(input: {
     && (input.currentWorkspaceCode === 'ALL' || input.currentWorkspaceCode === input.requestedWorkspaceCode)
   )
 }
+
+export function isSameApiWorkspaceContext(input: {
+  workspaceReady: boolean | undefined
+  requestedWorkspaceCode: string
+  currentWorkspaceCode: string
+}) {
+  return Boolean(input.workspaceReady) && input.requestedWorkspaceCode === input.currentWorkspaceCode
+}

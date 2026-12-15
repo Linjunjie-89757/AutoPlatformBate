@@ -10,6 +10,7 @@ import {
   type ApiRequestExtractorConfig,
 } from '@/entities/api-automation'
 import { getRequestErrorMessage } from '@/shared/api/error'
+import { isSameApiWorkspaceContext } from './apiDirectoryRequest'
 import {
   batchAddExamples,
   batchAddHint,
@@ -31,6 +32,7 @@ interface UseApiBatchAddDialogOptions {
 
 interface UseApiImportDialogOptions {
   workspaceCode: ComputedRef<string>
+  workspaceReady: ComputedRef<boolean | undefined>
   definitions: ComputedRef<ApiDefinitionItem[]> | Ref<ApiDefinitionItem[]>
   currentImportDirectoryName: () => string
   loadWorkspaceData: (options?: { openDefaultTab?: boolean }) => Promise<void>
@@ -39,6 +41,7 @@ interface UseApiImportDialogOptions {
 
 interface UseApiDefinitionSaveModuleDialogOptions {
   workspaceCode: ComputedRef<string>
+  workspaceReady: ComputedRef<boolean | undefined>
   activeEditor: ComputedRef<EditorTab | null>
   loadWorkspaceData: () => Promise<void>
 }
@@ -144,30 +147,45 @@ export function useApiImportDialog(options: UseApiImportDialogOptions) {
       return
     }
 
+    const requestedWorkspaceCode = options.workspaceCode.value
+    const requestedWorkspaceReady = options.workspaceReady.value
+    if (!requestedWorkspaceReady) return
     importSubmitting.value = true
     try {
       const result = importInputMode.value === 'file'
         ? await apiAutomationApi.importDefinitionFile(
-            options.workspaceCode.value,
+            requestedWorkspaceCode,
             importMode.value,
             importFile.value!,
             importDirectoryName.value || null,
             importMode.value === 'swagger' ? true : null,
           )
-        : await apiAutomationApi.importDefinitions(options.workspaceCode.value, {
-            workspaceCode: options.workspaceCode.value,
+        : await apiAutomationApi.importDefinitions(requestedWorkspaceCode, {
+            workspaceCode: requestedWorkspaceCode,
             mode: importMode.value,
             inputType: 'url',
             url: importUrl.value.trim(),
             directoryName: importDirectoryName.value || null,
             groupByTags: importMode.value === 'swagger' ? true : null,
           })
-      await options.loadWorkspaceData({ openDefaultTab: false })
-      const firstImported = result.items[0]
-      if (firstImported) {
-        const definition = options.definitions.value.find(item => item.id === firstImported.id)
-        if (definition) {
-          await options.openDefinition(definition)
+      if (isSameApiWorkspaceContext({
+        workspaceReady: requestedWorkspaceReady && options.workspaceReady.value,
+        requestedWorkspaceCode,
+        currentWorkspaceCode: options.workspaceCode.value,
+      })) {
+        await options.loadWorkspaceData({ openDefaultTab: false })
+        if (isSameApiWorkspaceContext({
+          workspaceReady: requestedWorkspaceReady && options.workspaceReady.value,
+          requestedWorkspaceCode,
+          currentWorkspaceCode: options.workspaceCode.value,
+        })) {
+          const firstImported = result.items[0]
+          if (firstImported) {
+            const definition = options.definitions.value.find(item => item.id === firstImported.id)
+            if (definition) {
+              await options.openDefinition(definition)
+            }
+          }
         }
       }
       importDialogVisible.value = false
@@ -202,17 +220,32 @@ export function useApiDefinitionSaveModuleDialog(options: UseApiDefinitionSaveMo
 
   async function createModuleFromSaveDialog(payload: { name: string; parentId: number | null }) {
     if (definitionSaveModuleCreating.value) return
+    const requestedWorkspaceCode = options.workspaceCode.value
+    const requestedWorkspaceReady = options.workspaceReady.value
+    if (!requestedWorkspaceReady) return
+    const requestedEditor = options.activeEditor.value
     definitionSaveModuleCreating.value = true
     try {
-      const module = await apiAutomationApi.createDefinitionModule(options.workspaceCode.value, {
-        workspaceCode: options.workspaceCode.value === 'ALL' ? undefined : options.workspaceCode.value,
+      const module = await apiAutomationApi.createDefinitionModule(requestedWorkspaceCode, {
+        workspaceCode: requestedWorkspaceCode === 'ALL' ? undefined : requestedWorkspaceCode,
         parentId: payload.parentId,
         name: payload.name,
       })
-      await options.loadWorkspaceData()
-      const editor = options.activeEditor.value
-      if (editor && !editor.definitionId) {
-        editor.detail.directoryName = module.fullPath || module.name
+      if (isSameApiWorkspaceContext({
+        workspaceReady: requestedWorkspaceReady && options.workspaceReady.value,
+        requestedWorkspaceCode,
+        currentWorkspaceCode: options.workspaceCode.value,
+      })) {
+        await options.loadWorkspaceData()
+        if (isSameApiWorkspaceContext({
+          workspaceReady: requestedWorkspaceReady && options.workspaceReady.value,
+          requestedWorkspaceCode,
+          currentWorkspaceCode: options.workspaceCode.value,
+        })) {
+          if (requestedEditor && options.activeEditor.value === requestedEditor && !requestedEditor.definitionId) {
+            requestedEditor.detail.directoryName = module.fullPath || module.name
+          }
+        }
       }
       ElMessage.success('模块已创建')
     } catch (error) {
