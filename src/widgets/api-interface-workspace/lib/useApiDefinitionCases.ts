@@ -79,6 +79,14 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   const caseListLoading = computed(() => activeCaseLoadState.value?.loading ?? false)
   const caseListError = computed(() => activeCaseLoadState.value?.error ?? '')
 
+  watch(caseDialogVisible, (visible) => {
+    if (visible) return
+    caseDetailLoadVersion += 1
+    caseDetailLoading.value = false
+    caseDialogActionVersion += 1
+    caseDialogDebugRunning.value = false
+  })
+
   const activeDefinitionCases = computed(() => {
     const id = options.getActiveEditor()?.definitionId
     return id ? cases.value.filter(item => item.definitionId === id) : []
