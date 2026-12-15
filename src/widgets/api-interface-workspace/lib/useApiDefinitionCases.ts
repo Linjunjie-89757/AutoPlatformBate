@@ -16,6 +16,7 @@ import {
 import type { WorkspaceItem } from '@/entities/workspace'
 import { getRequestErrorMessage } from '@/shared/api/error'
 import type { AiCaseGenerationTabState, ApiAiGeneratedCaseResult } from '../apiInterfaceTypes'
+import { createApiCaseMutationGuard } from './apiCaseMutationGuard'
 import type { EditorTab } from './useApiRequestEditor'
 
 type ApiCaseDialogMode = 'create' | 'edit'
@@ -67,6 +68,7 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   const editingCaseDetail = ref<ApiDefinitionCaseDetail | null>(null)
   const caseRunningId = ref<number | null>(null)
   let caseRunVersion = 0
+  const runCaseMutation = createApiCaseMutationGuard()
   const caseListCurrentPage = ref(1)
   const caseListPageSize = ref(10)
   const caseLoadStates = ref<Record<string, { loading: boolean; error: string }>>({})
@@ -444,33 +446,47 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   async function duplicateCase(item: ApiDefinitionCaseItem) {
     const targetWorkspaceCode = resolveCaseItemWorkspaceCode(item)
     if (!requireConcreteCaseWorkspace(targetWorkspaceCode, '复制用例')) return
-    const detail = await apiAutomationApi.getCaseDetail(targetWorkspaceCode, item.id)
-    await apiAutomationApi.createCase(targetWorkspaceCode, {
-      workspaceCode: targetWorkspaceCode,
-      definitionId: detail.definitionId,
-      name: `${detail.name} - 副本`,
-      description: detail.description,
-      tags: detail.tags || [],
-      requestConfig: options.clone(detail.requestConfig),
-      assertions: options.clone(detail.assertions || []),
-      preProcessors: options.clone(detail.preProcessors || []),
-      postProcessors: options.clone(detail.postProcessors || []),
-    })
-    await loadCasesForDefinition(item.definitionId, targetWorkspaceCode)
-    ElMessage.success('用例已复制')
+    const mutationKey = `${targetWorkspaceCode}:${item.id}`
+    try {
+      await runCaseMutation(mutationKey, async () => {
+        const detail = await apiAutomationApi.getCaseDetail(targetWorkspaceCode, item.id)
+        await apiAutomationApi.createCase(targetWorkspaceCode, {
+          workspaceCode: targetWorkspaceCode,
+          definitionId: detail.definitionId,
+          name: `${detail.name} - 副本`,
+          description: detail.description,
+          tags: detail.tags || [],
+          requestConfig: options.clone(detail.requestConfig),
+          assertions: options.clone(detail.assertions || []),
+          preProcessors: options.clone(detail.preProcessors || []),
+          postProcessors: options.clone(detail.postProcessors || []),
+        })
+        await loadCasesForDefinition(item.definitionId, targetWorkspaceCode)
+        ElMessage.success('用例已复制')
+      })
+    } catch (error) {
+      ElMessage.error(getRequestErrorMessage(error))
+    }
   }
 
   async function deleteCase(item: ApiDefinitionCaseItem) {
     const targetWorkspaceCode = resolveCaseItemWorkspaceCode(item)
     if (!requireConcreteCaseWorkspace(targetWorkspaceCode, '删除用例')) return
-    const confirmed = await options.confirmApiAction('删除后不可恢复，确认删除该用例吗？', '删除用例', {
-      confirmText: '确认',
-      danger: true,
-    })
-    if (!confirmed) return
-    await apiAutomationApi.deleteCase(targetWorkspaceCode, item.id)
-    await loadCasesForDefinition(item.definitionId, targetWorkspaceCode)
-    ElMessage.success('用例已删除')
+    const mutationKey = `${targetWorkspaceCode}:${item.id}`
+    try {
+      await runCaseMutation(mutationKey, async () => {
+        const confirmed = await options.confirmApiAction('删除后不可恢复，确认删除该用例吗？', '删除用例', {
+          confirmText: '确认',
+          danger: true,
+        })
+        if (!confirmed) return
+        await apiAutomationApi.deleteCase(targetWorkspaceCode, item.id)
+        await loadCasesForDefinition(item.definitionId, targetWorkspaceCode)
+        ElMessage.success('用例已删除')
+      })
+    } catch (error) {
+      ElMessage.error(getRequestErrorMessage(error))
+    }
   }
 
   async function runCase(item: ApiDefinitionCaseItem) {
