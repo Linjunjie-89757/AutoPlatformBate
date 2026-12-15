@@ -8,6 +8,7 @@ import {
   type SaveApiDefinitionPayload,
 } from '@/entities/api-automation'
 import { getRequestErrorMessage } from '@/shared/api/error'
+import { resolveSavedDefinitionEditorState } from './apiRequestSaveState'
 import type { ApiDefinitionSaveDraft } from './apiDefinitionSaveDialog'
 import type { EditorTab } from './useApiRequestEditor'
 
@@ -32,25 +33,33 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
   const definitionSaveDialogVisible = ref(false)
   const pendingCreateEditorKey = ref('')
 
-  async function persistActiveEditor() {
-    if (!options.activeEditor.value) return
-    const editor = options.activeEditor.value
-    const detail = editor.detail
+  async function persistActiveEditor(editor = options.activeEditor.value) {
+    if (!editor || saving.value) return
+    const editorKeyAtSave = editor.key
+    const submittedDetail = options.cloneDetail(editor.detail)
     saving.value = true
     try {
-      const payload = options.buildPayload(detail)
+      const payload = options.buildPayload(submittedDetail)
       const saved = editor.definitionId
         ? await apiAutomationApi.updateDefinition(options.workspaceCode.value, editor.definitionId, payload)
         : await apiAutomationApi.createDefinition(options.workspaceCode.value, payload)
 
+      const savedState = resolveSavedDefinitionEditorState(
+        editor.detail,
+        submittedDetail,
+        saved,
+        options.cloneDetail,
+      )
       editor.definitionId = saved.id
       editor.key = `definition:${saved.id}`
-      editor.detail = options.cloneDetail(saved)
-      editor.title = options.editorTitle(saved)
-      editor.method = saved.requestConfig.method || saved.method
-      editor.dirty = false
-      options.activeEditorKey.value = editor.key
-      options.setSelectedDirectoryKey(`request:${saved.id}`)
+      editor.detail = savedState.detail
+      editor.title = options.editorTitle(editor.detail)
+      editor.method = editor.detail.requestConfig.method || editor.detail.method
+      editor.dirty = savedState.dirty
+      if (options.tabs.value.includes(editor) && options.activeEditorKey.value === editorKeyAtSave) {
+        options.activeEditorKey.value = editor.key
+        options.setSelectedDirectoryKey(`request:${saved.id}`)
+      }
       await options.refreshWorkspaceDirectoryData(saved.workspaceCode)
       ElMessage.success('接口已保存')
     } catch (error) {
@@ -61,7 +70,7 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
   }
 
   async function saveActiveEditor() {
-    if (!options.activeEditor.value) return
+    if (!options.activeEditor.value || saving.value) return
     const editor = options.activeEditor.value
     const detail = editor.detail
     if (!options.guardWorkspaceAction(editor, '保存接口')) return
@@ -76,10 +85,11 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
       return
     }
 
-    await persistActiveEditor()
+    await persistActiveEditor(editor)
   }
 
   async function confirmCreateDefinition(draft: ApiDefinitionSaveDraft) {
+    if (saving.value) return
     const editor = options.tabs.value.find(item => item.key === pendingCreateEditorKey.value)
     if (!editor) {
       definitionSaveDialogVisible.value = false
@@ -89,7 +99,7 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
     options.activeEditorKey.value = editor.key
     editor.detail.name = draft.name
     editor.detail.directoryName = draft.directoryName
-    await persistActiveEditor()
+    await persistActiveEditor(editor)
     definitionSaveDialogVisible.value = false
     pendingCreateEditorKey.value = ''
   }
