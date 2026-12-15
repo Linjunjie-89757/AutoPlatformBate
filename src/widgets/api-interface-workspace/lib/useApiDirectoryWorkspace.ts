@@ -8,7 +8,10 @@ import {
 } from '@/entities/api-automation'
 import type { WorkspaceItem } from '@/entities/workspace'
 import { getRequestErrorMessage } from '@/shared/api/error'
-import { isCurrentApiDirectoryRequest } from './apiDirectoryRequest'
+import {
+  isApiDirectoryWorkspaceContextCurrent,
+  isCurrentApiDirectoryRequest,
+} from './apiDirectoryRequest'
 import {
   buildApiDirectoryTree,
   canLoadDefinitionsForDirectoryNode,
@@ -652,6 +655,11 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
   ) {
     const isCurrentReveal = () => (
       requestSeq === workspaceDataRequestSeq
+      && isApiDirectoryWorkspaceContextCurrent({
+        workspaceReady: options.workspaceReady.value,
+        requestedWorkspaceCode: summary.workspaceCode,
+        currentWorkspaceCode: options.workspaceCode.value,
+      })
       && (routeDefinitionId === undefined || options.getRouteDefinitionId() === routeDefinitionId)
     )
     if (!isCurrentReveal()) return
@@ -889,6 +897,11 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
   }
 
   async function refreshWorkspaceDirectoryData(workspaceCode: string) {
+    if (!isApiDirectoryWorkspaceContextCurrent({
+      workspaceReady: options.workspaceReady.value,
+      requestedWorkspaceCode: workspaceCode,
+      currentWorkspaceCode: options.workspaceCode.value,
+    })) return
     const requestSeq = ++workspaceDataRequestSeq
     invalidateWorkspaceDirectoryCache(workspaceCode)
     const storedKeys = new Set(expandedKeys.value.filter(key => key.includes(`:${workspaceCode}:`)))

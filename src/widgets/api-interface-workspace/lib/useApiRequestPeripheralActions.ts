@@ -48,6 +48,7 @@ interface UseApiRequestPeripheralActionsOptions {
 export function useApiRequestPeripheralActions(options: UseApiRequestPeripheralActionsOptions) {
   async function renameRequest(node: DirectoryNode) {
     if (!node.definitionId || !node.definition) return
+    const targetWorkspaceCode = node.workspaceCode
     const value = await options.openApiSoftPrompt({
       title: '重命名请求',
       message: '请输入新的请求名称',
@@ -55,8 +56,8 @@ export function useApiRequestPeripheralActions(options: UseApiRequestPeripheralA
       requiredMessage: '请求名称不能为空',
     })
     if (!value) return
-    const detail = await apiAutomationApi.getDefinitionDetail(options.workspaceCode.value, node.definitionId)
-    const saved = await apiAutomationApi.updateDefinition(options.workspaceCode.value, node.definitionId, {
+    const detail = await apiAutomationApi.getDefinitionDetail(targetWorkspaceCode, node.definitionId)
+    const saved = await apiAutomationApi.updateDefinition(targetWorkspaceCode, node.definitionId, {
       ...options.buildPayload({ ...detail, name: value }),
       name: value,
     })
@@ -73,10 +74,11 @@ export function useApiRequestPeripheralActions(options: UseApiRequestPeripheralA
 
   async function copyRequest(node: DirectoryNode) {
     if (!node.definitionId) return
+    const targetWorkspaceCode = node.workspaceCode
     try {
-      const detail = await apiAutomationApi.getDefinitionDetail(options.workspaceCode.value, node.definitionId)
+      const detail = await apiAutomationApi.getDefinitionDetail(targetWorkspaceCode, node.definitionId)
       const copyName = `${detail.name?.trim() || '未命名接口'} 副本`
-      const saved = await apiAutomationApi.createDefinition(options.workspaceCode.value, {
+      const saved = await apiAutomationApi.createDefinition(targetWorkspaceCode, {
         ...options.buildPayload(detail),
         name: copyName,
       })
@@ -104,9 +106,10 @@ export function useApiRequestPeripheralActions(options: UseApiRequestPeripheralA
 
   async function deleteRequest(node: DirectoryNode) {
     if (!node.definitionId) return
+    const targetWorkspaceCode = node.workspaceCode
     const confirmed = await options.confirmApiAction('删除后不可恢复，确认删除该请求吗？', '删除请求', { danger: true })
     if (!confirmed) return
-    await apiAutomationApi.deleteDefinition(options.workspaceCode.value, node.definitionId)
+    await apiAutomationApi.deleteDefinition(targetWorkspaceCode, node.definitionId)
     const opened = options.tabs.value.find(tab => tab.definitionId === node.definitionId)
     if (opened) {
       await options.closeEditorTab(opened.key, true)
@@ -123,10 +126,11 @@ export function useApiRequestPeripheralActions(options: UseApiRequestPeripheralA
       return
     }
 
+    const targetWorkspaceCode = editor.detail.workspaceCode || options.workspaceCode.value
     const confirmed = await options.confirmApiAction('删除后不可恢复，确认删除当前接口吗？', '删除接口', { danger: true })
     if (!confirmed) return
     try {
-      await apiAutomationApi.deleteDefinition(options.workspaceCode.value, editor.definitionId)
+      await apiAutomationApi.deleteDefinition(targetWorkspaceCode, editor.definitionId)
       await options.closeEditorTab(editor.key, true)
       await options.refreshWorkspaceDirectoryData(editor.detail.workspaceCode)
       ElMessage.success('接口已删除')

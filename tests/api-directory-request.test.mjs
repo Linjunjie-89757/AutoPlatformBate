@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { isCurrentApiDirectoryRequest } from '../src/widgets/api-interface-workspace/lib/apiDirectoryRequest.ts'
+import {
+  isApiDirectoryWorkspaceContextCurrent,
+  isCurrentApiDirectoryRequest,
+} from '../src/widgets/api-interface-workspace/lib/apiDirectoryRequest.ts'
 
 function requestState(overrides = {}) {
   return {
@@ -23,4 +26,36 @@ test('older directory request sequence cannot update current state', () => {
 
 test('directory requests from a previous workspace cannot update current state', () => {
   assert.equal(isCurrentApiDirectoryRequest(requestState({ currentWorkspaceCode: 'team-b' })), false)
+})
+
+test('directory refresh remains valid in its ready workspace', () => {
+  assert.equal(isApiDirectoryWorkspaceContextCurrent({
+    workspaceReady: true,
+    requestedWorkspaceCode: 'team-a',
+    currentWorkspaceCode: 'team-a',
+  }), true)
+})
+
+test('directory refresh remains valid in the all-workspaces view', () => {
+  assert.equal(isApiDirectoryWorkspaceContextCurrent({
+    workspaceReady: true,
+    requestedWorkspaceCode: 'team-a',
+    currentWorkspaceCode: 'ALL',
+  }), true)
+})
+
+test('directory refresh is rejected after switching to another workspace', () => {
+  assert.equal(isApiDirectoryWorkspaceContextCurrent({
+    workspaceReady: true,
+    requestedWorkspaceCode: 'team-a',
+    currentWorkspaceCode: 'team-b',
+  }), false)
+})
+
+test('directory refresh is rejected while the workspace is not ready', () => {
+  assert.equal(isApiDirectoryWorkspaceContextCurrent({
+    workspaceReady: false,
+    requestedWorkspaceCode: 'team-a',
+    currentWorkspaceCode: 'team-a',
+  }), false)
 })
