@@ -8,6 +8,7 @@ import {
 } from '@/entities/api-automation'
 import type { WorkspaceItem } from '@/entities/workspace'
 import { getRequestErrorMessage } from '@/shared/api/error'
+import { isCurrentApiDirectoryRequest } from './apiDirectoryRequest'
 import {
   buildApiDirectoryTree,
   canLoadDefinitionsForDirectoryNode,
@@ -170,7 +171,17 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
   let workspaceDataRequestSeq = 0
   let initializedWorkspaceCode = ''
   const moduleChildrenRequests = new Map<string, Promise<ApiDefinitionModuleItem[]>>()
+  const moduleChildrenRequestSeqByKey = new Map<string, number>()
   const definitionRequestSeqByKey = new Map<string, number>()
+
+  function isCurrentWorkspaceRequest(requestSequence: number, requestedWorkspaceCode: string) {
+    return isCurrentApiDirectoryRequest({
+      requestSequence,
+      currentRequestSequence: workspaceDataRequestSeq,
+      requestedWorkspaceCode,
+      currentWorkspaceCode: options.workspaceCode.value,
+    })
+  }
 
   const normalizedDirectoryKeyword = computed(() => debouncedDirectoryKeyword.value.trim())
   const shouldFilterDirectoryTree = computed(() => Boolean(normalizedDirectoryKeyword.value))
@@ -291,26 +302,27 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
     }
 
     directorySearchLoading.value = true
+    const requestedWorkspaceCode = options.workspaceCode.value
     try {
       const result = await apiAutomationApi.searchDefinitionTree(
-        options.workspaceCode.value,
+        requestedWorkspaceCode,
         trimmedKeyword,
         DIRECTORY_SEARCH_RESULT_LIMIT,
       )
-      if (requestSeq !== directorySearchRequestSeq) return
+      if (requestSeq !== directorySearchRequestSeq || requestedWorkspaceCode !== options.workspaceCode.value) return
       directorySearchModules.value = result.modules
       directorySearchDefinitions.value = result.definitions
       directorySearchModuleTotal.value = result.moduleTotal
       directorySearchTotal.value = result.definitionTotal
     } catch (error) {
-      if (requestSeq !== directorySearchRequestSeq) return
+      if (requestSeq !== directorySearchRequestSeq || requestedWorkspaceCode !== options.workspaceCode.value) return
       directorySearchModules.value = []
       directorySearchDefinitions.value = []
       directorySearchModuleTotal.value = 0
       directorySearchTotal.value = 0
       ElMessage.warning(getRequestErrorMessage(error))
     } finally {
-      if (requestSeq === directorySearchRequestSeq) {
+      if (requestSeq === directorySearchRequestSeq && requestedWorkspaceCode === options.workspaceCode.value) {
         directorySearchLoading.value = false
       }
     }
@@ -477,20 +489,27 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
       return
     }
 
+    const requestSeq = (moduleChildrenRequestSeqByKey.get(key) || 0) + 1
+    moduleChildrenRequestSeqByKey.set(key, requestSeq)
     loadingDefinitionModuleChildKeys.value = new Set([...loadingDefinitionModuleChildKeys.value, key])
     const workspaceRequestSeq = workspaceDataRequestSeq
     try {
       const children = await fetchDefinitionModuleChildren(node.workspaceCode, node.moduleId)
-      if (workspaceRequestSeq !== workspaceDataRequestSeq) return
+      if (workspaceRequestSeq !== workspaceDataRequestSeq || moduleChildrenRequestSeqByKey.get(key) !== requestSeq) return
       modules.value = replaceDefinitionModuleChildren(modules.value, node.moduleId, children)
       await nextTick()
+      if (workspaceRequestSeq !== workspaceDataRequestSeq || moduleChildrenRequestSeqByKey.get(key) !== requestSeq) return
       await keepDirectoryNodeExpanded(node)
     } catch (error) {
-      ElMessage.warning(getRequestErrorMessage(error))
+      if (workspaceRequestSeq === workspaceDataRequestSeq && moduleChildrenRequestSeqByKey.get(key) === requestSeq) {
+        ElMessage.warning(getRequestErrorMessage(error))
+      }
     } finally {
-      const next = new Set(loadingDefinitionModuleChildKeys.value)
-      next.delete(key)
-      loadingDefinitionModuleChildKeys.value = next
+      if (moduleChildrenRequestSeqByKey.get(key) === requestSeq) {
+        const next = new Set(loadingDefinitionModuleChildKeys.value)
+        next.delete(key)
+        loadingDefinitionModuleChildKeys.value = next
+      }
     }
   }
 
@@ -517,9 +536,11 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
     const workspaceRequestSeq = workspaceDataRequestSeq
     const definitionRequestSeq = (definitionRequestSeqByKey.get(key) ?? 0) + 1
     definitionRequestSeqByKey.set(key, definitionRequestSeq)
-    await keepDirectoryNodeExpanded(node)
-    await nextTick()
     try {
+      await keepDirectoryNodeExpanded(node)
+      await nextTick()
+      if (workspaceRequestSeq !== workspaceDataRequestSeq
+        || definitionRequestSeqByKey.get(key) !== definitionRequestSeq) return
       const nextPageNo = append ? (requestState?.pageNo ?? 0) + 1 : 1
       const page = await apiAutomationApi.getDefinitions(node.workspaceCode, {
         moduleId: node.moduleId,
@@ -624,8 +645,18 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
       .map(item => `module:${item.workspaceCode}:${item.id}`)
   }
 
-  async function revealDefinition(summary: ApiDefinitionItem) {
+  async function revealDefinition(
+    summary: ApiDefinitionItem,
+    requestSeq = workspaceDataRequestSeq,
+    routeDefinitionId?: number,
+  ) {
+    const isCurrentReveal = () => (
+      requestSeq === workspaceDataRequestSeq
+      && (routeDefinitionId === undefined || options.getRouteDefinitionId() === routeDefinitionId)
+    )
+    if (!isCurrentReveal()) return
     const module = await ensureDefinitionModulePathLoaded(summary.workspaceCode, summary.directoryName)
+    if (!isCurrentReveal()) return
     if (module) {
       const workspaceKey = `workspace:${module.workspaceCode}`
       const pathKeys = definitionModulePathKeys(summary.workspaceCode, summary.directoryName)
@@ -649,25 +680,31 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
         fullPath: null,
         children: [],
       })
+      if (!isCurrentReveal()) return
       await loadDefinitionsForDirectoryNode(moduleNodeFromModule(module))
     } else {
       mergeDefinitions([summary])
     }
+    if (!isCurrentReveal()) return
     await options.openDefinition(summary)
+    if (!isCurrentReveal()) return
     await nextTick()
+    if (!isCurrentReveal()) return
     options.directoryTreeRef.value?.setCurrentKey?.(`request:${summary.id}`)
     document.querySelector(`[data-key="request:${summary.id}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
-  async function openRouteTargetDefinition() {
+  async function openRouteTargetDefinition(requestSeq: number, requestedWorkspaceCode: string) {
     const definitionId = options.getRouteDefinitionId()
     if (!definitionId) return
     if (options.hasOpenDefinition(definitionId)) return
     try {
-      const detail = await apiAutomationApi.getDefinitionDetail(options.workspaceCode.value, definitionId)
+      const detail = await apiAutomationApi.getDefinitionDetail(requestedWorkspaceCode, definitionId)
+      if (!isCurrentWorkspaceRequest(requestSeq, requestedWorkspaceCode)
+        || options.getRouteDefinitionId() !== definitionId) return
       const summary: ApiDefinitionItem = {
         id: detail.id || definitionId,
-        workspaceCode: detail.workspaceCode || options.workspaceCode.value,
+        workspaceCode: detail.workspaceCode || requestedWorkspaceCode,
         workspaceName: detail.workspaceName || '',
         name: detail.name,
         method: detail.method || detail.requestConfig.method,
@@ -679,9 +716,12 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
         lastRunAt: null,
         updatedAt: detail.updatedAt,
       }
-      await revealDefinition(summary)
+      await revealDefinition(summary, requestSeq, definitionId)
     } catch (error) {
-      ElMessage.warning(getRequestErrorMessage(error))
+      if (isCurrentWorkspaceRequest(requestSeq, requestedWorkspaceCode)
+        && options.getRouteDefinitionId() === definitionId) {
+        ElMessage.warning(getRequestErrorMessage(error))
+      }
     }
   }
 
@@ -712,11 +752,18 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
 
   async function loadWorkspaceData(loadOptions?: { openDefaultTab?: boolean }) {
     if (!options.workspaceReady.value) {
+      workspaceDataRequestSeq += 1
+      directorySearchRequestSeq += 1
+      loading.value = false
+      moduleLoading.value = false
+      definitionLoading.value = false
+      directorySearchLoading.value = false
       return
     }
     const openDefaultTab = loadOptions?.openDefaultTab ?? true
     const requestSeq = ++workspaceDataRequestSeq
     const requestedWorkspaceCode = options.workspaceCode.value
+    directorySearchRequestSeq += 1
     const initialWorkspaceLoad = initializedWorkspaceCode !== requestedWorkspaceCode
 
     loading.value = true
@@ -783,6 +830,7 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
       initializedWorkspaceCode = requestedWorkspaceCode
       directoryInitialized.value = true
       await syncDirectoryTreeExpandedState()
+      if (!isCurrentWorkspaceRequest(requestSeq, requestedWorkspaceCode)) return
       options.restoreRunOptions()
       options.onLoaded({ definitions: definitions.value, modules: modules.value })
       const restoredKeySet = new Set(restoredKeys)
@@ -792,7 +840,8 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
         .forEach(module => {
           void loadDefinitionsForDirectoryNode(moduleNodeFromModule(module))
         })
-      await openRouteTargetDefinition()
+      await openRouteTargetDefinition(requestSeq, requestedWorkspaceCode)
+      if (!isCurrentWorkspaceRequest(requestSeq, requestedWorkspaceCode)) return
       if (openDefaultTab && !options.hasAnyEditor()) {
         options.openNewRequestTab(null)
       }
@@ -814,7 +863,10 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
   function invalidateWorkspaceDirectoryCache(workspaceCode: string) {
     const prefix = `${workspaceCode}:`
     moduleChildrenRequests.forEach((_request, key) => {
-      if (key.startsWith(prefix)) moduleChildrenRequests.delete(key)
+      if (key.startsWith(prefix)) {
+        moduleChildrenRequestSeqByKey.set(key, (moduleChildrenRequestSeqByKey.get(key) || 0) + 1)
+        moduleChildrenRequests.delete(key)
+      }
     })
     definitionRequestSeqByKey.forEach((value, key) => {
       if (key.startsWith(prefix)) definitionRequestSeqByKey.set(key, value + 1)
@@ -1017,6 +1069,7 @@ export function useApiDirectoryWorkspace(options: UseApiDirectoryWorkspaceOption
     directorySearchRequestSeq += 1
     workspaceDataRequestSeq += 1
     moduleChildrenRequests.clear()
+    moduleChildrenRequestSeqByKey.clear()
   })
 
   return {

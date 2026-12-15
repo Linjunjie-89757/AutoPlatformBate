@@ -26,6 +26,7 @@ import {
   normalizeRunEnvironmentHeaders,
   parseRunEnvironmentConfig,
 } from './apiRunEnvironmentView'
+import { isCurrentRunEnvironmentRequest } from './apiRunEnvironmentRequest'
 
 interface UseApiRunEnvironmentWorkspaceOptions {
   workspaceCode: ComputedRef<string>
@@ -54,6 +55,7 @@ export function useApiRunEnvironmentWorkspace(options: UseApiRunEnvironmentWorks
   const runEnvironmentParamSets = ref<ParamSetItem[]>([])
   const runEnvironmentMockApplications = ref<MockApplicationItem[]>([])
   const runEnvironmentMockBusinessScenarios = ref<MockBusinessScenarioItem[]>([])
+  let environmentRequestVersion = 0
 
   const selectedEnvironment = computed(() =>
     options.environments.value.find(item => item.id === selectedEnvironmentId.value) || null,
@@ -161,17 +163,28 @@ export function useApiRunEnvironmentWorkspace(options: UseApiRunEnvironmentWorks
     if (!environment) {
       return
     }
+    const requestVersion = ++environmentRequestVersion
+    const environmentId = environment.id
+    const workspaceCode = environment.workspaceCode || options.workspaceCode.value
+    const isCurrentRequest = () => isCurrentRunEnvironmentRequest({
+      requestVersion,
+      currentRequestVersion: environmentRequestVersion,
+      requestedEnvironment: environment,
+      currentEnvironment: selectedEnvironment.value,
+      requestedWorkspaceCode: workspaceCode,
+      currentWorkspaceCode: selectedEnvironment.value?.workspaceCode || options.workspaceCode.value,
+    }) && selectedEnvironmentId.value === environmentId
     runEnvironmentDetailLoading.value = true
     runEnvironmentDetailErrorMessage.value = ''
     runEnvironmentConfig.value = null
     runEnvironmentMockBusinessScenarios.value = []
     try {
-      const workspaceCode = environment.workspaceCode || options.workspaceCode.value
       const [envPage, paramPage, mockPage] = await Promise.all([
         configApi.getSettingsEnvs(workspaceCode, { keyword: environment.name }),
         configApi.getSettingsParams(workspaceCode),
         configApi.getMockApplications(workspaceCode),
       ])
+      if (!isCurrentRequest()) return
       runEnvironmentConfig.value = envPage.items.find(item => item.id === environment.id) || null
       runEnvironmentParamSets.value = paramPage.items
       runEnvironmentMockApplications.value = mockPage.items
@@ -181,6 +194,7 @@ export function useApiRunEnvironmentWorkspace(options: UseApiRunEnvironmentWorks
           appId: mockApplicationId,
           status: 1,
         })
+        if (!isCurrentRequest()) return
         runEnvironmentMockBusinessScenarios.value = businessScenarioPage.items
         if (
           selectedMockBusinessScenarioId.value
@@ -192,9 +206,10 @@ export function useApiRunEnvironmentWorkspace(options: UseApiRunEnvironmentWorks
         selectedMockBusinessScenarioId.value = null
       }
     } catch (error) {
+      if (!isCurrentRequest()) return
       runEnvironmentDetailErrorMessage.value = getRequestErrorMessage(error)
     } finally {
-      runEnvironmentDetailLoading.value = false
+      if (requestVersion === environmentRequestVersion) runEnvironmentDetailLoading.value = false
     }
   }
 
@@ -204,10 +219,19 @@ export function useApiRunEnvironmentWorkspace(options: UseApiRunEnvironmentWorks
       return
     }
     const environmentId = environment.id
+    const requestVersion = ++environmentRequestVersion
+    const workspaceCode = environment.workspaceCode || options.workspaceCode.value
     try {
-      const workspaceCode = environment.workspaceCode || options.workspaceCode.value
       const envPage = await configApi.getSettingsEnvs(workspaceCode, { keyword: environment.name })
-      if (selectedEnvironmentId.value === environmentId) {
+      const isCurrentRequest = isCurrentRunEnvironmentRequest({
+        requestVersion,
+        currentRequestVersion: environmentRequestVersion,
+        requestedEnvironment: environment,
+        currentEnvironment: selectedEnvironment.value,
+        requestedWorkspaceCode: workspaceCode,
+        currentWorkspaceCode: selectedEnvironment.value?.workspaceCode || options.workspaceCode.value,
+      }) && selectedEnvironmentId.value === environmentId
+      if (isCurrentRequest) {
         runEnvironmentConfig.value = envPage.items.find(item => item.id === environmentId) || null
       }
     } catch {
@@ -225,10 +249,14 @@ export function useApiRunEnvironmentWorkspace(options: UseApiRunEnvironmentWorks
   }
 
   function goConfigCenterEnv() {
+    environmentRequestVersion += 1
+    runEnvironmentDetailLoading.value = false
     void router.push('/config-center')
   }
 
-  watch(selectedEnvironmentId, () => {
+  watch([selectedEnvironmentId, options.workspaceCode], () => {
+    environmentRequestVersion += 1
+    runEnvironmentDetailLoading.value = false
     selectedServiceKey.value = null
     selectedMockBusinessScenarioId.value = null
     runEnvironmentConfig.value = null
