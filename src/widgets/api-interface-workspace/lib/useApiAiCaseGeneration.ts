@@ -17,6 +17,7 @@ import {
 import { getRequestErrorMessage } from '@/shared/api/error'
 import type { AiCaseGenerationTabState, ApiAiGeneratedCaseResult } from '../apiInterfaceTypes'
 import type { ApiAiCaseBatchPayload, ApiAiCaseGenerationSubmitPayload } from '../apiAiCaseModuleTypes'
+import { isCurrentApiAiCaseGenerationRequest } from './apiAiCaseGenerationRequest'
 import { aiCaseGenerationOptions } from './apiWorkspaceOptions'
 import {
   normalizeAiGeneratedProcessors,
@@ -66,15 +67,12 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
   const aiCaseSavingId = ref('')
   const aiCaseRunVersions = new Map<string, number>()
   const aiCaseModuleRef = ref<{ openDrawer: () => void } | null>(null)
+  let aiCaseGenerationRequestVersion = 0
 
   function setAiCaseModuleRef(instance: unknown) {
     aiCaseModuleRef.value = instance && typeof (instance as { openDrawer?: unknown }).openDrawer === 'function'
       ? instance as { openDrawer: () => void }
       : null
-  }
-
-  function aiCaseLog(message: string) {
-    aiCaseGenerationLogs.value.push(`${new Date().toLocaleTimeString('zh-CN', { hour12: false })} ${message}`)
   }
 
   function openAiCaseDrawer() {
@@ -277,14 +275,20 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
     target.runMessage = null
   }
 
-  function handleAiCaseGenerationEvent(event: ApiAiCaseGenerationEvent, state?: AiCaseGenerationTabState | null) {
+  function handleAiCaseGenerationEvent(
+    event: ApiAiCaseGenerationEvent,
+    state: AiCaseGenerationTabState,
+    requestVersion: number,
+    signal: AbortSignal,
+  ) {
+    if (signal.aborted) return
+    const isCurrentRequest = () => isCurrentApiAiCaseGenerationRequest({
+      requestVersion,
+      currentRequestVersion: aiCaseGenerationRequestVersion,
+    })
     const log = (message: string) => {
-      if (state) {
-        state.logs.push(message)
-        syncAiGenerationStateToPanel(state)
-      } else {
-        aiCaseLog(message)
-      }
+      state.logs.push(message)
+      syncAiGenerationStateToPanel(state)
     }
     if (event.event === 'started') {
       log(`开始生成，预计 ${event.total || aiCaseGenerationOptions.length} 条`)
@@ -323,22 +327,24 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
         syncAiGenerationStateToPanel(state)
       }
     } else if (event.event === 'completed') {
-      aiCaseGenerationStatus.value = 'done'
-      aiCaseGenerationMessage.value = event.message || 'AI 生成接口用例完成'
-      if (state) {
-        state.generating = false
-        state.message = aiCaseGenerationMessage.value
+      const message = event.message || 'AI 生成接口用例完成'
+      if (isCurrentRequest()) {
+        aiCaseGenerationStatus.value = 'done'
+        aiCaseGenerationMessage.value = message
       }
-      log(aiCaseGenerationMessage.value)
+      state.generating = false
+      state.message = message
+      log(message)
     } else if (event.event === 'failed') {
-      aiCaseGenerationStatus.value = 'failed'
-      aiCaseGenerationMessage.value = event.message || 'AI 生成接口用例失败'
-      if (state) {
-        markRemainingAiGeneratedCasesFailed(state, aiCaseGenerationMessage.value)
-        state.generating = false
-        state.message = aiCaseGenerationMessage.value
+      const message = event.message || 'AI 生成接口用例失败'
+      if (isCurrentRequest()) {
+        aiCaseGenerationStatus.value = 'failed'
+        aiCaseGenerationMessage.value = message
       }
-      log(aiCaseGenerationMessage.value)
+      markRemainingAiGeneratedCasesFailed(state, message)
+      state.generating = false
+      state.message = message
+      log(message)
     } else {
       log(event.message || event.event)
     }
@@ -359,13 +365,14 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
     const sourceRequestConfig = options.clone(sourceState?.requestConfig || detail.requestConfig)
     const targetWorkspaceCode = sourceState?.workspaceCode || editor.detail.workspaceCode || options.workspaceCode.value
     if (!options.requireConcreteCaseWorkspace(targetWorkspaceCode, 'AI 生成接口用例')) return
+    const requestOptions = buildAiCaseGenerationRequestOptions(payload)
+    const generationState = options.openAiCaseGenerationResultTab(editor, sourceState)
+    if (!generationState) return
+    const requestVersion = ++aiCaseGenerationRequestVersion
     aiCaseGenerationStatus.value = 'running'
     aiCaseGenerationMessage.value = ''
     aiCaseGenerationLogs.value = []
-    const requestOptions = buildAiCaseGenerationRequestOptions(payload)
     aiCaseGeneratedResults.value = []
-    const generationState = options.openAiCaseGenerationResultTab(editor, sourceState)
-    if (!generationState) return
     syncAiGenerationStateToPanel(generationState)
     const abortController = new AbortController()
     generationState.abortController = abortController
@@ -394,31 +401,42 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
           name: item.name,
           tags: item.tags || [],
         })),
-      }, event => handleAiCaseGenerationEvent(event, generationState), { signal: abortController.signal })
+      }, event => handleAiCaseGenerationEvent(event, generationState, requestVersion, abortController.signal), { signal: abortController.signal })
 
-      if (aiCaseGenerationStatus.value === 'running') {
-        aiCaseGenerationStatus.value = 'done'
-        aiCaseGenerationMessage.value = 'AI 生成接口用例完成'
+      if (generationState.generating) {
         generationState.generating = false
-        generationState.message = aiCaseGenerationMessage.value
-        syncAiGenerationStateToPanel(generationState)
+        generationState.message = generationState.message || 'AI 生成接口用例完成'
       }
+      if (isCurrentApiAiCaseGenerationRequest({
+        requestVersion,
+        currentRequestVersion: aiCaseGenerationRequestVersion,
+      }) && aiCaseGenerationStatus.value === 'running') {
+        aiCaseGenerationStatus.value = 'done'
+        aiCaseGenerationMessage.value = generationState.message
+      }
+      syncAiGenerationStateToPanel(generationState)
     } catch (error) {
       if ((error as Error).name === 'AbortError') {
-        aiCaseGenerationStatus.value = 'failed'
-        aiCaseGenerationMessage.value = '已停止生成'
+        const message = '已停止生成'
+        if (requestVersion === aiCaseGenerationRequestVersion) {
+          aiCaseGenerationStatus.value = 'failed'
+          aiCaseGenerationMessage.value = message
+        }
         generationState.generating = false
         generationState.abortController = null
-        generationState.message = aiCaseGenerationMessage.value
-        markRemainingAiGeneratedCasesFailed(generationState, aiCaseGenerationMessage.value)
+        generationState.message = message
+        markRemainingAiGeneratedCasesFailed(generationState, message)
         return
       }
-      aiCaseGenerationStatus.value = 'failed'
-      aiCaseGenerationMessage.value = getRequestErrorMessage(error)
+      const message = getRequestErrorMessage(error)
+      if (requestVersion === aiCaseGenerationRequestVersion) {
+        aiCaseGenerationStatus.value = 'failed'
+        aiCaseGenerationMessage.value = message
+      }
       generationState.generating = false
-      generationState.message = aiCaseGenerationMessage.value
-      generationState.logs.push(aiCaseGenerationMessage.value)
-      markRemainingAiGeneratedCasesFailed(generationState, aiCaseGenerationMessage.value)
+      generationState.message = message
+      generationState.logs.push(message)
+      markRemainingAiGeneratedCasesFailed(generationState, message)
       syncAiGenerationStateToPanel(generationState)
     } finally {
       generationState.generating = false
