@@ -11,6 +11,7 @@ import {
 } from '@/entities/api-automation'
 import type { WorkspaceItem } from '@/entities/workspace'
 import { getRequestErrorMessage } from '@/shared/api/error'
+import { isCurrentApiRunOptionsRequest } from './lib/apiRunOptionsRequest'
 import ApiAutomationSettingsPlaceholder from './ApiAutomationSettingsPlaceholder.vue'
 import ApiDefinitionWorkspaceModule from './ApiDefinitionWorkspaceModule.vue'
 
@@ -37,28 +38,39 @@ const environments = ref<ApiAutomationEnvironmentItem[]>([])
 const variableSets = ref<ApiAutomationVariableSetItem[]>([])
 const runOptionsLoading = ref(false)
 const runOptionsErrorMessage = ref('')
+let runOptionsRequestVersion = 0
 
 async function loadRunOptions() {
+  const requestVersion = ++runOptionsRequestVersion
   if (!props.workspaceReady) {
     environments.value = []
     variableSets.value = []
     runOptionsErrorMessage.value = ''
+    runOptionsLoading.value = false
     return
   }
 
+  const requestedWorkspaceCode = props.workspaceCode
+  const isCurrentRequest = () => isCurrentApiRunOptionsRequest({
+    requestVersion,
+    currentRequestVersion: runOptionsRequestVersion,
+    requestedWorkspaceCode,
+    currentWorkspaceCode: props.workspaceCode,
+  })
   runOptionsLoading.value = true
   runOptionsErrorMessage.value = ''
   try {
     const [environmentPage, variableSetPage] = await Promise.all([
-      apiAutomationApi.getEnvironments(props.workspaceCode),
-      apiAutomationApi.getVariableSets(props.workspaceCode),
+      apiAutomationApi.getEnvironments(requestedWorkspaceCode),
+      apiAutomationApi.getVariableSets(requestedWorkspaceCode),
     ])
+    if (!isCurrentRequest()) return
     environments.value = environmentPage.items
     variableSets.value = variableSetPage.items
   } catch (error) {
-    runOptionsErrorMessage.value = getRequestErrorMessage(error)
+    if (isCurrentRequest()) runOptionsErrorMessage.value = getRequestErrorMessage(error)
   } finally {
-    runOptionsLoading.value = false
+    if (isCurrentRequest()) runOptionsLoading.value = false
   }
 }
 
