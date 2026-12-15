@@ -31,7 +31,7 @@ npm run build
 
 ### 2026-12-15 优化进度
 
-- ESLint：0 个 error、258 个 warning；本轮代码优化开始时为 137 个 error、459 个 warning；已移除 64 个确认无运行时入口的旧组件和功能封装，清除了其 51 个 `vue/no-mutating-props` error；模板变量重命名消除 3 个 shadow warning，共享组件 props 缺省契约清除了 11 个默认值 warning；本批补齐 API 用例详情和工作区弹层组件的 131 个 prop 类型契约，并为详情抽屉异步请求增加过期响应隔离；
+- ESLint：0 个 error、258 个 warning；本轮代码优化开始时为 137 个 error、459 个 warning；已移除 64 个确认无运行时入口的旧组件和功能封装，清除了其 51 个 `vue/no-mutating-props` error；模板变量重命名消除 3 个 shadow warning，共享组件 props 缺省契约清除了 11 个默认值 warning；本批补齐 API 用例详情和工作区弹层组件的 131 个 prop 类型契约，并为详情抽屉、接口发送、用例调试和 AI 用例运行增加过期响应隔离；
 - Prettier：587 个文件未通过；本轮开始时为 654 个；
 - Runner 回归：183 项通过；
 - API 契约测试：28 项通过；

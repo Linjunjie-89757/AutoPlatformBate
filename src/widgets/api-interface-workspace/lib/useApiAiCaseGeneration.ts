@@ -64,6 +64,7 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
   const aiCaseGenerationLogs = ref<string[]>([])
   const aiCaseGeneratedResults = ref<ApiAiGeneratedCaseResult[]>([])
   const aiCaseSavingId = ref('')
+  const aiCaseRunVersions = new Map<string, number>()
   const aiCaseModuleRef = ref<{ openDrawer: () => void } | null>(null)
 
   function setAiCaseModuleRef(instance: unknown) {
@@ -488,11 +489,14 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
 
   async function runAiGeneratedCase(result: ApiAiGeneratedCaseResult) {
     if (!ensureAiGeneratedCaseReady(result)) return
+    if (result.runResult === '运行中') return
     const generationState = options.activeAiCaseGenerationState.value
     const targetWorkspaceCode = generationState?.workspaceCode || options.resolveCaseItemWorkspaceCode()
     if (!options.requireConcreteCaseWorkspace(targetWorkspaceCode, '运行 AI 生成用例')) return
     const requestConfig = options.clone(result.draft.requestConfig || generationState?.requestConfig || options.emptyRequestConfig())
     if (!options.guardRunEnvironmentForPath(requestConfig.path || '')) return
+    const runVersion = (aiCaseRunVersions.get(result.id) || 0) + 1
+    aiCaseRunVersions.set(result.id, runVersion)
     result.runResult = '运行中'
     result.runMessage = ''
     try {
@@ -509,10 +513,12 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
         preProcessors: options.clone(result.draft.preProcessors || generationState?.preProcessors || []),
         postProcessors: options.clone(result.draft.postProcessors || generationState?.postProcessors || []),
       })
+      if (aiCaseRunVersions.get(result.id) !== runVersion || result.runResult !== '运行中') return
       result.runResult = runResult.result === 'PASSED' ? '通过' : '失败'
       result.runMessage = runResult.failureSummary || ''
       ElMessage.success('AI 生成用例已运行')
     } catch (error) {
+      if (aiCaseRunVersions.get(result.id) !== runVersion || result.runResult !== '运行中') return
       result.runResult = '失败'
       result.runMessage = getRequestErrorMessage(error)
       ElMessage.error(result.runMessage)

@@ -30,6 +30,7 @@ interface UseApiRequestActionsOptions {
 export function useApiRequestActions(options: UseApiRequestActionsOptions) {
   const saving = ref(false)
   const sending = ref(false)
+  let sendRequestVersion = 0
   const definitionSaveDialogVisible = ref(false)
   const pendingCreateEditorKey = ref('')
 
@@ -105,7 +106,7 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
   }
 
   async function sendActiveEditor() {
-    if (!options.activeEditor.value) return
+    if (!options.activeEditor.value || sending.value) return
     const editor = options.activeEditor.value
     const detail = editor.detail
     if (!options.guardWorkspaceAction(editor, '发送请求')) return
@@ -117,19 +118,23 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
       return
     }
 
+    const requestVersion = ++sendRequestVersion
     sending.value = true
     editor.runError = ''
     editor.runResult = null
     try {
-      editor.runResult = editor.definitionId && !editor.dirty
+      const runResult = editor.definitionId && !editor.dirty
         ? await apiAutomationApi.debugRunDefinition(options.workspaceCode.value, editor.definitionId, options.currentRunPayload())
         : await apiAutomationApi.debugRunDefinitionDraft(options.workspaceCode.value, {
           ...options.buildPayload(detail),
           ...options.currentRunPayload(),
         })
+      if (requestVersion !== sendRequestVersion) return
+      editor.runResult = runResult
       editor.responseTab = 'body'
       ElMessage.success('请求已发送')
     } catch (error) {
+      if (requestVersion !== sendRequestVersion) return
       editor.runError = getRequestErrorMessage(error)
       editor.responseTab = 'console'
       ElMessage.error(editor.runError)

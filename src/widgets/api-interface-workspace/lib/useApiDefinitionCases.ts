@@ -61,9 +61,12 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   const aiGeneratedCaseDialogSource = ref<ApiAiGeneratedCaseResult | null>(null)
   const caseDetailLoading = ref(false)
   const caseDetailErrorMessage = ref('')
+  let caseDetailLoadVersion = 0
+  let caseDialogActionVersion = 0
   const editingCaseItem = ref<ApiDefinitionCaseItem | null>(null)
   const editingCaseDetail = ref<ApiDefinitionCaseDetail | null>(null)
   const caseRunningId = ref<number | null>(null)
+  let caseRunVersion = 0
   const caseListCurrentPage = ref(1)
   const caseListPageSize = ref(10)
   const caseLoadStates = ref<Record<string, { loading: boolean; error: string }>>({})
@@ -152,6 +155,8 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   function clearCases() {
     caseLoadEpoch += 1
     caseLoadVersions.clear()
+    caseDetailLoadVersion += 1
+    caseDetailLoading.value = false
     caseLoadStates.value = {}
     cases.value = []
   }
@@ -260,6 +265,8 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   }
 
   function openCreateCaseDialog() {
+    caseDetailLoadVersion += 1
+    caseDialogActionVersion += 1
     if (!options.getActiveEditor()?.definitionId) {
       ElMessage.warning('请先保存接口，再新建用例')
       return
@@ -270,11 +277,13 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
     caseDialogMode.value = 'create'
     editingCaseItem.value = null
     editingCaseDetail.value = null
+    caseDetailLoading.value = false
     caseDetailErrorMessage.value = ''
     caseDialogVisible.value = true
   }
 
   async function openEditCaseDialog(item: ApiDefinitionCaseItem) {
+    const detailLoadVersion = ++caseDetailLoadVersion
     aiGeneratedCaseDialogSource.value = null
     aiGeneratedCaseDraftDetail.value = null
     resetCaseDialogDebugState()
@@ -285,15 +294,19 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
     caseDialogVisible.value = true
     caseDetailLoading.value = true
     try {
-      editingCaseDetail.value = await apiAutomationApi.getCaseDetail(resolveCaseItemWorkspaceCode(item), item.id)
+      const detail = await apiAutomationApi.getCaseDetail(resolveCaseItemWorkspaceCode(item), item.id)
+      if (detailLoadVersion !== caseDetailLoadVersion) return
+      editingCaseDetail.value = detail
     } catch (error) {
+      if (detailLoadVersion !== caseDetailLoadVersion) return
       caseDetailErrorMessage.value = getRequestErrorMessage(error)
     } finally {
-      caseDetailLoading.value = false
+      if (detailLoadVersion === caseDetailLoadVersion) caseDetailLoading.value = false
     }
   }
 
   function resetCaseDialogDebugState() {
+    caseDialogActionVersion += 1
     caseDialogDebugRunning.value = false
     caseDialogDebugResult.value = null
     caseDialogDebugError.value = ''
@@ -331,6 +344,8 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   }
 
   async function submitCaseDialog(payload: SaveApiDefinitionCasePayload) {
+    if (caseDialogSaving.value) return
+    const actionVersion = caseDialogActionVersion
     if (!options.getActiveEditor()?.definitionId && !aiGeneratedCaseDraftDetail.value?.definitionId) return
     const targetWorkspaceCode = resolveCaseDialogWorkspaceCode(payload)
     if (targetWorkspaceCode === 'ALL') {
@@ -350,6 +365,7 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
         await apiAutomationApi.createCase(targetWorkspaceCode, requestPayload)
         ElMessage.success('用例已创建')
       }
+      if (actionVersion !== caseDialogActionVersion) return
       if (aiGeneratedCaseDialogSource.value) {
         options.syncAiGeneratedCaseFromPayload(aiGeneratedCaseDialogSource.value, payload)
         aiGeneratedCaseDialogSource.value.status = 'accepted'
@@ -369,6 +385,7 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   }
 
   async function debugCaseDialog(payload: SaveApiDefinitionCasePayload) {
+    if (caseDialogDebugRunning.value) return
     if (!options.getActiveEditor() && !aiGeneratedCaseDraftDetail.value) return
     const targetWorkspaceCode = resolveCaseDialogWorkspaceCode(payload)
     if (targetWorkspaceCode === 'ALL') {
@@ -379,11 +396,12 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
     if (!options.guardRunEnvironmentForPath(payload.requestConfig.path)) {
       return
     }
+    const actionVersion = caseDialogActionVersion
     caseDialogDebugRunning.value = true
     caseDialogDebugResult.value = null
     caseDialogDebugError.value = ''
     try {
-      caseDialogDebugResult.value = await apiAutomationApi.debugRunDefinitionDraft(targetWorkspaceCode, {
+      const debugResult = await apiAutomationApi.debugRunDefinitionDraft(targetWorkspaceCode, {
         ...options.currentRunPayload(),
         workspaceCode: targetWorkspaceCode,
         name: payload.name,
@@ -396,17 +414,22 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
         preProcessors: options.clone(payload.preProcessors || []),
         postProcessors: options.clone(payload.postProcessors || []),
       })
+      if (actionVersion !== caseDialogActionVersion) return
+      caseDialogDebugResult.value = debugResult
       if (aiGeneratedCaseDialogSource.value) {
         options.syncAiGeneratedCaseFromPayload(aiGeneratedCaseDialogSource.value, payload)
-        aiGeneratedCaseDialogSource.value.runResult = caseDialogDebugResult.value.result === 'PASSED' || caseDialogDebugResult.value.result === 'SUCCESS' ? '通过' : '失败'
-        aiGeneratedCaseDialogSource.value.runMessage = caseDialogDebugResult.value.failureSummary || ''
+        aiGeneratedCaseDialogSource.value.runResult = debugResult.result === 'PASSED' || debugResult.result === 'SUCCESS' ? '通过' : '失败'
+        aiGeneratedCaseDialogSource.value.runMessage = debugResult.failureSummary || ''
       }
       ElMessage.success('用例请求已发送')
     } catch (error) {
+      if (actionVersion !== caseDialogActionVersion) return
       caseDialogDebugError.value = getRequestErrorMessage(error)
       ElMessage.error(caseDialogDebugError.value)
     } finally {
-      caseDialogDebugRunning.value = false
+      if (actionVersion === caseDialogActionVersion) {
+        caseDialogDebugRunning.value = false
+      }
     }
   }
 
@@ -443,8 +466,10 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
   }
 
   async function runCase(item: ApiDefinitionCaseItem) {
+    if (caseRunningId.value !== null) return
     const targetWorkspaceCode = resolveCaseItemWorkspaceCode(item)
     if (!requireConcreteCaseWorkspace(targetWorkspaceCode, '执行用例')) return
+    const runVersion = ++caseRunVersion
     caseRunningId.value = item.id
     try {
       await apiAutomationApi.runCase(targetWorkspaceCode, item.id, {
@@ -457,7 +482,7 @@ export function useApiDefinitionCases(options: UseApiDefinitionCasesOptions) {
     } catch (error) {
       ElMessage.error(getRequestErrorMessage(error))
     } finally {
-      caseRunningId.value = null
+      if (runVersion === caseRunVersion) caseRunningId.value = null
     }
   }
 
