@@ -202,7 +202,7 @@ export function useApiRequestEditor(options: UseApiRequestEditorOptions) {
     try {
       const detail = await apiAutomationApi.getDefinitionDetail(options.workspaceCode.value, item.id)
       options.hydrateBodyModeText(detail.requestConfig.body)
-      const tabIndex = tabs.value.findIndex(editor => editor.key === tab.key)
+      const tabIndex = tabs.value.indexOf(tab)
       if (tabIndex >= 0) {
         tabs.value[tabIndex] = {
           ...tabs.value[tabIndex],
@@ -214,7 +214,7 @@ export function useApiRequestEditor(options: UseApiRequestEditorOptions) {
       }
       void options.loadCasesForDefinition(item.id)
     } catch (error) {
-      const tabIndex = tabs.value.findIndex(editor => editor.key === tab.key)
+      const tabIndex = tabs.value.indexOf(tab)
       if (tabIndex >= 0) {
         tabs.value[tabIndex] = {
           ...tabs.value[tabIndex],
