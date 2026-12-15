@@ -428,6 +428,8 @@ export function useApiAiCaseGeneration(options: UseApiAiCaseGenerationOptions) {
   }
 
   async function saveAiGeneratedCase(result: ApiAiGeneratedCaseResult) {
+    if (result.status !== 'pending') return
+    if (aiCaseSavingId.value) return
     const generationState = options.activeAiCaseGenerationState.value
     const definitionId = generationState?.definitionId || options.activeEditor.value?.definitionId
     if (!definitionId) return
