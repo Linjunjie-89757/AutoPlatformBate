@@ -13,3 +13,14 @@ export function resolveSavedDefinitionEditorState<T extends { id: number }>(
     dirty: hasUnsavedChanges,
   }
 }
+
+export function shouldRefreshSavedDefinitionDirectory(input: {
+  workspaceReady: boolean | undefined
+  currentWorkspaceCode: string
+  savedWorkspaceCode: string
+}) {
+  return (
+    Boolean(input.workspaceReady)
+    && (input.currentWorkspaceCode === 'ALL' || input.currentWorkspaceCode === input.savedWorkspaceCode)
+  )
+}

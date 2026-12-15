@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { resolveSavedDefinitionEditorState } from '../src/widgets/api-interface-workspace/lib/apiRequestSaveState.ts'
+import {
+  resolveSavedDefinitionEditorState,
+  shouldRefreshSavedDefinitionDirectory,
+} from '../src/widgets/api-interface-workspace/lib/apiRequestSaveState.ts'
 
 function cloneDetail(detail) {
   return JSON.parse(JSON.stringify(detail))
@@ -54,4 +57,36 @@ test('unchanged editor adopts the canonical detail returned by the save', () => 
   assert.equal(result.dirty, false)
   assert.deepEqual(result.detail, savedDetail)
   assert.notEqual(result.detail, savedDetail)
+})
+
+test('save refresh remains valid in the same ready workspace', () => {
+  assert.equal(shouldRefreshSavedDefinitionDirectory({
+    workspaceReady: true,
+    currentWorkspaceCode: 'team-a',
+    savedWorkspaceCode: 'team-a',
+  }), true)
+})
+
+test('save refresh is skipped after switching to another workspace', () => {
+  assert.equal(shouldRefreshSavedDefinitionDirectory({
+    workspaceReady: true,
+    currentWorkspaceCode: 'team-b',
+    savedWorkspaceCode: 'team-a',
+  }), false)
+})
+
+test('save refresh is allowed in the all-workspaces view', () => {
+  assert.equal(shouldRefreshSavedDefinitionDirectory({
+    workspaceReady: true,
+    currentWorkspaceCode: 'ALL',
+    savedWorkspaceCode: 'team-a',
+  }), true)
+})
+
+test('save refresh is skipped while workspace context is not ready', () => {
+  assert.equal(shouldRefreshSavedDefinitionDirectory({
+    workspaceReady: false,
+    currentWorkspaceCode: 'team-a',
+    savedWorkspaceCode: 'team-a',
+  }), false)
 })

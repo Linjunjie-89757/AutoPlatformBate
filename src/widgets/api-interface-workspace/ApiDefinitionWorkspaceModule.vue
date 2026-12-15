@@ -278,6 +278,7 @@ const {
   sendActiveEditor,
 } = useApiRequestActions({
   workspaceCode: computed(() => props.workspaceCode),
+  workspaceReady: computed(() => props.workspaceReady),
   tabs,
   activeEditorKey,
   activeEditor,

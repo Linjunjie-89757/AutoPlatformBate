@@ -8,12 +8,16 @@ import {
   type SaveApiDefinitionPayload,
 } from '@/entities/api-automation'
 import { getRequestErrorMessage } from '@/shared/api/error'
-import { resolveSavedDefinitionEditorState } from './apiRequestSaveState'
+import {
+  resolveSavedDefinitionEditorState,
+  shouldRefreshSavedDefinitionDirectory,
+} from './apiRequestSaveState'
 import type { ApiDefinitionSaveDraft } from './apiDefinitionSaveDialog'
 import type { EditorTab } from './useApiRequestEditor'
 
 interface UseApiRequestActionsOptions {
   workspaceCode: ComputedRef<string>
+  workspaceReady: ComputedRef<boolean | undefined>
   tabs: Ref<EditorTab[]>
   activeEditorKey: Ref<string>
   activeEditor: ComputedRef<EditorTab | null>
@@ -61,7 +65,13 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
         options.activeEditorKey.value = editor.key
         options.setSelectedDirectoryKey(`request:${saved.id}`)
       }
-      await options.refreshWorkspaceDirectoryData(saved.workspaceCode)
+      if (shouldRefreshSavedDefinitionDirectory({
+        workspaceReady: options.workspaceReady.value,
+        currentWorkspaceCode: options.workspaceCode.value,
+        savedWorkspaceCode: saved.workspaceCode,
+      })) {
+        await options.refreshWorkspaceDirectoryData(saved.workspaceCode)
+      }
       ElMessage.success('接口已保存')
     } catch (error) {
       ElMessage.error(getRequestErrorMessage(error))
