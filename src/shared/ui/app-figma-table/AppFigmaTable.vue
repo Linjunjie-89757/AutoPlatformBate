@@ -26,6 +26,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   data: () => [],
   loading: false,
+  error: undefined,
   rowKey: 'id',
   pageNo: 1,
   pageSize: 10,

@@ -37,6 +37,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
+  'update:form': [patch: Partial<DefectForm>]
   submit: []
   'submit-and-continue': []
   'add-files': [files: File[]]
@@ -81,19 +82,21 @@ function addFiles(files: File[]) {
         <div class="case-defect-editor-drawer__field">
           <span class="is-required">缺陷标题</span>
           <el-input
-            v-model="form.title"
+            :model-value="form.title"
             maxlength="120"
             show-word-limit
             placeholder="请输入缺陷标题"
             :disabled="saving"
+            @update:model-value="emit('update:form', { title: $event })"
           />
         </div>
 
         <div class="case-defect-editor-drawer__field">
           <span class="is-required">缺陷描述</span>
           <DefectRichTextEditor
-            v-model="form.description"
+            :model-value="form.description"
             :disabled="saving"
+            @update:model-value="emit('update:form', { description: $event })"
             @add-inline-image="emit('add-inline-image', $event)"
           />
         </div>
@@ -122,7 +125,7 @@ function addFiles(files: File[]) {
               type="button"
               :class="{ 'is-active': form.priority === item.value }"
               :disabled="saving"
-              @click="form.priority = item.value"
+              @click="emit('update:form', { priority: item.value })"
             >
               {{ item.label }}
             </button>
@@ -131,7 +134,7 @@ function addFiles(files: File[]) {
 
         <div class="case-defect-editor-drawer__field">
           <span class="is-required">严重级别</span>
-          <el-select :suffix-icon="AppSelectChevron" v-model="form.severity" :disabled="saving" placeholder="请选择严重级别">
+          <el-select :suffix-icon="AppSelectChevron" :model-value="form.severity" :disabled="saving" placeholder="请选择严重级别" @update:model-value="emit('update:form', { severity: $event })">
             <el-option
               v-for="item in defectSeverityOptions"
               :key="item.value"
@@ -144,16 +147,17 @@ function addFiles(files: File[]) {
         <div class="case-defect-editor-drawer__field">
           <span class="is-required">处理人</span>
           <AppUserSelect
-            v-model="form.assigneeId"
+            :model-value="form.assigneeId"
             :workspace-code="form.workspaceCode"
             :disabled="saving"
             placeholder="请选择处理人"
+            @update:model-value="emit('update:form', { assigneeId: $event })"
           />
         </div>
 
         <div class="case-defect-editor-drawer__field">
           <span>标签</span>
-          <AppTagInput v-model="form.tags" :disabled="saving" placeholder="输入内容后回车可直接添加标签" />
+          <AppTagInput :model-value="form.tags" :disabled="saving" placeholder="输入内容后回车可直接添加标签" @update:model-value="emit('update:form', { tags: $event })" />
         </div>
       </aside>
     </div>

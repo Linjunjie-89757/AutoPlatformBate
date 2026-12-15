@@ -6,7 +6,7 @@ import { AppSwitch } from '@/shared/ui'
 
 import type { ApiProcessorOption, ApiProcessorPanelRow } from './apiProcessorTypes'
 
-const props = defineProps<{
+defineProps<{
   stage: 'pre' | 'post'
   rows: ApiProcessorPanelRow[]
   activeProcessor: ApiProcessorPanelRow | null

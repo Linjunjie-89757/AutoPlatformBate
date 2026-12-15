@@ -47,11 +47,11 @@ watch(
   },
 )
 
-function toggleCapability(_key: AiCapability) {
+function toggleCapability() {
   ElMessage.info('后台暂不支持连接能力配置持久化')
 }
 
-function toggleUsage(_key: AiUsage) {
+function toggleUsage() {
   ElMessage.info('后台暂不支持 AI 调用用途绑定')
 }
 
@@ -180,7 +180,7 @@ function testConnection() {
                   ? { color: capabilityVisuals[key].color, backgroundColor: capabilityVisuals[key].bg, borderColor: capabilityVisuals[key].color }
                   : undefined"
                 type="button"
-                @click="toggleCapability(key)"
+                @click="toggleCapability"
               >
                 <span><img v-if="form.capabilities.includes(key)" :src="figmaConfigAiIcons.checkbox.checked" alt=""></span>
                 {{ capabilityVisuals[key].label }}
@@ -197,7 +197,7 @@ function testConnection() {
                 class="config-ai-check"
                 :class="{ 'is-checked': form.usages.includes(key) }"
                 type="button"
-                @click="toggleUsage(key)"
+                @click="toggleUsage"
               >
                 <span><img v-if="form.usages.includes(key)" :src="figmaConfigAiIcons.checkbox.checked" alt=""></span>
                 {{ usageLabels[key] }}

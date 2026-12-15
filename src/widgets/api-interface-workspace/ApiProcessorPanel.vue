@@ -38,6 +38,9 @@ const emit = defineEmits<{
   copy: [stage: 'pre' | 'post', index: number]
   remove: [stage: 'pre' | 'post', index: number]
   syncScript: [processor: ApiProcessorPanelRow]
+  updateProcessor: [processor: ApiProcessorPanelRow, patch: Partial<ApiProcessorPanelRow>]
+  updateProcessorExtractItem: [processor: ApiProcessorPanelRow, index: number, patch: Partial<ApiProcessorExtractItemRow>]
+  updateSqlExtractParam: [processor: ApiProcessorPanelRow, index: number, patch: Partial<ApiProcessorSqlExtractParamRow>]
   addSqlExtractParam: [processor: ApiProcessorPanelRow]
   removeSqlExtractParam: [processor: ApiProcessorPanelRow, index: number]
   addExtractItem: [processor: ApiProcessorPanelRow]
@@ -92,6 +95,9 @@ function activeIndex() {
       @copy="emit('copy', stage, activeIndex())"
       @remove="emit('remove', stage, activeIndex())"
       @sync-script="emit('syncScript', $event)"
+      @update-processor="(processor, patch) => emit('updateProcessor', processor, patch)"
+      @update-processor-extract-item="(processor, index, patch) => emit('updateProcessorExtractItem', processor, index, patch)"
+      @update-sql-extract-param="(processor, index, patch) => emit('updateSqlExtractParam', processor, index, patch)"
       @add-sql-extract-param="emit('addSqlExtractParam', $event)"
       @remove-sql-extract-param="(processor, index) => emit('removeSqlExtractParam', processor, index)"
       @add-extract-item="emit('addExtractItem', $event)"

@@ -2,6 +2,7 @@
 import type { ApiDefinitionDetail } from '@/entities/api-automation'
 import { computed, ref, watch } from 'vue'
 import ApiRequestTimeoutInput from './ApiRequestTimeoutInput.vue'
+import type { ApiRequestSettingsPatch } from './apiInterfaceTypes'
 import './styles/api-request-settings-panel.css'
 
 const props = defineProps<{
@@ -9,30 +10,35 @@ const props = defineProps<{
   loading?: boolean
   saving?: boolean
   canEdit?: boolean
-  markDirty: () => void
+}>()
+
+const emit = defineEmits<{
+  'update-request-settings': [settings: ApiRequestSettingsPatch]
 }>()
 
 const disabled = computed(() => props.loading || props.saving || props.canEdit === false)
 const showResetConfirm = ref(false)
-watch(() => props.detail, () => { showResetConfirm.value = false })
+watch(
+  () => props.detail,
+  () => {
+    showResetConfirm.value = false
+  },
+)
 
 function updateTimeout(field: 'connectTimeoutMs' | 'timeoutMs', value: number) {
   if (disabled.value) return
-  props.detail.requestConfig[field] = value
-  props.markDirty()
+  emit('update-request-settings', { [field]: value })
 }
 
 function updateRedirect(event: Event) {
   if (disabled.value) return
-  props.detail.requestConfig.followRedirects = (event.target as HTMLInputElement).checked
-  props.markDirty()
+  emit('update-request-settings', { followRedirects: (event.target as HTMLInputElement).checked })
 }
 
 function resetDefaults() {
   if (disabled.value) return
-  Object.assign(props.detail.requestConfig, { connectTimeoutMs: 30000, timeoutMs: 60000, followRedirects: true })
+  emit('update-request-settings', { connectTimeoutMs: 30000, timeoutMs: 60000, followRedirects: true })
   showResetConfirm.value = false
-  props.markDirty()
 }
 </script>
 

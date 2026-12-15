@@ -152,7 +152,7 @@ const {
               <td>
                 <div class="config-ai-model-cell">
                   <strong>{{ provider.modelName || '-' }}</strong>
-                  <span>{{ getReviewModel(provider) }}</span>
+                  <span>{{ getReviewModel() }}</span>
                 </div>
               </td>
               <td>

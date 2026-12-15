@@ -241,7 +241,7 @@ export function useConfigRunnerManagement() {
     notifyUnsupportedRunnerAction(`删除「${formatRunnerName(row)}」`)
   }
 
-  function toggleRunnerStatus(_row: RunnerNodeSummary) {
+  function toggleRunnerStatus() {
     notifyUnsupportedRunnerAction('启用/禁用 Runner 节点')
   }
 

@@ -47,6 +47,7 @@ const props = withDefaults(
     canDelete?: boolean
   }>(),
   {
+    assigneeOptions: undefined,
     workspaceCode: 'ALL',
     embedded: false,
     canEdit: true,

@@ -34,6 +34,7 @@ const emit = defineEmits<{
   movePriority: [index: number, direction: -1 | 1]
   savePriority: []
   closeLocal: []
+  'update-local-editor': [patch: Partial<LocalVariableEditorForm>]
   syncLocalType: []
   submitLocal: []
   closeDelete: []
@@ -88,14 +89,14 @@ const emit = defineEmits<{
       <section class="figma-env-modal__dialog figma-env-modal__dialog--local-variable">
         <header><h2>{{ localMode === 'create' ? '添加局部变量' : '编辑局部变量' }}</h2><button type="button" @click="emit('closeLocal')"><el-icon><Close /></el-icon></button></header>
         <div class="figma-env-modal__body figma-env-modal__body--local-variable">
-          <label><span>变量名 <b>*</b></span><input v-model="localEditor.name" class="is-mono" type="text" placeholder="例：API_GATEWAY_URL"></label>
-          <label><span>值</span><input v-model="localEditor.value" :type="localEditor.sensitive ? 'password' : 'text'" :placeholder="localEditor.valueType === 'secret' ? '输入后将按敏感变量存储' : ''"></label>
+          <label><span>变量名 <b>*</b></span><input :value="localEditor.name" class="is-mono" type="text" placeholder="例：API_GATEWAY_URL" @input="emit('update-local-editor', { name: ($event.target as HTMLInputElement).value })"></label>
+          <label><span>值</span><input :value="localEditor.value" :type="localEditor.sensitive ? 'password' : 'text'" :placeholder="localEditor.valueType === 'secret' ? '输入后将按敏感变量存储' : ''" @input="emit('update-local-editor', { value: ($event.target as HTMLInputElement).value })"></label>
           <div class="figma-env-modal__row figma-env-modal__row--local-variable">
-            <label><span>类型</span><select class="app-native-select" v-model="localEditor.valueType" @change="emit('syncLocalType')"><option v-for="option in localTypeOptions" :key="option" :value="option">{{ option }}</option></select></label>
-            <div class="figma-env-modal__default"><span>敏感变量</span><AppSwitch v-model="localEditor.sensitive" label="敏感变量" /></div>
+            <label><span>类型</span><select class="app-native-select" :value="localEditor.valueType" @change="emit('update-local-editor', { valueType: ($event.target as HTMLSelectElement).value as LocalVariableEditorForm['valueType'] }); emit('syncLocalType')"><option v-for="option in localTypeOptions" :key="option" :value="option">{{ option }}</option></select></label>
+            <div class="figma-env-modal__default"><span>敏感变量</span><AppSwitch :model-value="localEditor.sensitive" label="敏感变量" @update:model-value="emit('update-local-editor', { sensitive: $event })" /></div>
           </div>
-          <label><span>说明</span><input v-model="localEditor.description" type="text" placeholder="简要描述此变量的用途"></label>
-          <div class="figma-env-modal__local-enabled"><span>是否启用</span><AppSwitch v-model="localEditor.enabled" label="是否启用" /></div>
+          <label><span>说明</span><input :value="localEditor.description" type="text" placeholder="简要描述此变量的用途" @input="emit('update-local-editor', { description: ($event.target as HTMLInputElement).value })"></label>
+          <div class="figma-env-modal__local-enabled"><span>是否启用</span><AppSwitch :model-value="localEditor.enabled" label="是否启用" @update:model-value="emit('update-local-editor', { enabled: $event })" /></div>
         </div>
         <footer><button type="button" @click="emit('closeLocal')">取消</button><button class="is-primary" type="button" :disabled="saving" @click="emit('submitLocal')">保存</button></footer>
       </section>

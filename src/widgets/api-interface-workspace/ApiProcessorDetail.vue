@@ -35,6 +35,9 @@ const emit = defineEmits<{
   copy: []
   remove: []
   syncScript: [processor: ApiProcessorPanelRow]
+  updateProcessor: [processor: ApiProcessorPanelRow, patch: Partial<ApiProcessorPanelRow>]
+  updateProcessorExtractItem: [processor: ApiProcessorPanelRow, index: number, patch: Partial<ApiProcessorExtractItemRow>]
+  updateSqlExtractParam: [processor: ApiProcessorPanelRow, index: number, patch: Partial<ApiProcessorSqlExtractParamRow>]
   addSqlExtractParam: [processor: ApiProcessorPanelRow]
   removeSqlExtractParam: [processor: ApiProcessorPanelRow, index: number]
   addExtractItem: [processor: ApiProcessorPanelRow]
@@ -52,7 +55,7 @@ const bodyRef = ref<HTMLElement | null>(null)
 
 function toggleProcessor() {
   if (!props.activeProcessor) return
-  props.activeProcessor.enabled = !props.activeProcessor.enabled
+  emit('updateProcessor', props.activeProcessor, { enabled: !props.activeProcessor.enabled })
   emit('dirty')
 }
 
@@ -64,8 +67,34 @@ const waitPresets = [500, 1000, 2000, 5000] as const
 
 function setWaitDelay(delayMs: number) {
   if (!props.activeProcessor) return
-  props.activeProcessor.delayMs = delayMs
+  emit('updateProcessor', props.activeProcessor, { delayMs })
   emit('dirty')
+}
+
+function updateProcessorField<K extends keyof ApiProcessorPanelRow>(field: K, value: ApiProcessorPanelRow[K], markDirty = true) {
+  if (!props.activeProcessor) return
+  emit('updateProcessor', props.activeProcessor, { [field]: value } as Partial<ApiProcessorPanelRow>)
+  if (markDirty) emit('dirty')
+}
+
+function updateExtractItem<K extends keyof ApiProcessorExtractItemRow>(index: number, field: K, value: ApiProcessorExtractItemRow[K], syncScript = true) {
+  if (!props.activeProcessor) return
+  emit('updateProcessorExtractItem', props.activeProcessor, index, { [field]: value } as Partial<ApiProcessorExtractItemRow>)
+  if (syncScript) emit('syncScript', props.activeProcessor)
+}
+
+function updateSqlExtractParam<K extends keyof ApiProcessorSqlExtractParamRow>(index: number, field: K, value: ApiProcessorSqlExtractParamRow[K]) {
+  if (!props.activeProcessor) return
+  emit('updateSqlExtractParam', props.activeProcessor, index, { [field]: value } as Partial<ApiProcessorSqlExtractParamRow>)
+  emit('dirty')
+}
+
+function clearScript() {
+  updateProcessorField('script', '')
+}
+
+function formatScript() {
+  updateProcessorField('script', (props.activeProcessor?.script || '').trim())
 }
 
 function updateWaitDelay(event: Event) {
@@ -134,7 +163,7 @@ watch(
       <div class="api-processor-name-row">
         <label class="api-figma-field api-figma-field--fluid">
           <span>处理器名称</span>
-          <el-input v-model="activeProcessor.name" placeholder="处理器名称" @input="emit('dirty')" />
+          <el-input :model-value="activeProcessor.name" placeholder="处理器名称" @update:model-value="updateProcessorField('name', $event)" />
         </label>
         <div class="api-processor-name-actions">
           <button type="button" @click="emit('copy')">复制</button>
@@ -156,12 +185,12 @@ watch(
         <div class="api-processor-script-head">
           <span>脚本内容</span>
           <div class="api-processor-script-actions">
-            <button type="button" @click="activeProcessor.script = ''; emit('dirty')">清空</button>
-            <button type="button" @click="activeProcessor.script = (activeProcessor.script || '').trim(); emit('dirty')">格式化</button>
+            <button type="button" @click="clearScript">清空</button>
+            <button type="button" @click="formatScript">格式化</button>
           </div>
         </div>
         <ApiCodeEditor
-          v-model="activeProcessor.script"
+          :model-value="activeProcessor.script || ''"
           height="258px"
           language="javascript"
           placeholder="请输入 JavaScript 脚本"
@@ -172,6 +201,7 @@ watch(
           :padding-top="12"
           :padding-bottom="12"
           @change="emit('dirty')"
+          @update:model-value="updateProcessorField('script', $event, false)"
         >
           <template #toolbar>
             <CodeXml class="api-processor-script-toolbar-icon" :size="11" aria-hidden="true" />
@@ -193,13 +223,13 @@ watch(
 
       <template v-else-if="activeProcessor.processorType === 'SQL'">
         <div class="api-processor-form-grid">
-          <label><span>数据源</span><div class="api-processor-datasource"><Database :size="13" aria-hidden="true" /><el-select :suffix-icon="AppSelectChevron" v-model="activeProcessor.dataSourceName" filterable clearable allow-create default-first-option placeholder="选择数据库连接" @change="emit('dirty')" /></div></label>
-          <label><span>查询超时 (ms)</span><input v-model.number="activeProcessor.queryTimeout" class="api-processor-sql-timeout" type="number" min="100" max="60000" step="100" @change="emit('dirty')" /></label>
+          <label><span>数据源</span><div class="api-processor-datasource"><Database :size="13" aria-hidden="true" /><el-select :suffix-icon="AppSelectChevron" :model-value="activeProcessor.dataSourceName" filterable clearable allow-create default-first-option placeholder="选择数据库连接" @update:model-value="updateProcessorField('dataSourceName', $event)" /></div></label>
+          <label><span>查询超时 (ms)</span><input :value="activeProcessor.queryTimeout" class="api-processor-sql-timeout" type="number" min="100" max="60000" step="100" @input="updateProcessorField('queryTimeout', ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value), false)" @change="emit('dirty')" /></label>
         </div>
         <div class="api-processor-code-block">
         <div class="api-processor-sql-label"><span>查询语句</span><small>仅支持 SELECT</small></div>
         <ApiCodeEditor
-          v-model="activeProcessor.sql"
+          :model-value="activeProcessor.sql || ''"
           height="158px"
           language="sql"
           placeholder="请输入 SQL 语句"
@@ -210,6 +240,7 @@ watch(
           :padding-top="12"
           :padding-bottom="12"
           @change="emit('syncScript', activeProcessor)"
+          @update:model-value="updateProcessorField('sql', $event, false)"
         >
           <template #toolbar>
             <Database class="api-processor-sql-toolbar-icon" :size="11" aria-hidden="true" />
@@ -228,8 +259,8 @@ watch(
             <span>操作</span>
           </div>
           <div v-for="(param, sqlParamIndex) in normalizeSqlExtractParams(activeProcessor.extractParams)" :key="`${activeProcessor.id}-sql-${sqlParamIndex}`" class="api-sql-extract-table__row">
-            <input v-model="param.value" class="api-sql-extract-native-input api-sql-extract-input--column" placeholder="e.g. token" @input="emit('dirty')" />
-            <input v-model="param.key" class="api-sql-extract-native-input api-sql-extract-input--variable" placeholder="变量名" @input="emit('dirty')" />
+            <input :value="param.value" class="api-sql-extract-native-input api-sql-extract-input--column" placeholder="e.g. token" @input="updateSqlExtractParam(sqlParamIndex, 'value', ($event.target as HTMLInputElement).value)" />
+            <input :value="param.key" class="api-sql-extract-native-input api-sql-extract-input--variable" placeholder="变量名" @input="updateSqlExtractParam(sqlParamIndex, 'key', ($event.target as HTMLInputElement).value)" />
             <button type="button" class="api-row-remove api-sql-extract-table__delete" aria-label="删除" title="删除" @click="emit('removeSqlExtractParam', activeProcessor, sqlParamIndex)"><el-icon><Delete /></el-icon></button>
           </div>
           <button type="button" class="api-processor-table-add" @click="emit('addSqlExtractParam', activeProcessor)">
@@ -239,7 +270,7 @@ watch(
         </div>
         <label class="api-figma-field api-processor-sql-result">
           <span>完整结果变量（选填）</span>
-          <el-input v-model="activeProcessor.resultVariable" placeholder="将查询结果数组整体存入此变量" @input="emit('dirty')" />
+          <el-input :model-value="activeProcessor.resultVariable" placeholder="将查询结果数组整体存入此变量" @update:model-value="updateProcessorField('resultVariable', $event)" />
         </label>
       </template>
 
@@ -255,12 +286,12 @@ watch(
                 <Layers :size="22" aria-hidden="true" /><span>暂无提取项</span>
               </div>
               <div v-for="(item, extractIndex) in normalizeProcessorExtractItems(activeProcessor.extractors, activeProcessor)" :key="item.id || extractIndex" class="api-processor-extract-row">
-                <el-input v-model="item.variableName" placeholder="例如 token" @input="emit('syncScript', activeProcessor)" />
-                <el-input v-model="item.description" placeholder="可选" @input="emit('syncScript', activeProcessor)" />
-                <el-select :suffix-icon="AppSelectChevron" v-model="item.variableType" @change="emit('syncScript', activeProcessor)"><el-option v-for="option in extractVariableTypeOptions" :key="option.value" :label="option.label" :value="option.value" /></el-select>
-                <el-select :suffix-icon="AppSelectChevron" v-model="item.extractType" @change="emit('extractTypeChange', activeProcessor, item)"><el-option v-for="option in extractTypeOptions" :key="option.value" :label="option.label" :value="option.value" /></el-select>
-                <el-select :suffix-icon="AppSelectChevron" v-model="item.extractScope" :disabled="item.extractType !== 'REGEX'" @change="emit('extractScopeChange', activeProcessor, item)"><el-option v-for="option in processorExtractScopeOptions(item)" :key="option.value" :label="option.label" :value="option.value" /></el-select>
-                <el-input v-model="item.expression" :placeholder="processorExtractExpressionPlaceholder(item)" @input="emit('syncScript', activeProcessor)">
+                <el-input :model-value="item.variableName" placeholder="例如 token" @update:model-value="updateExtractItem(extractIndex, 'variableName', $event)" />
+                <el-input :model-value="item.description" placeholder="可选" @update:model-value="updateExtractItem(extractIndex, 'description', $event)" />
+                <el-select :suffix-icon="AppSelectChevron" :model-value="item.variableType" @update:model-value="updateExtractItem(extractIndex, 'variableType', $event)"><el-option v-for="option in extractVariableTypeOptions" :key="option.value" :label="option.label" :value="option.value" /></el-select>
+                <el-select :suffix-icon="AppSelectChevron" :model-value="item.extractType" @update:model-value="updateExtractItem(extractIndex, 'extractType', $event, false)" @change="emit('extractTypeChange', activeProcessor, item)"><el-option v-for="option in extractTypeOptions" :key="option.value" :label="option.label" :value="option.value" /></el-select>
+                <el-select :suffix-icon="AppSelectChevron" :model-value="item.extractScope" :disabled="item.extractType !== 'REGEX'" @update:model-value="updateExtractItem(extractIndex, 'extractScope', $event, false)" @change="emit('extractScopeChange', activeProcessor, item)"><el-option v-for="option in processorExtractScopeOptions(item)" :key="option.value" :label="option.label" :value="option.value" /></el-select>
+                <el-input :model-value="item.expression" :placeholder="processorExtractExpressionPlaceholder(item)" @update:model-value="updateExtractItem(extractIndex, 'expression', $event)">
                   <template #suffix>
                     <button type="button" :class="['api-fast-extraction-suffix-button', { 'is-disabled': !hasLatestResponseBody }]" :disabled="!hasLatestResponseBody" :title="fastExtractionTitle" @click.stop="emit('openFastExtraction', activeProcessor, item)">
                       <Sparkles :size="11" aria-hidden="true" />
@@ -283,25 +314,25 @@ watch(
                       <div class="api-processor-extract-more-title">高级设置</div>
                       <div class="api-processor-extract-more-group">
                         <div class="api-processor-extract-more-label">结果匹配规则</div>
-                        <el-radio-group v-model="item.resultMatchingRule" size="small" @change="emit('syncScript', activeProcessor)">
+                        <el-radio-group :model-value="item.resultMatchingRule" size="small" @update:model-value="updateExtractItem(extractIndex, 'resultMatchingRule', $event)">
                           <el-radio value="RANDOM">随机</el-radio>
                           <el-radio value="SPECIFIC">指定</el-radio>
                           <el-radio value="ALL">全部</el-radio>
                         </el-radio-group>
                         <div v-if="showProcessorExtractSpecificIndex(item)" class="api-processor-extract-more-index">
-                          <input v-model.number="item.resultMatchingRuleNum" type="number" min="1" @change="emit('syncScript', activeProcessor)" />
+                          <input :value="item.resultMatchingRuleNum" type="number" min="1" @input="updateExtractItem(extractIndex, 'resultMatchingRuleNum', ($event.target as HTMLInputElement).value === '' ? null : Number(($event.target as HTMLInputElement).value), false)" @change="emit('syncScript', activeProcessor)" />
                         </div>
                       </div>
                       <label v-if="showProcessorExtractRegexSettings(item)" class="api-processor-extract-more-select">
                         <span>Regex 分组</span>
-                        <select class="app-native-select" v-model="item.expressionMatchingRule" @change="emit('syncScript', activeProcessor)">
+                        <select class="app-native-select" :value="item.expressionMatchingRule" @change="updateExtractItem(extractIndex, 'expressionMatchingRule', ($event.target as HTMLSelectElement).value)">
                           <option value="EXPRESSION">整段匹配</option>
                           <option value="GROUP">分组 1</option>
                         </select>
                       </label>
                       <label v-if="showProcessorExtractXpathSettings(item)" class="api-processor-extract-more-select">
                         <span>内容格式</span>
-                        <select class="app-native-select" v-model="item.responseFormat" @change="emit('syncScript', activeProcessor)">
+                        <select class="app-native-select" :value="item.responseFormat" @change="updateExtractItem(extractIndex, 'responseFormat', ($event.target as HTMLSelectElement).value)">
                           <option value="XML">XML</option>
                           <option value="HTML">HTML</option>
                         </select>
@@ -350,7 +381,7 @@ watch(
 
       <label class="api-figma-field">
         <span>说明（选填）</span>
-        <el-input v-model="activeProcessor.description" :placeholder="descriptionPlaceholder" @input="emit('dirty')" />
+        <el-input :model-value="activeProcessor.description" :placeholder="descriptionPlaceholder" @update:model-value="updateProcessorField('description', $event)" />
       </label>
       </div>
     </template>

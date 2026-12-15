@@ -43,7 +43,7 @@ export function getDefectTransitionOptions(status?: string | null) {
   return status ? (transitionOptions[status] ?? []) : []
 }
 
-export function createDefaultTransitionForm(_item?: DefectSummaryItem | null): DefectTransitionForm {
+export function createDefaultTransitionForm(): DefectTransitionForm {
   return {
     assigneeId: '',
     toStatus: '',

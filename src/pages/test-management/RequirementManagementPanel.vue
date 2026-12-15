@@ -769,13 +769,15 @@ const openCasePicker = async () => {
 
 const toggleDirectory = (id: string) => {
   const next = new Set(expandedDirectoryIds.value)
-  next.has(id) ? next.delete(id) : next.add(id)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
   expandedDirectoryIds.value = next
 }
 
 const togglePickerCase = (id: string) => {
   const next = new Set(pickerChecked.value)
-  next.has(id) ? next.delete(id) : next.add(id)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
   pickerChecked.value = next
 }
 

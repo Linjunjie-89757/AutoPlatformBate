@@ -4,7 +4,7 @@ import ApiRequestAuthPanel from './ApiRequestAuthPanel.vue'
 import ApiRequestBodyPanel from './ApiRequestBodyPanel.vue'
 import ApiRequestSettingsPanel from './ApiRequestSettingsPanel.vue'
 import type { ApiKeyValueInput, ApiRequestBodyInput, ApiSchemaFieldInput } from '@/entities/api-automation'
-import type { ApiBodyLanguage, BodyJsonViewMode, BodyType } from './apiInterfaceTypes'
+import type { ApiBodyLanguage, ApiRequestAuthConfig, ApiRequestSettingsPatch, BodyJsonViewMode, BodyType } from './apiInterfaceTypes'
 import type { EditorTab } from './lib/useApiRequestEditor'
 import type { BatchAddTarget } from './lib/apiBatchAdd'
 
@@ -41,6 +41,11 @@ defineProps<{
   clearFormFile: (row: ApiKeyValueInput) => void
   handleBinaryFileChange: (event: Event) => void | Promise<void>
   clearBinaryFile: () => void
+}>()
+
+const emit = defineEmits<{
+  'update-request-settings': [settings: ApiRequestSettingsPatch]
+  'update-request-auth': [authConfig: ApiRequestAuthConfig]
 }>()
 
 const activeBodyRawText = defineModel<string>('activeBodyRawText', { default: '' })
@@ -125,7 +130,7 @@ const bodyJsonViewMode = defineModel<BodyJsonViewMode>('bodyJsonViewMode', { def
   <ApiRequestAuthPanel
     v-else-if="activeEditor.activeTab === 'auth'"
     :detail="activeEditor.detail"
-    :mark-dirty="markDirty"
+    @update-request-auth="emit('update-request-auth', $event)"
   />
 
   <ApiRequestSettingsPanel
@@ -134,6 +139,6 @@ const bodyJsonViewMode = defineModel<BodyJsonViewMode>('bodyJsonViewMode', { def
     :loading="activeEditor.loading"
     :saving="saving"
     :can-edit="canEdit"
-    :mark-dirty="markDirty"
+    @update-request-settings="emit('update-request-settings', $event)"
   />
 </template>

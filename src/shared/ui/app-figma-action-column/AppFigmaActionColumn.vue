@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   label: '操作',
   scrollShadow: false,
+  width: undefined,
   buttonSize: 24.5,
   iconSize: 13,
   actionGap: 0,

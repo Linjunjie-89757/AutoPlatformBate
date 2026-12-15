@@ -602,6 +602,10 @@ function resetDefectForm(row: CaseDetail) {
   clearInlineDefectImages()
 }
 
+function updateDefectForm(patch: Partial<DefectForm>) {
+  Object.assign(defectForm, patch)
+}
+
 function findInlineDefectImageBySrc(src: string) {
   return inlineDefectImages.value.find(item => item.src === src) || null
 }
@@ -1706,6 +1710,7 @@ onBeforeUnmount(() => {
     :saving="defectSaving"
     :can-submit="canSubmitDefect"
     :pending-files="pendingDefectFiles"
+    @update:form="updateDefectForm"
     @submit="submitCreateDefect(false)"
     @submit-and-continue="submitCreateDefect(true)"
     @add-files="addPendingDefectFiles"

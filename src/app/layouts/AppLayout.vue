@@ -478,16 +478,16 @@ onBeforeUnmount(() => {
       </nav>
 
       <main class="app-layout__main">
-        <RouterView v-slot="{ Component, route: viewRoute }">
+        <RouterView v-slot="{ Component: routerViewComponent, route: viewRoute }">
           <KeepAlive v-if="viewRoute.meta.keepAlivePage === true" :max="routeViewCacheLimit">
             <component
-              :is="Component"
+              :is="routerViewComponent"
               :key="String(viewRoute.name)"
             />
           </KeepAlive>
           <component
             v-else
-            :is="Component"
+            :is="routerViewComponent"
             :key="viewRoute.fullPath"
           />
         </RouterView>

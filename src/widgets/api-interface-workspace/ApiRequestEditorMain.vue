@@ -20,7 +20,18 @@ import type {
   ApiRequestProcessorSqlExtractParam,
   ApiSchemaFieldInput,
 } from '@/entities/api-automation'
-import type { ApiRequestContentTabItem, ApiServiceOption, ApiBodyLanguage, BodyJsonViewMode, BodyType, DefinitionSchemaViewMode, RequestContentTab, ResponseTab } from './apiInterfaceTypes'
+import type {
+  ApiBodyLanguage,
+  ApiRequestContentTabItem,
+  ApiRequestSettingsPatch,
+  ApiRequestAuthConfig,
+  ApiServiceOption,
+  BodyJsonViewMode,
+  BodyType,
+  DefinitionSchemaViewMode,
+  RequestContentTab,
+  ResponseTab,
+} from './apiInterfaceTypes'
 import type { ApiAssertionConfig, ApiAssertionGroupConfig, ApiAssertionItemConfig } from './lib/useApiAssertionWorkspace'
 import type { ApiExtractorConfig } from './lib/useApiExtractorWorkspace'
 import type { DefinitionResponseSchemaGroup, DefinitionSchemaGroup } from './lib/useApiBodySchemaWorkspace'
@@ -38,6 +49,8 @@ const emit = defineEmits<{
   'update:responseCollapsed': [collapsed: boolean]
   'update:method': [method: string]
   'update:path': [path: string]
+  'update-request-settings': [settings: ApiRequestSettingsPatch]
+  'update-request-auth': [authConfig: ApiRequestAuthConfig]
 }>()
 
 defineProps<{
@@ -187,6 +200,9 @@ defineProps<{
   copyProcessor: (stage: RequestProcessorStage, index: number) => void
   removeProcessor: (stage: RequestProcessorStage, index: number) => void
   syncProcessorScript: (processor: ApiProcessorPanelRow) => void
+  updateProcessor: (processor: ApiProcessorPanelRow, patch: Partial<ApiProcessorPanelRow>) => void
+  updateProcessorExtractItem: (processor: ApiProcessorPanelRow, index: number, patch: Partial<ApiRequestProcessorExtractItem>) => void
+  updateSqlExtractParam: (processor: ApiProcessorPanelRow, index: number, patch: Partial<ApiRequestProcessorSqlExtractParam>) => void
   addSqlExtractParam: (processor: ApiProcessorPanelRow) => void
   removeSqlExtractParam: (processor: ApiProcessorPanelRow, index: number) => void
   addProcessorExtractItem: (processor: ApiProcessorPanelRow) => void
@@ -252,7 +268,7 @@ const activeDefinitionResponseCode = defineModel<string>('activeDefinitionRespon
     v-if="activeEditor.loading && activeEditor.activeTab === 'settings'"
     :detail="activeEditor.detail"
     loading
-    :mark-dirty="markDirty"
+    @update-request-settings="emit('update-request-settings', $event)"
   />
   <div v-else-if="activeEditor.loading && activeEditor.activeTab !== 'cases'" class="api-editor-loading">
     <div class="api-editor-loading__title">正在加载接口详情</div>
@@ -302,6 +318,8 @@ const activeDefinitionResponseCode = defineModel<string>('activeDefinitionRespon
       :clear-form-file="clearFormFile"
       :handle-binary-file-change="handleBinaryFileChange"
       :clear-binary-file="clearBinaryFile"
+      @update-request-settings="emit('update-request-settings', $event)"
+      @update-request-auth="emit('update-request-auth', $event)"
     />
 
     <template v-else-if="activeEditor.activeTab === 'cases'">
@@ -429,6 +447,9 @@ const activeDefinitionResponseCode = defineModel<string>('activeDefinitionRespon
         @copy="copyProcessor"
         @remove="removeProcessor"
         @sync-script="syncProcessorScript"
+        @update-processor="updateProcessor"
+        @update-processor-extract-item="updateProcessorExtractItem"
+        @update-sql-extract-param="updateSqlExtractParam"
         @add-sql-extract-param="addSqlExtractParam"
         @remove-sql-extract-param="removeSqlExtractParam"
         @add-extract-item="addProcessorExtractItem"

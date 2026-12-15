@@ -20,7 +20,8 @@ const activeTabName = computed(() => {
 })
 
 const tabQuery = computed(() => {
-  const { source: _source, ...query } = route.query
+  const query = { ...route.query }
+  delete query.source
   return query
 })
 </script>

@@ -14,6 +14,13 @@ dist-ssr
 
 # Local review and generated output
 output/
+output-*.png
+
+# Temporary verification artifacts
+*.tmp
+*.tmp.*
+.tmp/
+.tmp-*/
 
 # Playwright CLI artifacts
 .playwright-cli/
@@ -39,6 +46,11 @@ server/data/
 server/*.log
 server/*.out.log
 server/*.err.log
+
+# Deployment secrets
+.env
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*

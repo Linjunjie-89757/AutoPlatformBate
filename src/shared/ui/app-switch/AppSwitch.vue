@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   size: 'compact',
   tone: 'primary',
+  activeColor: undefined,
   disabled: false,
   loading: false,
 })

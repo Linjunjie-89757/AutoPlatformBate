@@ -319,7 +319,48 @@ export interface LocalRunnerValidationProgress {
   batchFailed: number
 }
 
-export function normalizeRunnerHealth(payload: any): LocalRunnerHealthView {
+interface RunnerHealthPayload {
+  success?: boolean
+  runner?: { version?: string }
+  playwright?: { available?: boolean }
+  browsers?: { chromium?: { installed?: boolean } }
+  capabilities?: unknown
+  diagnostics?: unknown
+  session?: {
+    currentUrl?: string
+    pageTitle?: string
+    pageAlive?: boolean
+    sessionId?: string
+    openedAt?: string
+    boundTaskId?: string | number | null
+    boundAt?: string
+    lastActiveAt?: string
+    authStateExists?: boolean
+    authSavedAt?: string
+    expiresAt?: string
+    ttlMinutes?: number
+    remainingSeconds?: number
+    expired?: boolean
+  } | null
+}
+
+interface RunnerCapabilityPayload {
+  key?: unknown
+  label?: unknown
+  enabled?: unknown
+  description?: unknown
+}
+
+interface RunnerDiagnosticsPayload {
+  startCommand?: unknown
+  installChromiumCommand?: unknown
+  sessionTtlMinutes?: unknown
+  validationLocatorLimit?: unknown
+  validationScreenshotLimit?: unknown
+}
+
+export function normalizeRunnerHealth(payload: RunnerHealthPayload): LocalRunnerHealthView {
+  const session = payload.session
   return {
     online: Boolean(payload?.success),
     runnerVersion: String(payload?.runner?.version || '-'),
@@ -332,16 +373,16 @@ export function normalizeRunnerHealth(payload: any): LocalRunnerHealthView {
     pageAlive: Boolean(payload?.session?.pageAlive),
     sessionId: payload?.session?.sessionId || null,
     openedAt: payload?.session?.openedAt || null,
-    boundTaskId: payload?.session?.boundTaskId === null || payload?.session?.boundTaskId === undefined
-      ? null
-      : String(payload.session.boundTaskId),
+    boundTaskId: session && session.boundTaskId !== null && session.boundTaskId !== undefined
+      ? String(session.boundTaskId)
+      : null,
     boundAt: payload?.session?.boundAt || null,
     lastActiveAt: payload?.session?.lastActiveAt || null,
     authStateExists: Boolean(payload?.session?.authStateExists),
     authSavedAt: payload?.session?.authSavedAt || null,
     expiresAt: payload?.session?.expiresAt || null,
-    ttlMinutes: Number.isFinite(Number(payload?.session?.ttlMinutes)) ? Number(payload.session.ttlMinutes) : null,
-    remainingSeconds: Number.isFinite(Number(payload?.session?.remainingSeconds)) ? Number(payload.session.remainingSeconds) : null,
+    ttlMinutes: Number.isFinite(Number(session?.ttlMinutes)) ? Number(session?.ttlMinutes) : null,
+    remainingSeconds: Number.isFinite(Number(session?.remainingSeconds)) ? Number(session?.remainingSeconds) : null,
     expired: Boolean(payload?.session?.expired),
   }
 }
@@ -351,24 +392,40 @@ function normalizeRunnerCapabilities(value: unknown): LocalRunnerCapabilityView[
     return []
   }
   return value
-    .filter(item => item && typeof item === 'object')
-    .map((item: any) => ({
+    .filter(isRunnerCapabilityPayload)
+    .map(item => ({
       key: String(item.key || ''),
       label: String(item.label || item.key || '能力'),
       enabled: item.enabled !== false,
-      description: item.description || null,
+      description: typeof item.description === 'string' ? item.description : null,
     }))
     .filter(item => item.key)
 }
 
-function normalizeRunnerDiagnostics(value: any): LocalRunnerDiagnosticsView {
+function normalizeRunnerDiagnostics(value: unknown): LocalRunnerDiagnosticsView {
+  const diagnostics = isRunnerDiagnosticsPayload(value) ? value : {}
   return {
-    startCommand: value?.startCommand || LOCAL_RUNNER_START_COMMAND,
-    installChromiumCommand: value?.installChromiumCommand || LOCAL_RUNNER_INSTALL_CHROMIUM_COMMAND,
-    sessionTtlMinutes: Number.isFinite(Number(value?.sessionTtlMinutes)) ? Number(value.sessionTtlMinutes) : null,
-    validationLocatorLimit: Number.isFinite(Number(value?.validationLocatorLimit)) ? Number(value.validationLocatorLimit) : null,
-    validationScreenshotLimit: Number.isFinite(Number(value?.validationScreenshotLimit)) ? Number(value.validationScreenshotLimit) : null,
+    startCommand: typeof diagnostics.startCommand === 'string' ? diagnostics.startCommand : LOCAL_RUNNER_START_COMMAND,
+    installChromiumCommand: typeof diagnostics.installChromiumCommand === 'string'
+      ? diagnostics.installChromiumCommand
+      : LOCAL_RUNNER_INSTALL_CHROMIUM_COMMAND,
+    sessionTtlMinutes: toFiniteNumber(diagnostics.sessionTtlMinutes),
+    validationLocatorLimit: toFiniteNumber(diagnostics.validationLocatorLimit),
+    validationScreenshotLimit: toFiniteNumber(diagnostics.validationScreenshotLimit),
   }
+}
+
+function isRunnerCapabilityPayload(value: unknown): value is RunnerCapabilityPayload {
+  return typeof value === 'object' && value !== null
+}
+
+function isRunnerDiagnosticsPayload(value: unknown): value is RunnerDiagnosticsPayload {
+  return typeof value === 'object' && value !== null
+}
+
+function toFiniteNumber(value: unknown): number | null {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
 }
 
 export function buildLocalRunnerStatusView(input: {
@@ -494,7 +551,7 @@ export function buildLocalRunnerStatusView(input: {
 }
 
 export async function checkLocalRunnerHealth() {
-  const payload = await requestLocalRunner('/health')
+  const payload = await requestLocalRunner<RunnerHealthPayload>('/health')
   return normalizeRunnerHealth(payload)
 }
 
@@ -641,7 +698,7 @@ export async function bindLocalRunnerSession(payload: LocalRunnerBindPayload) {
 }
 
 export async function getLocalRunnerHeartbeat() {
-  const payload = await requestLocalRunner('/session/heartbeat')
+  const payload = await requestLocalRunner<RunnerHealthPayload>('/session/heartbeat')
   return normalizeRunnerHealth(payload)
 }
 
@@ -815,7 +872,7 @@ function formatLocatorTypeForReason(locatorType: WebUiLocatorType) {
   return locatorType
 }
 
-async function requestLocalRunner<T = any>(
+async function requestLocalRunner<T = unknown>(
   path: string,
   options: {
     method?: 'GET' | 'POST'
@@ -837,21 +894,26 @@ async function requestLocalRunner<T = any>(
     })
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      throw new Error(`本地 Runner 请求超时，请确认 ${LOCAL_RUNNER_BASE_URL} 正常响应`)
+      throw new Error(`本地 Runner 请求超时，请确认 ${LOCAL_RUNNER_BASE_URL} 正常响应`, { cause: error })
     }
-    throw new Error(`本地 Runner 未连接，请先启动 Runner：${LOCAL_RUNNER_START_COMMAND}`)
+    throw new Error(`本地 Runner 未连接，请先启动 Runner：${LOCAL_RUNNER_START_COMMAND}`, { cause: error })
   } finally {
     if (timeoutId !== null) {
       globalThis.clearTimeout(timeoutId)
     }
   }
 
-  const payload = await response.json().catch(() => null)
-  if (!response.ok || payload?.success === false) {
-    throw new Error(payload?.message || '本地 Runner 请求失败')
+  const payload: unknown = await response.json().catch(() => null)
+  if (!response.ok || (isObject(payload) && payload.success === false)) {
+    const message = isObject(payload) && typeof payload.message === 'string' ? payload.message : '本地 Runner 请求失败'
+    throw new Error(message)
   }
 
   return payload as T
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
 }
 
 function normalizeLocatorType(value?: string | null): WebUiLocatorType {

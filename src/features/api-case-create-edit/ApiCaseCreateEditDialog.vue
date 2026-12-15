@@ -560,13 +560,13 @@ watch(
           <div v-else-if="activeTab === 'body'" class="api-case-editor-panel api-case-body-editor-panel">
             <div class="ms-like-body-type-row">
               <button
-                v-for="mode in BODY_MODES"
-                :key="mode.value"
+                v-for="bodyMode in BODY_MODES"
+                :key="bodyMode.value"
                 type="button"
-                :class="['ms-like-body-chip', { active: requestConfig.body.type === mode.value }]"
-                @click="setBodyType(mode.value)"
+                :class="['ms-like-body-chip', { active: requestConfig.body.type === bodyMode.value }]"
+                @click="setBodyType(bodyMode.value)"
               >
-                {{ mode.label }}
+                {{ bodyMode.label }}
               </button>
             </div>
 

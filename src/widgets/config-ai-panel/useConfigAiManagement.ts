@@ -274,7 +274,7 @@ export function useConfigAiManagement(workspaceCode: Readonly<Ref<string>>) {
     modelProvider.value = provider
   }
 
-  function getReviewModel(_provider: AiProviderConnectionItem) {
+  function getReviewModel() {
     return '—'
   }
 

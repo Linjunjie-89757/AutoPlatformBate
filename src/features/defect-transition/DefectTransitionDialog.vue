@@ -40,7 +40,7 @@ const targetStatusOptions = computed(() => getDefectTransitionOptions(props.defe
 const selectedTargetOption = computed(() => targetStatusOptions.value.find(item => item.value === form.toStatus) ?? null)
 const needsAssignee = computed(() => form.toStatus === 'ASSIGNED' || form.toStatus === 'IN_PROGRESS')
 function resetForm() {
-  Object.assign(form, createDefaultTransitionForm(props.defectItem))
+  Object.assign(form, createDefaultTransitionForm())
   formError.message = ''
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import {
   apiAutomationApi,
   type ApiDefinitionCaseDetail,
@@ -14,7 +14,17 @@ import { getRequestErrorMessage } from '@/shared/api/error'
 
 import ApiCaseDetailDrawer from './ApiCaseDetailDrawer.vue'
 import ApiCaseDetailDrawerContent from './ApiCaseDetailDrawerContent.vue'
-import type { ApiBodyLanguage, BodyType, RawBodyType } from './apiInterfaceTypes'
+import type {
+  ApiBodyLanguage,
+  ApiCaseDetailRequestTab,
+  ApiCaseDetailResponseTab,
+  ApiCaseDrawerTab,
+  ApiCaseHistoryRequestTab,
+  ApiCaseHistoryResponseTab,
+  ApiCaseHistoryView,
+  BodyType,
+  RawBodyType,
+} from './apiInterfaceTypes'
 import {
   actualRequestPreviewFromConfig,
   assertionRunResultPresentation,
@@ -24,11 +34,6 @@ import {
   pickPreferredRunStep,
   runStepDebugError,
 } from './lib/apiRunPreview'
-
-type ApiCaseDrawerTab = 'detail' | 'history' | 'changes'
-type ApiCaseDetailRequestTab = 'headers' | 'body' | 'params' | 'auth' | 'pre' | 'post' | 'tests' | 'settings'
-type ApiCaseHistoryView = 'list' | 'detail'
-type ApiCaseHistoryResponseTab = 'body' | 'headers' | 'console' | 'actualRequest' | 'assertions'
 
 const CASE_RUN_HISTORY_LIMIT = 10
 const CASE_RUN_HISTORY_TABLE_HEADER_HEIGHT = 40
@@ -62,9 +67,9 @@ const props = defineProps<{
 const caseDetailDrawerVisible = ref(false)
 const caseDetailDrawerTab = ref<ApiCaseDrawerTab>('detail')
 const caseDetailRequestTab = ref<ApiCaseDetailRequestTab>('headers')
-const caseDetailResponseTab = ref<ApiCaseHistoryResponseTab>('body')
+const caseDetailResponseTab = ref<ApiCaseDetailResponseTab>('body')
 const caseHistoryView = ref<ApiCaseHistoryView>('list')
-const caseHistoryRequestTab = ref<'header' | 'body'>('header')
+const caseHistoryRequestTab = ref<ApiCaseHistoryRequestTab>('header')
 const caseHistoryResponseTab = ref<ApiCaseHistoryResponseTab>('body')
 const viewingCaseItem = ref<ApiDefinitionCaseItem | null>(null)
 const viewingCaseDetail = ref<ApiDefinitionCaseDetail | null>(null)
@@ -77,6 +82,15 @@ const selectedCaseRunHistoryId = ref<number | null>(null)
 const selectedCaseRunHistoryDetail = ref<ApiRunHistoryDetail | null>(null)
 const caseRunHistoryDetailLoading = ref(false)
 const caseRunHistoryDetailErrorMessage = ref('')
+let caseOpenVersion = 0
+let caseRunHistoryListVersion = 0
+let caseRunHistoryDetailVersion = 0
+
+function invalidateCaseDetailRequests() {
+  caseOpenVersion += 1
+  caseRunHistoryListVersion += 1
+  caseRunHistoryDetailVersion += 1
+}
 
 function resolveCaseItemWorkspaceCode(item?: ApiDefinitionCaseItem | null) {
   return (
@@ -94,21 +108,25 @@ function latestCaseRunHistories(items: ApiRunHistoryItem[]) {
     .slice(0, CASE_RUN_HISTORY_LIMIT)
 }
 
-async function loadViewingCaseDetail(caseId: number, workspaceCode = resolveCaseItemWorkspaceCode()) {
+async function loadViewingCaseDetail(caseId: number, workspaceCode: string, caseVersion: number) {
   viewingCaseDetailLoading.value = true
   viewingCaseDetailErrorMessage.value = ''
   try {
     const detail = await apiAutomationApi.getCaseDetail(workspaceCode, caseId)
+    if (caseVersion !== caseOpenVersion) return
     viewingCaseDetail.value = detail
     caseDetailRequestTab.value = props.pickCaseDetailDefaultRequestTab(detail)
   } catch (error) {
+    if (caseVersion !== caseOpenVersion) return
     viewingCaseDetailErrorMessage.value = getRequestErrorMessage(error)
   } finally {
-    viewingCaseDetailLoading.value = false
+    if (caseVersion === caseOpenVersion) viewingCaseDetailLoading.value = false
   }
 }
 
-async function loadCaseRunHistories(caseId: number, workspaceCode = resolveCaseItemWorkspaceCode()) {
+async function loadCaseRunHistories(caseId: number, workspaceCode: string, caseVersion: number) {
+  const listVersion = ++caseRunHistoryListVersion
+  const selectionVersion = caseRunHistoryDetailVersion
   caseRunHistoryLoading.value = true
   caseRunHistoryErrorMessage.value = ''
   try {
@@ -116,29 +134,44 @@ async function loadCaseRunHistories(caseId: number, workspaceCode = resolveCaseI
       pageNo: 1,
       pageSize: CASE_RUN_HISTORY_LIMIT,
     })
+    if (caseVersion !== caseOpenVersion || listVersion !== caseRunHistoryListVersion) return
     caseRunHistories.value = latestCaseRunHistories(page.items)
-    caseHistoryView.value = 'list'
-    selectedCaseRunHistoryId.value = null
-    selectedCaseRunHistoryDetail.value = null
-    caseRunHistoryDetailErrorMessage.value = ''
+    if (selectionVersion === caseRunHistoryDetailVersion) {
+      caseRunHistoryDetailVersion += 1
+      caseHistoryView.value = 'list'
+      selectedCaseRunHistoryId.value = null
+      selectedCaseRunHistoryDetail.value = null
+      caseRunHistoryDetailLoading.value = false
+      caseRunHistoryDetailErrorMessage.value = ''
+    }
   } catch (error) {
+    if (caseVersion !== caseOpenVersion || listVersion !== caseRunHistoryListVersion) return
     caseRunHistoryErrorMessage.value = getRequestErrorMessage(error)
   } finally {
-    caseRunHistoryLoading.value = false
+    if (caseVersion === caseOpenVersion && listVersion === caseRunHistoryListVersion) {
+      caseRunHistoryLoading.value = false
+    }
   }
 }
 
 async function openCaseRunHistoryDetail(item: ApiRunHistoryItem) {
+  const caseVersion = caseOpenVersion
+  const detailVersion = ++caseRunHistoryDetailVersion
   selectedCaseRunHistoryId.value = item.id
   selectedCaseRunHistoryDetail.value = null
   caseRunHistoryDetailErrorMessage.value = ''
   caseRunHistoryDetailLoading.value = true
   try {
-    selectedCaseRunHistoryDetail.value = await apiAutomationApi.getCaseRunHistoryDetail(resolveCaseItemWorkspaceCode(), item.id)
+    const detail = await apiAutomationApi.getCaseRunHistoryDetail(resolveCaseItemWorkspaceCode(), item.id)
+    if (caseVersion !== caseOpenVersion || detailVersion !== caseRunHistoryDetailVersion) return
+    selectedCaseRunHistoryDetail.value = detail
   } catch (error) {
+    if (caseVersion !== caseOpenVersion || detailVersion !== caseRunHistoryDetailVersion) return
     caseRunHistoryDetailErrorMessage.value = getRequestErrorMessage(error)
   } finally {
-    caseRunHistoryDetailLoading.value = false
+    if (caseVersion === caseOpenVersion && detailVersion === caseRunHistoryDetailVersion) {
+      caseRunHistoryDetailLoading.value = false
+    }
   }
 }
 
@@ -148,10 +181,14 @@ async function openCaseRunHistorySecondaryDetail(item: ApiRunHistoryItem) {
 }
 
 function backToCaseRunHistoryList() {
+  caseRunHistoryDetailVersion += 1
+  caseRunHistoryDetailLoading.value = false
   caseHistoryView.value = 'list'
 }
 
 async function open(item: ApiDefinitionCaseItem) {
+  invalidateCaseDetailRequests()
+  const caseVersion = caseOpenVersion
   viewingCaseItem.value = item
   viewingCaseDetail.value = null
   viewingCaseDetailErrorMessage.value = ''
@@ -159,6 +196,7 @@ async function open(item: ApiDefinitionCaseItem) {
   caseRunHistoryErrorMessage.value = ''
   selectedCaseRunHistoryId.value = null
   selectedCaseRunHistoryDetail.value = null
+  caseRunHistoryDetailLoading.value = false
   caseRunHistoryDetailErrorMessage.value = ''
   caseDetailDrawerTab.value = 'detail'
   caseDetailRequestTab.value = 'headers'
@@ -169,16 +207,26 @@ async function open(item: ApiDefinitionCaseItem) {
   caseDetailDrawerVisible.value = true
   const targetWorkspaceCode = resolveCaseItemWorkspaceCode(item)
   await Promise.all([
-    loadViewingCaseDetail(item.id, targetWorkspaceCode),
-    loadCaseRunHistories(item.id, targetWorkspaceCode),
+    loadViewingCaseDetail(item.id, targetWorkspaceCode, caseVersion),
+    loadCaseRunHistories(item.id, targetWorkspaceCode, caseVersion),
   ])
 }
 
 async function refreshHistoriesIfViewing(item: ApiDefinitionCaseItem, workspaceCode = resolveCaseItemWorkspaceCode(item)) {
   if (caseDetailDrawerVisible.value && viewingCaseItem.value?.id === item.id) {
-    await loadCaseRunHistories(item.id, workspaceCode)
+    await loadCaseRunHistories(item.id, workspaceCode, caseOpenVersion)
   }
 }
+
+function closeCaseDetailDrawer() {
+  invalidateCaseDetailRequests()
+  viewingCaseDetailLoading.value = false
+  caseRunHistoryLoading.value = false
+  caseRunHistoryDetailLoading.value = false
+  caseDetailDrawerVisible.value = false
+}
+
+onBeforeUnmount(invalidateCaseDetailRequests)
 
 const caseDetailPreviewStep = computed<ApiRunStepResult | null>(() => pickPreferredRunStep(selectedCaseRunHistoryDetail.value?.stepResults ?? []))
 const selectedCaseHistoryStep = computed<ApiRunStepResult | null>(() => pickPreferredRunStep(selectedCaseRunHistoryDetail.value?.stepResults ?? []))
@@ -269,7 +317,7 @@ defineExpose({
     :subtitle="viewingCaseItem?.definitionName || activeEditorName || '-'"
     :method="viewingCaseItem?.method || '-'"
     :path="viewingCaseItem?.path || '未配置路径'"
-    @request-close="caseDetailDrawerVisible = false"
+    @request-close="closeCaseDetailDrawer"
   >
     <ApiCaseDetailDrawerContent
       :assertion-condition-label="assertionConditionLabel"

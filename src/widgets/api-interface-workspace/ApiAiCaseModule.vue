@@ -271,7 +271,7 @@ function toggleAll(checked: string | number | boolean) {
   const selectableIds = filteredResults.value
     .filter(item => item.status === 'pending')
     .map(item => item.id)
-  if (!Boolean(checked)) {
+  if (!checked) {
     selectedResultIds.value = selectedResultIds.value.filter(id => !selectableIds.includes(id))
     return
   }

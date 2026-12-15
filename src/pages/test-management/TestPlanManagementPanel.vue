@@ -939,20 +939,25 @@ const confirmPicker = async () => {
 const togglePickerCase = (id: string) => {
   if (isPickerCaseUnavailable(id)) return
   const next = new Set(pickerCheckedIds.value)
-  next.has(id) ? next.delete(id) : next.add(id)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
   pickerCheckedIds.value = next
 }
 
 const togglePickerAll = () => {
   const next = new Set(pickerCheckedIds.value)
-  if (pickerAllChecked.value) selectablePickerCases.value.forEach(item => next.delete(item.id))
-  else selectablePickerCases.value.forEach(item => next.add(item.id))
+  if (pickerAllChecked.value) {
+    selectablePickerCases.value.forEach(item => next.delete(item.id))
+  } else {
+    selectablePickerCases.value.forEach(item => next.add(item.id))
+  }
   pickerCheckedIds.value = next
 }
 
 const toggleDirectory = (id: string) => {
   const next = new Set(expandedDirectoryIds.value)
-  next.has(id) ? next.delete(id) : next.add(id)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
   expandedDirectoryIds.value = next
 }
 

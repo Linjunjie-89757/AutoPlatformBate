@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
   closeOnClickModal?: boolean
   closeOnPressEscape?: boolean
 }>(), {
+  title: undefined,
+  size: undefined,
   withHeader: true,
   drawerClass: '',
   modalClass: '',

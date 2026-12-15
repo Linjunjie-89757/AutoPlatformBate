@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import type { TestPlanDefectItem } from '@/entities/test-management'
 
 const props = defineProps<{ defects: TestPlanDefectItem[]; linkedIds: number[]; submitting?: boolean }>()
-const emit = defineEmits<{ close: []; confirm: [ids: number[]] }>()
+defineEmits<{ close: []; confirm: [ids: number[]] }>()
 const keyword = ref('')
 const selected = ref(new Set<number>())
 const filtered = computed(() => {
@@ -22,7 +22,8 @@ const toggleAll = () => {
 }
 const toggle = (id: number) => {
   const next = new Set(selected.value)
-    next.has(id) ? next.delete(id) : next.add(id)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
   selected.value = next
 }
 </script>

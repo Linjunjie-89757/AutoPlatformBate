@@ -85,7 +85,7 @@ async function loadMembers(workspaceCode: string) {
     if (currentSeq === requestSeq) {
       members.value = nextMembers
     }
-  } catch (error) {
+  } catch {
     if (currentSeq === requestSeq) {
       members.value = []
       errorMessage.value = '处理人加载失败'

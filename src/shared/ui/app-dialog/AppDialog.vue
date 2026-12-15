@@ -17,6 +17,8 @@ const props = withDefaults(defineProps<{
   closeOnClickModal?: boolean
   closeOnPressEscape?: boolean
 }>(), {
+  title: undefined,
+  width: undefined,
   modalClass: '',
   dialogClass: '',
   variant: 'legacy',

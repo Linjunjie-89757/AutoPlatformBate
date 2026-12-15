@@ -1,77 +1,97 @@
 <script setup lang="ts">
 import { ChevronDown as AppSelectChevron } from '@lucide/vue'
 import { computed, toRefs } from 'vue'
+import type {
+  ApiDefinitionCaseDetail,
+  ApiDefinitionCaseItem,
+  ApiKeyValueInput,
+  ApiRunHistoryDetail,
+  ApiRunHistoryItem,
+  ApiRunStepResult,
+} from '@/entities/api-automation'
 import ApiCodeEditor from './ApiCodeEditor.vue'
+import type {
+  ApiBodyLanguage,
+  ApiCaseDetailRequestTab,
+  ApiCaseDetailResponseTab,
+  ApiCaseDrawerTab,
+  ApiCaseHistoryRequestTab,
+  ApiCaseHistoryResponseTab,
+  ApiCaseHistoryView,
+  BodyType,
+  RawBodyType,
+} from './apiInterfaceTypes'
+import type { AssertionRunResultPresentation } from './lib/apiRunPreview'
 
-const props = defineProps([
-  'assertionConditionLabel',
-  'assertionResultClass',
-  'assertionResultLabel',
-  'assertionTypeLabel',
-  'backToCaseRunHistoryList',
-  'bodyModes',
-  'caseDetailAssertionPresentation',
-  'caseDetailAssertionRows',
-  'caseDetailBodyLanguage',
-  'caseDetailBodyRawText',
-  'caseDetailDrawerTab',
-  'caseDetailPreviewStep',
-  'caseDetailRequestTab',
-  'caseDetailResponseBody',
-  'caseDetailResponseBodyLanguage',
-  'caseDetailResponseConsole',
-  'caseDetailResponseDuration',
-  'caseDetailResponseHeaders',
-  'caseDetailResponseSize',
-  'caseDetailResponseStatus',
-  'caseDetailResponseTab',
-  'caseDetailActualRequest',
-  'caseHistoryAssertionRows',
-  'caseHistoryConsole',
-  'caseHistoryRequestBody',
-  'caseHistoryRequestBodyLanguage',
-  'caseHistoryRequestHeaders',
-  'caseHistoryRequestTab',
-  'caseHistoryResponseBody',
-  'caseHistoryResponseBodyLanguage',
-  'caseHistoryResponseHeaders',
-  'caseHistoryResponseTab',
-  'caseHistoryView',
-  'caseRunHistories',
-  'caseRunHistoryDetailErrorMessage',
-  'caseRunHistoryDetailLoading',
-  'caseRunHistoryErrorMessage',
-  'caseRunHistoryLoading',
-  'caseRunHistoryMeta',
-  'caseRunHistoryTableHeight',
-  'enabledRows',
-  'formatCaseTags',
-  'formatDateTime',
-  'formatDuration',
-  'formatFileSize',
-  'formatResponseSize',
-  'isRawBodyType',
-  'openCaseRunHistorySecondaryDetail',
-  'paramTypeOptions',
-  'runResultClass',
-  'runResultLabel',
-  'selectedCaseHistoryStep',
-  'selectedCaseRunHistoryDetail',
-  'statusTone',
-  'toPrettyJson',
-  'viewingCaseDetail',
-  'viewingCaseDetailErrorMessage',
-  'viewingCaseDetailLoading',
-  'viewingCaseItem',
-])
+const props = defineProps<{
+  assertionConditionLabel: (condition?: string | null) => string
+  assertionResultClass: (success?: boolean | null) => string
+  assertionResultLabel: (success?: boolean | null) => string
+  assertionTypeLabel: (type?: string | null) => string
+  backToCaseRunHistoryList: () => void
+  bodyModes: Array<{ label: string; value: BodyType }>
+  caseDetailAssertionPresentation: AssertionRunResultPresentation
+  caseDetailAssertionRows: ApiRunStepResult['assertionResults']
+  caseDetailBodyLanguage: ApiBodyLanguage
+  caseDetailBodyRawText: string
+  caseDetailDrawerTab: ApiCaseDrawerTab
+  caseDetailPreviewStep: ApiRunStepResult | null
+  caseDetailRequestTab: ApiCaseDetailRequestTab
+  caseDetailResponseBody: string
+  caseDetailResponseBodyLanguage: ApiBodyLanguage
+  caseDetailResponseConsole: string
+  caseDetailResponseDuration: number | null
+  caseDetailResponseHeaders: string
+  caseDetailResponseSize: string
+  caseDetailResponseStatus: number | null
+  caseDetailResponseTab: ApiCaseDetailResponseTab
+  caseDetailActualRequest: string
+  caseHistoryAssertionRows: ApiRunStepResult['assertionResults']
+  caseHistoryConsole: string
+  caseHistoryRequestBody: string
+  caseHistoryRequestBodyLanguage: ApiBodyLanguage
+  caseHistoryRequestHeaders: string
+  caseHistoryRequestTab: ApiCaseHistoryRequestTab
+  caseHistoryResponseBody: string
+  caseHistoryResponseBodyLanguage: ApiBodyLanguage
+  caseHistoryResponseHeaders: string
+  caseHistoryResponseTab: ApiCaseHistoryResponseTab
+  caseHistoryView: ApiCaseHistoryView
+  caseRunHistories: ApiRunHistoryItem[]
+  caseRunHistoryDetailErrorMessage: string
+  caseRunHistoryDetailLoading: boolean
+  caseRunHistoryErrorMessage: string
+  caseRunHistoryLoading: boolean
+  caseRunHistoryMeta: { environmentName: string; variableSetName: string; operator: string }
+  caseRunHistoryTableHeight: number
+  enabledRows: (rows?: ApiKeyValueInput[]) => ApiKeyValueInput[]
+  formatCaseTags: (tags?: string[] | null) => string
+  formatDateTime: (value?: string | null) => string
+  formatDuration: (value?: number | null) => string
+  formatFileSize: (size?: number | null) => string
+  formatResponseSize: (size?: number | null) => string
+  isRawBodyType: (type?: string | null) => type is RawBodyType
+  openCaseRunHistorySecondaryDetail: (item: ApiRunHistoryItem) => Promise<void>
+  paramTypeOptions: string[]
+  runResultClass: (result?: string | null) => string
+  runResultLabel: (result?: string | null) => string
+  selectedCaseHistoryStep: ApiRunStepResult | null
+  selectedCaseRunHistoryDetail: ApiRunHistoryDetail | null
+  statusTone: (status: number | null) => string
+  toPrettyJson: (value: unknown) => string
+  viewingCaseDetail: ApiDefinitionCaseDetail | null
+  viewingCaseDetailErrorMessage: string
+  viewingCaseDetailLoading: boolean
+  viewingCaseItem: ApiDefinitionCaseItem | null
+}>()
 
-const emit = defineEmits([
-  'update:caseDetailDrawerTab',
-  'update:caseDetailRequestTab',
-  'update:caseDetailResponseTab',
-  'update:caseHistoryRequestTab',
-  'update:caseHistoryResponseTab',
-])
+const emit = defineEmits<{
+  'update:caseDetailDrawerTab': [value: ApiCaseDrawerTab]
+  'update:caseDetailRequestTab': [value: ApiCaseDetailRequestTab]
+  'update:caseDetailResponseTab': [value: ApiCaseDetailResponseTab]
+  'update:caseHistoryRequestTab': [value: ApiCaseHistoryRequestTab]
+  'update:caseHistoryResponseTab': [value: ApiCaseHistoryResponseTab]
+}>()
 
 const {
   assertionConditionLabel,
@@ -135,11 +155,11 @@ const {
   viewingCaseItem,
 } = toRefs(props)
 
-const setCaseDetailDrawerTab = (value: string) => emit('update:caseDetailDrawerTab', value)
-const setCaseDetailRequestTab = (value: string) => emit('update:caseDetailRequestTab', value)
-const setCaseDetailResponseTab = (value: string) => emit('update:caseDetailResponseTab', value)
-const setCaseHistoryRequestTab = (value: string) => emit('update:caseHistoryRequestTab', value)
-const setCaseHistoryResponseTab = (value: string) => emit('update:caseHistoryResponseTab', value)
+const setCaseDetailDrawerTab = (value: ApiCaseDrawerTab) => emit('update:caseDetailDrawerTab', value)
+const setCaseDetailRequestTab = (value: ApiCaseDetailRequestTab) => emit('update:caseDetailRequestTab', value)
+const setCaseDetailResponseTab = (value: ApiCaseDetailResponseTab) => emit('update:caseDetailResponseTab', value)
+const setCaseHistoryRequestTab = (value: ApiCaseHistoryRequestTab) => emit('update:caseHistoryRequestTab', value)
+const setCaseHistoryResponseTab = (value: ApiCaseHistoryResponseTab) => emit('update:caseHistoryResponseTab', value)
 const queryParamTypeOptions = computed(() =>
   ((paramTypeOptions?.value as string[] | undefined) || []).filter((item: string) => item !== 'file'),
 )

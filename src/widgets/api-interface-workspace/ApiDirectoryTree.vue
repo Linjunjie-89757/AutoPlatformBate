@@ -81,53 +81,53 @@ defineExpose({
     @node-expand="(node: DirectoryNode) => emit('nodeExpand', node)"
     @node-collapse="(node: DirectoryNode) => emit('nodeCollapse', node)"
   >
-    <template #default="{ data }">
-      <div :class="['api-directory-node', { 'is-request': data.type === 'request', 'is-placeholder': data.type === 'placeholder', 'is-load-more': data.placeholderAction === 'load-more' || data.placeholderAction === 'show-more' }]">
+    <template #default="{ data: nodeData }">
+      <div :class="['api-directory-node', { 'is-request': nodeData.type === 'request', 'is-placeholder': nodeData.type === 'placeholder', 'is-load-more': nodeData.placeholderAction === 'load-more' || nodeData.placeholderAction === 'show-more' }]">
         <div class="api-directory-node__main">
-          <template v-if="data.type === 'request'">
-            <span :class="['api-method', requestMethodClass(data.method)]">{{ data.method }}</span>
-            <span class="api-directory-node__name" :title="data.label">{{ data.label }}</span>
+          <template v-if="nodeData.type === 'request'">
+            <span :class="['api-method', requestMethodClass(nodeData.method)]">{{ nodeData.method }}</span>
+            <span class="api-directory-node__name" :title="nodeData.label">{{ nodeData.label }}</span>
           </template>
-          <template v-else-if="data.type === 'placeholder'">
-            <span :class="['api-directory-node__placeholder-dot', { 'is-loading': data.loading, 'is-load-more': data.placeholderAction === 'load-more' || data.placeholderAction === 'show-more' }]"></span>
-            <span class="api-directory-node__placeholder-text" :title="data.label">{{ data.label }}</span>
+          <template v-else-if="nodeData.type === 'placeholder'">
+            <span :class="['api-directory-node__placeholder-dot', { 'is-loading': nodeData.loading, 'is-load-more': nodeData.placeholderAction === 'load-more' || nodeData.placeholderAction === 'show-more' }]"></span>
+            <span class="api-directory-node__placeholder-text" :title="nodeData.label">{{ nodeData.label }}</span>
           </template>
           <template v-else>
-            <span :class="['api-directory-node__folder', { 'is-open': props.expandedKeys.includes(data.key), 'is-workspace': data.type === 'workspace' }]">
-              <LucideFolderOpen v-if="props.expandedKeys.includes(data.key)" class="api-directory-node__icon" />
+            <span :class="['api-directory-node__folder', { 'is-open': props.expandedKeys.includes(nodeData.key), 'is-workspace': nodeData.type === 'workspace' }]">
+              <LucideFolderOpen v-if="props.expandedKeys.includes(nodeData.key)" class="api-directory-node__icon" />
               <LucideFolder v-else class="api-directory-node__icon" />
             </span>
             <span
               class="api-directory-node__name"
-              :class="{ 'is-root': data.type === 'root' }"
-              :title="data.label"
-            >{{ data.label }}</span>
-            <span v-if="data.type === 'workspace' || data.type === 'module'" class="api-directory-node__count">{{ data.count || 0 }}</span>
+              :class="{ 'is-root': nodeData.type === 'root' }"
+              :title="nodeData.label"
+            >{{ nodeData.label }}</span>
+            <span v-if="nodeData.type === 'workspace' || nodeData.type === 'module'" class="api-directory-node__count">{{ nodeData.count || 0 }}</span>
           </template>
         </div>
 
         <div class="api-directory-node__actions" @click.stop>
           <el-dropdown
-            v-if="(data.type === 'workspace' || data.type === 'module' || data.type === 'request') && (canCreate !== false || canEdit !== false || canDelete !== false)"
+            v-if="(nodeData.type === 'workspace' || nodeData.type === 'module' || nodeData.type === 'request') && (canCreate !== false || canEdit !== false || canDelete !== false)"
             trigger="click"
             @click.stop
           >
             <AppDirectoryMoreButton :label="moreMenuTitle" @click.stop />
             <template #dropdown>
               <el-dropdown-menu>
-                <template v-if="data.type === 'workspace'">
+                <template v-if="nodeData.type === 'workspace'">
                   <el-dropdown-item v-if="canCreate !== false" @click="emit('createModule', null)">{{ addChildDirectoryLabel }}</el-dropdown-item>
                 </template>
-                <template v-if="data.type === 'module'">
-                  <el-dropdown-item v-if="canCreate !== false" @click="emit('createModule', data.moduleId)">{{ addChildDirectoryLabel }}</el-dropdown-item>
-                  <el-dropdown-item v-if="canCreate !== false" @click="emit('createRequest', data)">{{ addRequestLabel }}</el-dropdown-item>
-                  <el-dropdown-item v-if="canEdit !== false" @click="emit('renameModule', data)">{{ renameDirectoryLabel }}</el-dropdown-item>
-                  <el-dropdown-item v-if="canDelete !== false" @click="emit('deleteModule', data)">{{ deleteDirectoryLabel }}</el-dropdown-item>
+                <template v-if="nodeData.type === 'module'">
+                  <el-dropdown-item v-if="canCreate !== false" @click="emit('createModule', nodeData.moduleId)">{{ addChildDirectoryLabel }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canCreate !== false" @click="emit('createRequest', nodeData)">{{ addRequestLabel }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canEdit !== false" @click="emit('renameModule', nodeData)">{{ renameDirectoryLabel }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canDelete !== false" @click="emit('deleteModule', nodeData)">{{ deleteDirectoryLabel }}</el-dropdown-item>
                 </template>
-                <template v-else-if="data.type === 'request'">
-                  <el-dropdown-item v-if="canEdit !== false" @click="emit('renameRequest', data)">{{ renameRequestLabel }}</el-dropdown-item>
-                  <el-dropdown-item v-if="canCreate !== false" @click="emit('copyRequest', data)">{{ copyRequestLabel }}</el-dropdown-item>
-                  <el-dropdown-item v-if="canDelete !== false" divided @click="emit('deleteRequest', data)">{{ deleteRequestLabel }}</el-dropdown-item>
+                <template v-else-if="nodeData.type === 'request'">
+                  <el-dropdown-item v-if="canEdit !== false" @click="emit('renameRequest', nodeData)">{{ renameRequestLabel }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canCreate !== false" @click="emit('copyRequest', nodeData)">{{ copyRequestLabel }}</el-dropdown-item>
+                  <el-dropdown-item v-if="canDelete !== false" divided @click="emit('deleteRequest', nodeData)">{{ deleteRequestLabel }}</el-dropdown-item>
                 </template>
               </el-dropdown-menu>
             </template>

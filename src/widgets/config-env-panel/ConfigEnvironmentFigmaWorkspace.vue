@@ -29,9 +29,11 @@ import type {
   EffectiveVariableRow,
   EffectiveVariableSourceType,
   EnvironmentDetailTab,
+  EnvironmentEditorForm,
   LocalVariableEditorForm,
   ReferenceKind,
   ReferenceViewItem,
+  ServiceEditorForm,
 } from './configEnvironmentPanel.types'
 import { useConfigEnvironmentServiceActions } from './useConfigEnvironmentServiceActions'
 import { useConfigEnvironmentVariableActions } from './useConfigEnvironmentVariableActions'
@@ -182,6 +184,14 @@ const {
   testConnection,
 } = useConfigEnvironmentServiceActions(form, saveCurrentForm)
 
+function updateEnvironmentEditor(patch: Partial<EnvironmentEditorForm>) {
+  Object.assign(environmentEditor, patch)
+}
+
+function updateServiceEditor(patch: Partial<ServiceEditorForm>) {
+  Object.assign(serviceEditor, patch)
+}
+
 setEnvironmentSelectedHandler(() => {
   savedFormSnapshot.value = JSON.stringify(form)
   effectiveSourceFilter.value = 'all'
@@ -218,6 +228,10 @@ const {
   loadVariableSetVersions,
   isVariableSetEnabled,
 )
+
+function updateLocalVariableEditor(patch: Partial<typeof localVariableEditor>) {
+  Object.assign(localVariableEditor, patch)
+}
 
 const {
   mockBindDialogVisible,
@@ -449,6 +463,7 @@ const detailTabLabels = computed<Record<EnvironmentDetailTab, string>>(() => ({
       @move-priority="movePriorityDraft"
       @save-priority="saveVariableSetPriority"
       @close-local="closeLocalVariableDialog"
+      @update-local-editor="updateLocalVariableEditor"
       @sync-local-type="syncLocalVariableType"
       @submit-local="submitLocalVariable"
       @close-delete="deleteLocalVariableIndex = null"
@@ -496,6 +511,8 @@ const detailTabLabels = computed<Record<EnvironmentDetailTab, string>>(() => ({
       :saving="saving"
       :operating="operating"
       :environment-errors="environmentDialogSubmitted ? { envName: !environmentEditor.envName.trim() ? '请输入环境名称' : undefined, identifier: environmentEditor.identifier.trim() && !/^[A-Za-z][A-Za-z0-9_-]*$/.test(environmentEditor.identifier.trim()) ? '仅支持字母开头，以及字母、数字、下划线和连字符' : undefined } : undefined"
+      @update-environment-editor="updateEnvironmentEditor"
+      @update-service-editor="updateServiceEditor"
       @close-environment="closeEnvironmentDialog"
       @submit-environment="submitEnvironment"
       @close-disable="disableDialogVisible = false"

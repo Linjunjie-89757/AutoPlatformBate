@@ -11,6 +11,7 @@ const props = withDefaults(
     step?: boolean
   }>(),
   {
+    status: undefined,
     step: false,
   },
 )

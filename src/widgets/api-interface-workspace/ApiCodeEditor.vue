@@ -61,6 +61,7 @@ const props = withDefaults(defineProps<{
   paddingBottom?: number
   lineDecorationsWidth?: number
 }>(), {
+  modelValue: undefined,
   language: 'javascript',
   height: '260px',
   readOnly: false,

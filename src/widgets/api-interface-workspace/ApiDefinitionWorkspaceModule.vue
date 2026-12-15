@@ -16,7 +16,14 @@ import ApiDefinitionWorkspaceOverlays from './ApiDefinitionWorkspaceOverlays.vue
 import ApiEditorTabBar from './ApiEditorTabBar.vue'
 import ApiDirectorySidebar from './ApiDirectorySidebar.vue'
 import ApiRequestEditorMain from './ApiRequestEditorMain.vue'
-import type { AiCaseGenerationTabState, ApiAiGeneratedCaseResult, ApiRequestContentTabItem, ResponseTab } from './apiInterfaceTypes'
+import type {
+  AiCaseGenerationTabState,
+  ApiAiGeneratedCaseResult,
+  ApiRequestAuthConfig,
+  ApiRequestContentTabItem,
+  ApiRequestSettingsPatch,
+  ResponseTab,
+} from './apiInterfaceTypes'
 import {
   type DirectoryNode,
 } from './lib/apiDirectoryTree'
@@ -612,6 +619,9 @@ const {
   copyProcessor,
   removeProcessor,
   syncProcessorScript,
+  updateProcessor,
+  updateProcessorExtractItem,
+  updateSqlExtractParam,
   addSqlExtractParam,
   removeSqlExtractParam,
   addProcessorExtractItem,
@@ -741,6 +751,18 @@ function markDirty() {
     activeEditor.value.method = activeEditor.value.detail.requestConfig.method
     activeEditor.value.title = editorTitle(activeEditor.value.detail)
   }
+}
+
+function updateRequestSettings(settings: ApiRequestSettingsPatch) {
+  if (!activeEditor.value) return
+  Object.assign(activeEditor.value.detail.requestConfig, settings)
+  markDirty()
+}
+
+function updateRequestAuth(authConfig: ApiRequestAuthConfig) {
+  if (!activeEditor.value) return
+  activeEditor.value.detail.requestConfig.authConfig = authConfig
+  markDirty()
 }
 
 function setActiveRequestTab(tab: (typeof contentTabs.value)[number]['value']) {
@@ -1009,6 +1031,9 @@ useApiDefinitionWorkspaceLifecycle({
           :copy-processor="copyProcessor"
           :remove-processor="removeProcessor"
           :sync-processor-script="syncProcessorScript"
+          :update-processor="updateProcessor"
+          :update-processor-extract-item="updateProcessorExtractItem"
+          :update-sql-extract-param="updateSqlExtractParam"
           :add-sql-extract-param="addSqlExtractParam"
           :remove-sql-extract-param="removeSqlExtractParam"
           :add-processor-extract-item="addProcessorExtractItem"
@@ -1024,6 +1049,8 @@ useApiDefinitionWorkspaceLifecycle({
           @update:response-collapsed="setActiveResponseCollapsed"
           @update:method="setActiveRequestMethod"
           @update:path="setActiveRequestPath"
+          @update-request-settings="updateRequestSettings"
+          @update-request-auth="updateRequestAuth"
         />
       </section>
     </div>

@@ -189,6 +189,32 @@ export function useApiProcessorWorkspace(options: UseApiProcessorWorkspaceOption
     syncProcessorScript(processor)
   }
 
+  function updateProcessor(processor: ApiProcessorConfig, patch: Partial<ApiProcessorConfig>) {
+    Object.assign(processor, patch)
+  }
+
+  function updateProcessorExtractItem(
+    processor: ApiProcessorConfig,
+    index: number,
+    patch: Partial<ApiProcessorExtractItem>,
+  ) {
+    const rows = normalizeProcessorExtractItems(processor.extractors, processor)
+    const item = rows[index]
+    if (!item) return
+    Object.assign(item, patch)
+  }
+
+  function updateSqlExtractParam(
+    processor: ApiProcessorConfig,
+    index: number,
+    patch: Partial<ApiProcessorSqlExtractParam>,
+  ) {
+    const rows = normalizeSqlExtractParams(processor.extractParams)
+    const row = rows[index]
+    if (!row) return
+    Object.assign(row, patch)
+  }
+
   function setProcessorExtractMoreSettingsVisible(processorId: string | undefined, index: number, visible: boolean) {
     processorExtractMoreSettingsVisibleKey.value = visible && processorId ? `${processorId}-${index}` : null
   }
@@ -380,6 +406,9 @@ export function useApiProcessorWorkspace(options: UseApiProcessorWorkspaceOption
     copyProcessor,
     removeProcessor,
     syncProcessorScript,
+    updateProcessor,
+    updateProcessorExtractItem,
+    updateSqlExtractParam,
     addSqlExtractParam,
     removeSqlExtractParam,
     addProcessorExtractItem,

@@ -2,13 +2,23 @@
 import { defineAsyncComponent, nextTick, ref } from 'vue'
 
 import type {
+  ApiAutomationEnvironmentItem,
+  ApiDefinitionCaseDetail,
   ApiDefinitionCaseItem,
   ApiDefinitionImportMode,
+  ApiDefinitionItem,
+  ApiKeyValueInput,
+  ApiRequestBodyInput,
+  ApiRunResult,
   SaveApiDefinitionCasePayload,
 } from '@/entities/api-automation'
-import type { FastExtractionConfig } from './fastExtraction'
-import type { ApiImportInputMode } from './apiInterfaceTypes'
+import type { MockApplicationItem, MockBusinessScenarioItem, ParamSetItem } from '@/entities/config'
+import type { ApiBodyLanguage, ApiCaseDetailRequestTab, ApiImportInputMode, BodyType, RawBodyType } from './apiInterfaceTypes'
+import type { FastExtractionConfig, FastExtractionMode } from './fastExtraction'
+import type { DirectoryNode } from './lib/apiDirectoryTree'
 import type { ApiDefinitionSaveDraft } from './lib/apiDefinitionSaveDialog'
+import type { ApiSoftPromptInputType } from './lib/useApiSoftPrompt'
+import type { EditorTab } from './lib/useApiRequestEditor'
 const ApiBatchAddDialog = defineAsyncComponent(() => import('./ApiBatchAddDialog.vue'))
 const ApiCaseCreateEditDialog = defineAsyncComponent(
   () => import('@/features/api-case-create-edit/ApiCaseCreateEditDialog.vue'),
@@ -36,80 +46,99 @@ const fastExtractionVisible = defineModel<boolean>('fastExtractionVisible', { re
 const runEnvironmentDrawerVisible = defineModel<boolean>('runEnvironmentDrawerVisible', { required: true })
 const selectedMockBusinessScenarioId = defineModel<number | null>('selectedMockBusinessScenarioId', { required: true })
 
-const props = defineProps([
-  'workspaceCode',
-  'activeEditor',
-  'softPromptTitle',
-  'softPromptMessage',
-  'softPromptPlaceholder',
-  'softPromptInputType',
-  'softPromptError',
-  'softPromptConfirmText',
-  'softPromptCancelText',
-  'importFileName',
-  'importSubmitting',
-  'importModuleOptions',
-  'directoryTree',
-  'saving',
-  'definitionSaveModuleCreating',
-  'batchAddDialogTitle',
-  'batchAddDialogHint',
-  'batchAddDialogExamples',
-  'batchAddDialogPlaceholder',
-  'assertionConditionLabel',
-  'assertionResultClass',
-  'assertionResultLabel',
-  'assertionTypeLabel',
-  'bodyLanguage',
-  'bodyModes',
-  'enabledRows',
-  'formatCaseTags',
-  'formatDateTime',
-  'formatDuration',
-  'formatFileSize',
-  'formatResponseSize',
-  'getModeBodyText',
-  'isRawBodyType',
-  'paramTypeOptions',
-  'pickCaseDetailDefaultRequestTab',
-  'runResultClass',
-  'runResultLabel',
-  'statusTone',
-  'toPrettyJson',
-  'caseDialogMode',
-  'currentDefinitionSummary',
-  'editingCaseItem',
-  'editingCaseDetail',
-  'currentCaseDraftDetail',
-  'caseDialogSaving',
-  'caseDialogDebugRunning',
-  'caseDialogDebugResult',
-  'caseDialogDebugError',
-  'caseDetailLoading',
-  'caseDetailErrorMessage',
-  'currentDefinitionWorkspaceLabel',
-  'currentEnvironmentName',
-  'currentVariableSetName',
-  'latestResponseBody',
-  'fastExtractionMode',
-  'fastExtractionConfig',
-  'fastExtractionSource',
-  'runEnvironmentDetailLoading',
-  'runEnvironmentDetailErrorMessage',
-  'selectedEnvironment',
-  'runEnvironmentWorkspaceLabel',
-  'runEnvironmentStatusLabel',
-  'runEnvironmentServices',
-  'runEnvironmentDefaultParamSet',
-  'runEnvironmentDefaultParamSetValueText',
-  'runEnvironmentDefaultParamSetDescriptionText',
-  'runEnvironmentMockApplication',
-  'runEnvironmentMockBusinessScenarios',
-  'selectedMockBusinessScenarioDescription',
-  'runEnvironmentHeaders',
-  'runEnvironmentTimeoutLabel',
-  'runEnvironmentSslLabel',
-])
+interface ApiImportModuleOption {
+  label: string
+  value: string
+  workspaceCode: string
+}
+
+interface ApiRunEnvironmentServiceItem {
+  key: string
+  name: string
+  baseUrl: string
+  isDefault?: boolean
+}
+
+interface ApiRunEnvironmentHeaderItem {
+  key: string
+  value: string
+  enabled: boolean
+}
+
+const props = defineProps<{
+  workspaceCode: string
+  activeEditor: EditorTab | null
+  softPromptTitle: string
+  softPromptMessage: string
+  softPromptPlaceholder: string
+  softPromptInputType: ApiSoftPromptInputType
+  softPromptError: string
+  softPromptConfirmText: string
+  softPromptCancelText: string
+  importFileName: string
+  importSubmitting: boolean
+  importModuleOptions: ApiImportModuleOption[]
+  directoryTree: DirectoryNode[]
+  saving: boolean
+  definitionSaveModuleCreating: boolean
+  batchAddDialogTitle: string
+  batchAddDialogHint: string
+  batchAddDialogExamples: string[]
+  batchAddDialogPlaceholder: string
+  assertionConditionLabel: (condition?: string | null) => string
+  assertionResultClass: (success?: boolean | null) => string
+  assertionResultLabel: (success?: boolean | null) => string
+  assertionTypeLabel: (type?: string | null) => string
+  bodyLanguage: (type?: string | null) => ApiBodyLanguage
+  bodyModes: Array<{ label: string; value: BodyType }>
+  enabledRows: (rows?: ApiKeyValueInput[]) => ApiKeyValueInput[]
+  formatCaseTags: (tags?: string[] | null) => string
+  formatDateTime: (value?: string | null) => string
+  formatDuration: (value?: number | null) => string
+  formatFileSize: (size?: number | null) => string
+  formatResponseSize: (size?: number | null) => string
+  getModeBodyText: (body: ApiRequestBodyInput) => string
+  isRawBodyType: (type?: string | null) => type is RawBodyType
+  paramTypeOptions: string[]
+  pickCaseDetailDefaultRequestTab: (detail: ApiDefinitionCaseDetail) => ApiCaseDetailRequestTab
+  runResultClass: (result?: string | null) => string
+  runResultLabel: (result?: string | null) => string
+  statusTone: (status: number | null) => string
+  toPrettyJson: (value: unknown) => string
+  caseDialogMode: 'create' | 'edit'
+  currentDefinitionSummary: () => ApiDefinitionItem | null
+  editingCaseItem: ApiDefinitionCaseItem | null
+  editingCaseDetail: ApiDefinitionCaseDetail | null
+  currentCaseDraftDetail: () => ApiDefinitionCaseDetail | null
+  caseDialogSaving: boolean
+  caseDialogDebugRunning: boolean
+  caseDialogDebugResult: ApiRunResult | null
+  caseDialogDebugError: string
+  caseDetailLoading: boolean
+  caseDetailErrorMessage: string
+  currentDefinitionWorkspaceLabel: string
+  currentEnvironmentName: string
+  currentVariableSetName: string
+  latestResponseBody: string
+  fastExtractionMode: FastExtractionMode
+  fastExtractionConfig: FastExtractionConfig
+  fastExtractionSource: 'assertion' | 'extractor'
+  runEnvironmentDetailLoading: boolean
+  runEnvironmentDetailErrorMessage: string
+  selectedEnvironment: ApiAutomationEnvironmentItem | null
+  runEnvironmentWorkspaceLabel: string
+  runEnvironmentStatusLabel: string
+  runEnvironmentServices: ApiRunEnvironmentServiceItem[]
+  runEnvironmentDefaultParamSet: ParamSetItem | null
+  runEnvironmentDefaultParamSetValueText: string
+  runEnvironmentDefaultParamSetDescriptionText: string
+  runEnvironmentMockApplication: MockApplicationItem | null
+  runEnvironmentMockBusinessScenarios: MockBusinessScenarioItem[]
+  selectedMockBusinessScenarioDescription: string
+  runEnvironmentHeaders: ApiRunEnvironmentHeaderItem[]
+  runEnvironmentTimeoutLabel: string
+  runEnvironmentSslLabel: string
+}>()
 
 const emit = defineEmits<{
   confirmSoftPrompt: []

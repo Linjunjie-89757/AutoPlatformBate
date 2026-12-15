@@ -44,6 +44,7 @@ const props = withDefaults(defineProps<{
   collapseCreateIntoMore: false,
   showTitleCount: true,
   showCollapseAll: false,
+  titleCount: undefined,
   variant: 'default',
 })
 

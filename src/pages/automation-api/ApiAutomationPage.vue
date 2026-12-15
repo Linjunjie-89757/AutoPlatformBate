@@ -2,11 +2,6 @@
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
-import type {
-  ApiDefinitionCaseItem,
-  ApiDefinitionItem,
-  ApiDefinitionModuleItem,
-} from '@/entities/api-automation'
 import { hasWorkspacePermission, useSession } from '@/entities/session'
 import { useWorkspaceContext, workspaceApi, type WorkspaceItem } from '@/entities/workspace'
 import AppPage from '@/shared/ui/app-page/AppPage.vue'
@@ -68,10 +63,6 @@ async function loadWorkspaces() {
   }
 }
 
-function handleWorkspaceDataLoaded(
-  _payload: { definitions: ApiDefinitionItem[]; modules: ApiDefinitionModuleItem[]; cases: ApiDefinitionCaseItem[] },
-) {}
-
 onMounted(() => {
   void loadWorkspaces()
 })
@@ -121,7 +112,6 @@ watch(selectedWorkspaceCode, (value) => {
         :can-delete="canDeleteApi"
         :can-execute="canExecuteApi"
         :can-export="canExportApi"
-        @loaded="handleWorkspaceDataLoaded"
       />
     </div>
   </AppPage>

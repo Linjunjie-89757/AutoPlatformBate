@@ -21,6 +21,8 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'update-environment-editor': [patch: Partial<EnvironmentEditorForm>]
+  'update-service-editor': [patch: Partial<ServiceEditorForm>]
   closeEnvironment: []
   submitEnvironment: []
   closeDisable: []
@@ -37,11 +39,11 @@ const emit = defineEmits<{
       <section class="figma-env-modal__dialog figma-env-modal__dialog--environment" :class="{ 'is-create': environmentMode === 'create' }">
         <header><div class="figma-env-modal__heading-copy"><h2>{{ environmentMode === 'create' ? '新建环境' : '编辑环境' }}</h2><p v-if="environmentMode === 'create'">创建后可在详情页配置 API、Web UI 等连接参数</p></div><button type="button" @click="emit('closeEnvironment')"><el-icon><Close /></el-icon></button></header>
         <div class="figma-env-modal__body figma-env-modal__body--environment">
-          <label :class="{ 'has-error': environmentErrors?.envName }"><span>环境名称 <b>*</b></span><input v-model="environmentEditor.envName" type="text" :aria-invalid="Boolean(environmentErrors?.envName)" :placeholder="environmentMode === 'create' ? '例：功能测试环境' : '请输入环境名称'"><small v-if="environmentErrors?.envName" class="figma-env-modal__field-error">{{ environmentErrors.envName }}</small></label>
-          <label :class="{ 'has-error': environmentErrors?.identifier }"><span>环境标识符 <small>系统内部识别，不作为变量引用</small></span><input v-model="environmentEditor.identifier" class="is-mono" type="text" :aria-invalid="Boolean(environmentErrors?.identifier)" placeholder="例：test-env"><small v-if="environmentErrors?.identifier" class="figma-env-modal__field-error">{{ environmentErrors.identifier }}</small></label>
-          <fieldset class="figma-env-modal__choice-field"><legend>环境阶段</legend><div class="figma-env-modal__stage-options"><button v-for="option in stageOptions" :key="option.value" type="button" :class="{ 'is-selected': environmentEditor.envType === option.value }" @click="environmentEditor.envType = option.value">{{ option.label }}</button></div></fieldset>
-          <div class="figma-env-modal__enabled"><span><strong>标记为生产环境</strong><small>保存生产环境配置时将额外要求确认</small></span><AppSwitch v-model="environmentEditor.isProd" label="标记为生产环境" size="regular" /></div>
-          <label><span>描述</span><input v-model="environmentEditor.description" type="text" :placeholder="environmentMode === 'create' ? '说明该环境的用途和范围' : '请输入环境说明'"></label>
+          <label :class="{ 'has-error': environmentErrors?.envName }"><span>环境名称 <b>*</b></span><input :value="environmentEditor.envName" type="text" :aria-invalid="Boolean(environmentErrors?.envName)" :placeholder="environmentMode === 'create' ? '例：功能测试环境' : '请输入环境名称'" @input="emit('update-environment-editor', { envName: ($event.target as HTMLInputElement).value })"><small v-if="environmentErrors?.envName" class="figma-env-modal__field-error">{{ environmentErrors.envName }}</small></label>
+          <label :class="{ 'has-error': environmentErrors?.identifier }"><span>环境标识符 <small>系统内部识别，不作为变量引用</small></span><input :value="environmentEditor.identifier" class="is-mono" type="text" :aria-invalid="Boolean(environmentErrors?.identifier)" placeholder="例：test-env" @input="emit('update-environment-editor', { identifier: ($event.target as HTMLInputElement).value })"><small v-if="environmentErrors?.identifier" class="figma-env-modal__field-error">{{ environmentErrors.identifier }}</small></label>
+          <fieldset class="figma-env-modal__choice-field"><legend>环境阶段</legend><div class="figma-env-modal__stage-options"><button v-for="option in stageOptions" :key="option.value" type="button" :class="{ 'is-selected': environmentEditor.envType === option.value }" @click="emit('update-environment-editor', { envType: option.value })">{{ option.label }}</button></div></fieldset>
+          <div class="figma-env-modal__enabled"><span><strong>标记为生产环境</strong><small>保存生产环境配置时将额外要求确认</small></span><AppSwitch :model-value="environmentEditor.isProd" label="标记为生产环境" size="regular" @update:model-value="emit('update-environment-editor', { isProd: $event })" /></div>
+          <label><span>描述</span><input :value="environmentEditor.description" type="text" :placeholder="environmentMode === 'create' ? '说明该环境的用途和范围' : '请输入环境说明'" @input="emit('update-environment-editor', { description: ($event.target as HTMLInputElement).value })"></label>
           <div v-if="environmentEditor.isProd" class="figma-env-modal__notice is-danger"><el-icon><Warning /></el-icon><span>已标记为生产环境，修改配置时将提示二次确认。</span></div>
         </div>
         <footer><button type="button" @click="emit('closeEnvironment')">取消</button><button class="is-primary" type="button" :disabled="saving" @click="emit('submitEnvironment')">{{ environmentMode === 'create' ? '创建环境' : '保存' }}</button></footer>
@@ -67,10 +69,10 @@ const emit = defineEmits<{
       <section class="figma-env-modal__dialog" data-node-id="311:6626">
         <header><h2>{{ serviceEditingIndex == null ? '添加服务' : '编辑服务' }}</h2><button type="button" @click="emit('closeService')"><el-icon><Close /></el-icon></button></header>
         <div class="figma-env-modal__body">
-          <label><span>服务名称 <b>*</b></span><input v-model="serviceEditor.name" type="text" placeholder="例：订单服务"></label>
-          <label><span>Base URL <b>*</b></span><div class="figma-env-modal__url"><input v-model="serviceEditor.baseUrl" type="text" placeholder="https://api.example.com"><button type="button" @click="emit('testService')"><el-icon><Connection /></el-icon>连接测试</button></div></label>
-          <div class="figma-env-modal__row"><label><span>连接超时 (ms)</span><input v-model.number="serviceEditor.timeoutMs" type="number" min="1000" max="120000"></label><div class="figma-env-modal__default"><span>设为默认入口</span><AppSwitch v-model="serviceEditor.isDefault" label="设为默认入口" size="regular" /></div></div>
-          <div class="figma-env-modal__enabled"><span><strong>是否启用</strong><small>停用后此服务地址不参与执行</small></span><AppSwitch v-model="serviceEditor.enabled" label="是否启用" size="regular" /></div>
+          <label><span>服务名称 <b>*</b></span><input :value="serviceEditor.name" type="text" placeholder="例：订单服务" @input="emit('update-service-editor', { name: ($event.target as HTMLInputElement).value })"></label>
+          <label><span>Base URL <b>*</b></span><div class="figma-env-modal__url"><input :value="serviceEditor.baseUrl" type="text" placeholder="https://api.example.com" @input="emit('update-service-editor', { baseUrl: ($event.target as HTMLInputElement).value })"><button type="button" @click="emit('testService')"><el-icon><Connection /></el-icon>连接测试</button></div></label>
+          <div class="figma-env-modal__row"><label><span>连接超时 (ms)</span><input :value="serviceEditor.timeoutMs" type="number" min="1000" max="120000" @input="emit('update-service-editor', { timeoutMs: ($event.target as HTMLInputElement).value === '' ? Number.NaN : Number(($event.target as HTMLInputElement).value) })"></label><div class="figma-env-modal__default"><span>设为默认入口</span><AppSwitch :model-value="serviceEditor.isDefault" label="设为默认入口" size="regular" @update:model-value="emit('update-service-editor', { isDefault: $event })" /></div></div>
+          <div class="figma-env-modal__enabled"><span><strong>是否启用</strong><small>停用后此服务地址不参与执行</small></span><AppSwitch :model-value="serviceEditor.enabled" label="是否启用" size="regular" @update:model-value="emit('update-service-editor', { enabled: $event })" /></div>
         </div>
         <footer><button type="button" @click="emit('closeService')">取消</button><button class="is-primary" type="button" :disabled="saving" @click="emit('submitService')">保存</button></footer>
       </section>

@@ -42,7 +42,6 @@ const drawerVisible = computed({
 const expressionForm = ref<FastExtractionConfig>(createForm())
 const matchResult = ref<string[]>([])
 const matched = ref(false)
-const jsonParseError = ref('')
 function createForm(): FastExtractionConfig {
   return {
     extractType: props.mode,
@@ -62,7 +61,7 @@ const responseContentType = computed(() => {
 const expressionPlaceholder = computed(() => {
   if (expressionForm.value.extractType === 'JSON_PATH') return '$.data.token'
   if (expressionForm.value.extractType === 'X_PATH') return '/response/data/token'
-  return '"token":"([^\"]+)"'
+  return '"token":"([^"]+)"'
 })
 
 function selectMode(mode: FastExtractionMode) {
@@ -110,16 +109,19 @@ function buildJsonTree(value: unknown, label: string | number = '', path = '$', 
   return { id: `json-${path}`, label, path, depth, value, isContainer: false, preview: stringifyPreview(value) }
 }
 
-const jsonTreeData = computed(() => {
-  if (expressionForm.value.extractType !== 'JSON_PATH') return []
-  jsonParseError.value = ''
+const jsonTreeState = computed(() => {
+  if (expressionForm.value.extractType !== 'JSON_PATH') return { nodes: [], parseError: '' }
   try {
-    return [buildJsonTree(JSON.parse(props.response || '{}'))]
+    return { nodes: [buildJsonTree(JSON.parse(props.response || '{}'))], parseError: '' }
   } catch (error) {
-    jsonParseError.value = (error as Error).message
-    return []
+    return {
+      nodes: [],
+      parseError: error instanceof Error ? error.message : String(error),
+    }
   }
 })
+const jsonTreeData = computed(() => jsonTreeState.value.nodes)
+const jsonParseError = computed(() => jsonTreeState.value.parseError)
 
 const jsonOpenPaths = ref(new Set<string>())
 
