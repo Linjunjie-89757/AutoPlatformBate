@@ -10,6 +10,10 @@ import {
 import { getRequestErrorMessage } from '@/shared/api/error'
 import type { AiCaseGenerationTabState, RequestContentTab, ResponseTab } from '../apiInterfaceTypes'
 import {
+  isCurrentApiDefinitionWorkspaceRequest,
+  resolveApiDefinitionWorkspaceCode,
+} from './apiDefinitionRequest'
+import {
   actualRequestPreviewFromConfig,
   assertionRunResultPresentation,
   buildActualRequestPreview,
@@ -199,8 +203,13 @@ export function useApiRequestEditor(options: UseApiRequestEditorOptions) {
       options.setSelectedDirectoryKey(`request:${item.id}`)
     }
 
+    const requestedWorkspaceCode = resolveApiDefinitionWorkspaceCode(item.workspaceCode, options.workspaceCode.value)
     try {
-      const detail = await apiAutomationApi.getDefinitionDetail(options.workspaceCode.value, item.id)
+      const detail = await apiAutomationApi.getDefinitionDetail(requestedWorkspaceCode, item.id)
+      if (!isCurrentApiDefinitionWorkspaceRequest({
+        requestedWorkspaceCode,
+        currentWorkspaceCode: options.workspaceCode.value,
+      })) return
       options.hydrateBodyModeText(detail.requestConfig.body)
       const tabIndex = tabs.value.indexOf(tab)
       if (tabIndex >= 0) {
@@ -212,7 +221,7 @@ export function useApiRequestEditor(options: UseApiRequestEditorOptions) {
           loading: false,
         }
       }
-      void options.loadCasesForDefinition(item.id)
+      void options.loadCasesForDefinition(item.id, requestedWorkspaceCode)
     } catch (error) {
       const tabIndex = tabs.value.indexOf(tab)
       if (tabIndex >= 0) {
