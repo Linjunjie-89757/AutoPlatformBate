@@ -12,6 +12,10 @@ import {
   resolveSavedDefinitionEditorState,
   shouldRefreshSavedDefinitionDirectory,
 } from './apiRequestSaveState'
+import {
+  isCurrentApiDefinitionWorkspaceRequest,
+  resolveApiDefinitionWorkspaceCode,
+} from './apiDefinitionRequest'
 import type { ApiDefinitionSaveDraft } from './apiDefinitionSaveDialog'
 import type { EditorTab } from './useApiRequestEditor'
 
@@ -42,12 +46,21 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
     if (!editor || saving.value) return
     const editorKeyAtSave = editor.key
     const submittedDetail = options.cloneDetail(editor.detail)
+    const requestedWorkspaceCode = resolveApiDefinitionWorkspaceCode(
+      submittedDetail.workspaceCode,
+      options.workspaceCode.value,
+    )
     saving.value = true
     try {
       const payload = options.buildPayload(submittedDetail)
       const saved = editor.definitionId
-        ? await apiAutomationApi.updateDefinition(options.workspaceCode.value, editor.definitionId, payload)
-        : await apiAutomationApi.createDefinition(options.workspaceCode.value, payload)
+        ? await apiAutomationApi.updateDefinition(requestedWorkspaceCode, editor.definitionId, payload)
+        : await apiAutomationApi.createDefinition(requestedWorkspaceCode, payload)
+
+      if (!isCurrentApiDefinitionWorkspaceRequest({
+        requestedWorkspaceCode,
+        currentWorkspaceCode: options.workspaceCode.value,
+      })) return
 
       const savedState = resolveSavedDefinitionEditorState(
         editor.detail,
@@ -129,22 +142,34 @@ export function useApiRequestActions(options: UseApiRequestActionsOptions) {
     }
 
     const requestVersion = ++sendRequestVersion
+    const requestedWorkspaceCode = resolveApiDefinitionWorkspaceCode(
+      detail.workspaceCode,
+      options.workspaceCode.value,
+    )
     sending.value = true
     editor.runError = ''
     editor.runResult = null
     try {
       const runResult = editor.definitionId && !editor.dirty
-        ? await apiAutomationApi.debugRunDefinition(options.workspaceCode.value, editor.definitionId, options.currentRunPayload())
-        : await apiAutomationApi.debugRunDefinitionDraft(options.workspaceCode.value, {
+        ? await apiAutomationApi.debugRunDefinition(requestedWorkspaceCode, editor.definitionId, options.currentRunPayload())
+        : await apiAutomationApi.debugRunDefinitionDraft(requestedWorkspaceCode, {
           ...options.buildPayload(detail),
           ...options.currentRunPayload(),
         })
-      if (requestVersion !== sendRequestVersion) return
+      if (requestVersion !== sendRequestVersion
+        || !isCurrentApiDefinitionWorkspaceRequest({
+          requestedWorkspaceCode,
+          currentWorkspaceCode: options.workspaceCode.value,
+        })) return
       editor.runResult = runResult
       editor.responseTab = 'body'
       ElMessage.success('请求已发送')
     } catch (error) {
-      if (requestVersion !== sendRequestVersion) return
+      if (requestVersion !== sendRequestVersion
+        || !isCurrentApiDefinitionWorkspaceRequest({
+          requestedWorkspaceCode,
+          currentWorkspaceCode: options.workspaceCode.value,
+        })) return
       editor.runError = getRequestErrorMessage(error)
       editor.responseTab = 'console'
       ElMessage.error(editor.runError)
