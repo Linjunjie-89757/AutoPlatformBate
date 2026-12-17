@@ -259,7 +259,7 @@ public class LocalRunnerService {
                         .or()
                         .eq(LocalRunnerTaskEntity::getRunnerId, request.runnerId()))
                 .orderByAsc(LocalRunnerTaskEntity::getCreatedAt)
-                .last("LIMIT 50"));
+                .last("LIMIT 50 FOR UPDATE"));
         LocalRunnerTaskEntity task = selectPullableTask(candidates, request);
         if (task == null) {
             return new PullRunnerTaskResponse(false, LocalDateTime.now(), DEFAULT_POLL_INTERVAL_MS, null);

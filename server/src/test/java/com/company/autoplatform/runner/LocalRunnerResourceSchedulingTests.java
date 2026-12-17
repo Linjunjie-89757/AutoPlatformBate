@@ -5,6 +5,7 @@ import com.company.autoplatform.common.BadRequestException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -44,6 +45,34 @@ class LocalRunnerResourceSchedulingTests {
         assertThat(response.hasTask()).isFalse();
         assertThat(heavyTask.getStatus()).isEqualTo("PENDING");
         verify(taskMapper, never()).updateById(heavyTask);
+    }
+
+
+    @Test
+    void pullTaskLocksPendingCandidatesBeforeAssigningOne() {
+        LocalRunnerTaskMapper taskMapper = mock(LocalRunnerTaskMapper.class);
+        LocalRunnerService service = service(taskMapper, runner("runner-a"));
+        LocalRunnerTaskEntity task = task("run-lock", "API_CASE_RUN", "MANUAL", 1, null, 1);
+        var capturedQuery = new java.util.concurrent.atomic.AtomicReference<LambdaQueryWrapper<LocalRunnerTaskEntity>>();
+
+        when(taskMapper.selectList(any(LambdaQueryWrapper.class))).thenAnswer(invocation -> {
+            capturedQuery.set(invocation.getArgument(0));
+            return List.of(task);
+        });
+
+        service.pullTask(new PullRunnerTaskRequest(
+                "runner-a",
+                "token-a",
+                "0.1.0",
+                "1.0",
+                List.of("API_CASE_RUN"),
+                List.of("risk-ops"),
+                Map.of("maxSlots", 1, "usedSlots", 0),
+                List.of()
+        ));
+
+        assertThat(ReflectionTestUtils.getField(capturedQuery.get(), "lastSql").toString())
+                .contains("LIMIT 50 FOR UPDATE");
     }
 
     @Test
