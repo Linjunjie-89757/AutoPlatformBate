@@ -2,6 +2,7 @@ package com.company.autoplatform.runner;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.company.autoplatform.common.BadRequestException;
 import com.company.autoplatform.common.NotFoundException;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -156,14 +157,18 @@ public class LocalRunnerService {
             throw new BadRequestException("注册码暂不可用，请重启平台后重试");
         }
         String codeHash = hashRegistrationCode(pairingCode);
-        int updated = registrationCodeMapper.update(null, new LambdaUpdateWrapper<LocalRunnerRegistrationCodeEntity>()
-                .set(LocalRunnerRegistrationCodeEntity::getStatus, REGISTRATION_CODE_USED)
-                .set(LocalRunnerRegistrationCodeEntity::getUsedAt, now)
-                .set(LocalRunnerRegistrationCodeEntity::getUsedRunnerId, runnerId)
-                .set(LocalRunnerRegistrationCodeEntity::getUpdatedAt, now)
-                .eq(LocalRunnerRegistrationCodeEntity::getCodeHash, codeHash)
-                .eq(LocalRunnerRegistrationCodeEntity::getStatus, REGISTRATION_CODE_ACTIVE)
-                .gt(LocalRunnerRegistrationCodeEntity::getExpiresAt, now));
+        int updated = registrationCodeMapper.update(null, new UpdateWrapper<LocalRunnerRegistrationCodeEntity>()
+                .set("status", REGISTRATION_CODE_USED)
+                .set("used_at", now)
+                .set("used_runner_id", runnerId)
+                .set("updated_at", now)
+                .eq("code_hash", codeHash)
+                .and(wrapper -> wrapper
+                        .eq("status", REGISTRATION_CODE_ACTIVE)
+                        .gt("expires_at", now)
+                        .or()
+                        .eq("status", REGISTRATION_CODE_USED)
+                        .eq("used_runner_id", runnerId)));
         if (updated != 1) {
             throw new BadRequestException("注册码无效或已过期");
         }

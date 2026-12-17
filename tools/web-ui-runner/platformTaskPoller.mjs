@@ -5,6 +5,7 @@ import { isArtifactReference, resolveArtifactLocalPath } from './artifactManager
 
 const DEFAULT_PROTOCOL_VERSION = '1.0';
 const DEFAULT_POLL_INTERVAL_MS = 2000;
+const MAX_RETRY_INTERVAL_MS = 60_000;
 const DEFAULT_CAPABILITIES = ['WEB_ELEMENT_VALIDATE', 'WEB_CASE_RUN', 'API_CASE_RUN', 'API_SCENARIO_RUN', 'API_SUITE_RUN'];
 const DEFAULT_SCRIPT_TIMEOUT_MS = 1000;
 const DEFAULT_MAX_RESOURCE_SLOTS = 5;
@@ -43,6 +44,16 @@ const DEFAULT_MASKING_RULES = [
   { ruleId: 'bearer_authorization', type: 'REGEX', pattern: '(Bearer\\s+)[A-Za-z0-9._~+\\-/]+=*', replacement: '$1******', flags: 'gi' },
   { ruleId: 'basic_authorization', type: 'REGEX', pattern: '(Basic\\s+)[A-Za-z0-9+/=]+', replacement: '$1******', flags: 'gi' },
 ];
+
+class PlatformRequestError extends Error {
+  constructor(message, status, path, responseMessage) {
+    super(message);
+    this.name = 'PlatformRequestError';
+    this.status = status;
+    this.path = path;
+    this.responseMessage = responseMessage;
+  }
+}
 
 export function createRunnerTaskPoller(options = {}) {
   const runnerVersion = options.runnerVersion || '0.1.0';
@@ -90,13 +101,22 @@ export function createRunnerTaskPoller(options = {}) {
       completedCount: 0,
       failedCount: 0,
       sequenceNo: 0,
+      retryAttempt: 0,
       timer: null,
       stoppedRunIds: new Set(),
       finalizedRunIds: new Set(),
     };
 
     if (!poller.runnerId || !poller.runnerToken) {
-      await registerRunner(poller, defaultMachineHint);
+      try {
+        await registerRunner(poller, defaultMachineHint);
+      } catch (error) {
+        if (!isRetryablePlatformError(error)) {
+          throw error;
+        }
+        recordPollFailure(poller, error);
+        return status();
+      }
     }
     schedule(0);
     return status();
@@ -132,6 +152,24 @@ export function createRunnerTaskPoller(options = {}) {
     }, delayMs);
   }
 
+  function recordPollFailure(current, error) {
+    if (isRunnerTokenRejected(error)) {
+      current.runnerToken = null;
+      current.pairingCode = '';
+    }
+    current.failedCount += 1;
+    current.lastError = error instanceof Error ? error.message : String(error);
+    current.lastMessage = current.lastError;
+    current.currentRunId = null;
+    current.currentTaskType = null;
+    const retryDelayMs = Math.min(
+      current.intervalMs * (2 ** current.retryAttempt),
+      MAX_RETRY_INTERVAL_MS,
+    );
+    current.retryAttempt = Math.min(current.retryAttempt + 1, 8);
+    schedule(retryDelayMs);
+  }
+
   async function tick() {
     const current = poller;
     if (!current?.running || current.tickRunning) {
@@ -155,6 +193,8 @@ export function createRunnerTaskPoller(options = {}) {
 
       current.lastSuccessAt = new Date().toISOString();
       if (!pulled?.hasTask || !pulled.task) {
+        current.retryAttempt = 0;
+        current.lastError = null;
         current.lastMessage = '暂无可领取任务';
         schedule(pulled?.pollIntervalMs || current.intervalMs);
         return;
@@ -176,17 +216,14 @@ export function createRunnerTaskPoller(options = {}) {
       } else {
         current.completedCount += 1;
         current.lastSuccessAt = new Date().toISOString();
+        current.retryAttempt = 0;
+        current.lastError = null;
         current.lastMessage = `任务 ${pulled.task.runId} 已完成并回传结果`;
       }
       schedule(0);
     } catch (error) {
       if (poller === current) {
-        current.failedCount += 1;
-        current.lastError = error instanceof Error ? error.message : String(error);
-        current.lastMessage = current.lastError;
-        current.currentRunId = null;
-        current.currentTaskType = null;
-        schedule(current.intervalMs);
+        recordPollFailure(current, error);
       }
     } finally {
       if (poller === current) {
@@ -861,6 +898,7 @@ export function createRunnerTaskPoller(options = {}) {
     });
     current.runnerId = registered.runnerId;
     current.runnerToken = registered.runnerToken;
+    current.pairingCode = '';
     current.lastMessage = registered.message || 'Runner 已注册';
   }
 
@@ -954,7 +992,7 @@ async function postPlatformJson(poller, path, body) {
   }
   if (!response.ok) {
     const message = payload?.message || payload?.error || text || `HTTP ${response.status}`;
-    throw new Error(`平台任务接口请求失败：${message}`);
+    throw new PlatformRequestError(`平台任务接口请求失败：${message}`, response.status, path, message);
   }
   if (payload?.success === false) {
     throw new Error(payload.message || '平台任务接口返回失败');
@@ -963,6 +1001,20 @@ async function postPlatformJson(poller, path, body) {
     return payload.data;
   }
   return payload;
+}
+
+function isRunnerTokenRejected(error) {
+  return error instanceof PlatformRequestError
+    && error.status === 400
+    && error.path === '/public/local-runner/tasks/pull'
+    && error.responseMessage === 'Runner token is invalid';
+}
+
+function isRetryablePlatformError(error) {
+  return !(error instanceof PlatformRequestError)
+    || error.status === 408
+    || error.status === 429
+    || error.status >= 500;
 }
 
 function sanitize(value) {

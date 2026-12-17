@@ -1,7 +1,7 @@
 package com.company.autoplatform.runner;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.company.autoplatform.auth.CurrentUserPrincipal;
 import com.company.autoplatform.auth.PlatformRole;
 import com.company.autoplatform.common.BadRequestException;
@@ -49,7 +49,7 @@ class LocalRunnerRegistrationCodeTests {
         authenticate();
         LocalRunnerRegistrationCodeMapper codeMapper = mock(LocalRunnerRegistrationCodeMapper.class);
         when(codeMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
-        when(codeMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(1);
+        when(codeMapper.update(any(), any(UpdateWrapper.class))).thenReturn(1);
         LocalRunnerNodeMapper nodeMapper = mock(LocalRunnerNodeMapper.class);
         when(nodeMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
 
@@ -69,11 +69,46 @@ class LocalRunnerRegistrationCodeTests {
     }
 
     @Test
+    void allowsRetryingRegistrationCodeForTheSameRunner() {
+        authenticate();
+        LocalRunnerRegistrationCodeMapper codeMapper = mock(LocalRunnerRegistrationCodeMapper.class);
+        when(codeMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(codeMapper.update(any(), any(UpdateWrapper.class))).thenAnswer(invocation -> {
+            UpdateWrapper<LocalRunnerRegistrationCodeEntity> wrapper = invocation.getArgument(1);
+            assertThat(wrapper.getSqlSegment()).contains("used_runner_id");
+            assertThat(wrapper.getParamNameValuePairs().values()).contains("runner-retry");
+            return 1;
+        });
+
+        LocalRunnerNodeEntity existingRunner = new LocalRunnerNodeEntity();
+        existingRunner.setId(1L);
+        existingRunner.setInstallId("install-registration-retry");
+        existingRunner.setRunnerId("runner-retry");
+        existingRunner.setRunnerToken("stable-token");
+        LocalRunnerNodeMapper nodeMapper = mock(LocalRunnerNodeMapper.class);
+        when(nodeMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(existingRunner);
+
+        LocalRunnerService service = service(codeMapper, nodeMapper);
+        String pairingCode = service.createRegistrationCode().pairingCode();
+        var response = service.register(new RunnerRegisterRequest(
+                "install-registration-retry",
+                pairingCode,
+                "0.1.1",
+                "1.0",
+                Map.of(),
+                List.of()
+        ));
+
+        assertThat(response.runnerId()).isEqualTo("runner-retry");
+        assertThat(response.runnerToken()).isEqualTo("stable-token");
+    }
+
+    @Test
     void rejectsRegistrationCodeThatWasAlreadyConsumed() {
         authenticate();
         LocalRunnerRegistrationCodeMapper codeMapper = mock(LocalRunnerRegistrationCodeMapper.class);
         when(codeMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
-        when(codeMapper.update(any(), any(LambdaUpdateWrapper.class))).thenReturn(0);
+        when(codeMapper.update(any(), any(UpdateWrapper.class))).thenReturn(0);
 
         LocalRunnerService service = service(codeMapper);
         String pairingCode = service.createRegistrationCode().pairingCode();
