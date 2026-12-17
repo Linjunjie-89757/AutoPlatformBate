@@ -9,6 +9,8 @@ const MAX_RETRY_INTERVAL_MS = 60_000;
 const DEFAULT_CAPABILITIES = ['WEB_ELEMENT_VALIDATE', 'WEB_CASE_RUN', 'API_CASE_RUN', 'API_SCENARIO_RUN', 'API_SUITE_RUN'];
 const DEFAULT_SCRIPT_TIMEOUT_MS = 1000;
 const DEFAULT_MAX_RESOURCE_SLOTS = 5;
+const REPORT_RETRY_ATTEMPTS = 3;
+const REPORT_RETRY_BASE_DELAY_MS = 250;
 const MASK_REPLACEMENT = '******';
 const DEFAULT_MASKING_RULES = [
   { ruleId: 'field_authorization', type: 'FIELD_NAME', pattern: 'authorization', replacement: MASK_REPLACEMENT },
@@ -907,7 +909,7 @@ export function createRunnerTaskPoller(options = {}) {
       return null;
     }
     const safeBody = maskRunnerReportValue(body, task.maskingRules);
-    return checkTaskAck(task, await postPlatformJson(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/status`, {
+    return checkTaskAck(task, await postPlatformJsonWithRetry(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/status`, {
       runnerId: current.runnerId,
       executionToken: task.executionToken,
       reportedAt: new Date().toISOString(),
@@ -922,7 +924,7 @@ export function createRunnerTaskPoller(options = {}) {
     current.sequenceNo += 1;
     const safeMessage = maskRunnerReportValue(message, task.maskingRules);
     const safeData = maskRunnerReportValue(data, task.maskingRules);
-    return checkTaskAck(task, await postPlatformJson(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/logs`, {
+    return checkTaskAck(task, await postPlatformJsonWithRetry(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/logs`, {
       runnerId: current.runnerId,
       executionToken: task.executionToken,
       sequenceNo: current.sequenceNo,
@@ -938,7 +940,7 @@ export function createRunnerTaskPoller(options = {}) {
       return null;
     }
     const safeBody = maskRunnerReportValue(body, task.maskingRules);
-    return checkTaskAck(task, await postPlatformJson(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/steps`, {
+    return checkTaskAck(task, await postPlatformJsonWithRetry(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/steps`, {
       runnerId: current.runnerId,
       executionToken: task.executionToken,
       startedAt: new Date().toISOString(),
@@ -954,13 +956,13 @@ export function createRunnerTaskPoller(options = {}) {
     current.finalizedRunIds?.add(task.runId);
     const safeBody = maskRunnerReportValue(body, task.maskingRules);
     try {
-      return checkTaskAck(task, await postPlatformJson(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/result`, {
+      return checkTaskAck(task, await postPlatformJsonWithRetry(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/result`, {
         runnerId: current.runnerId,
         executionToken: task.executionToken,
         startedAt: new Date().toISOString(),
         finishedAt: new Date().toISOString(),
         ...safeBody,
-      });
+      }));
     } catch (error) {
       current.finalizedRunIds?.delete(task.runId);
       throw error;
@@ -1001,6 +1003,22 @@ async function postPlatformJson(poller, path, body) {
     return payload.data;
   }
   return payload;
+}
+
+async function postPlatformJsonWithRetry(poller, path, body) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await postPlatformJson(poller, path, body);
+    } catch (error) {
+      if (!isRetryablePlatformError(error) || attempt >= REPORT_RETRY_ATTEMPTS - 1) {
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(
+        resolve,
+        Math.min(REPORT_RETRY_BASE_DELAY_MS * (2 ** attempt), 2000),
+      ));
+    }
+  }
 }
 
 function isRunnerTokenRejected(error) {
