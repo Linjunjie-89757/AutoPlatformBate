@@ -954,7 +954,7 @@ export function createRunnerTaskPoller(options = {}) {
     current.finalizedRunIds?.add(task.runId);
     const safeBody = maskRunnerReportValue(body, task.maskingRules);
     try {
-      return await postPlatformJson(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/result`, {
+      return checkTaskAck(task, await postPlatformJson(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/result`, {
         runnerId: current.runnerId,
         executionToken: task.executionToken,
         startedAt: new Date().toISOString(),

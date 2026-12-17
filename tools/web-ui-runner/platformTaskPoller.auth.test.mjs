@@ -136,6 +136,68 @@ test('increases the retry delay after consecutive platform failures', async () =
   }
 });
 
+
+test('stops the task when the final result acknowledgement reports cancellation', async () => {
+  let taskPulled = false;
+  const resultReports = [];
+  const server = createServer(async (request, response) => {
+    const body = await readJson(request);
+    if (request.url === '/api/public/local-runner/tasks/pull') {
+      if (taskPulled) {
+        sendJson(response, 200, { success: true, data: { hasTask: false, pollIntervalMs: 1000 } });
+        return;
+      }
+      taskPulled = true;
+      sendJson(response, 200, {
+        success: true,
+        data: {
+          hasTask: true,
+          task: {
+            runId: 'run-final-cancel',
+            taskType: 'UNSUPPORTED_TASK',
+            executionToken: 'execution-token',
+            maskingRules: [],
+          },
+        },
+      });
+      return;
+    }
+    if (request.url === '/api/public/local-runner/tasks/run-final-cancel/status') {
+      sendJson(response, 200, { success: true, data: { accepted: true, status: body.status } });
+      return;
+    }
+    if (request.url === '/api/public/local-runner/tasks/run-final-cancel/logs') {
+      sendJson(response, 200, { success: true, data: { accepted: true, status: 'RUNNING' } });
+      return;
+    }
+    if (request.url === '/api/public/local-runner/tasks/run-final-cancel/result') {
+      resultReports.push(body);
+      sendJson(response, 200, { success: true, data: { accepted: false, status: 'CANCELED' } });
+      return;
+    }
+    sendJson(response, 404, { success: false, message: 'Not found' });
+  });
+  await listen(server);
+
+  const poller = createRunnerTaskPoller();
+  try {
+    await poller.start({
+      apiBaseUrl: `http://127.0.0.1:${server.address().port}/api`,
+      runnerId: 'runner-test',
+      runnerToken: 'runner-token',
+      intervalMs: 1000,
+    });
+
+    await waitFor(() => poller.status().poller?.stoppedCount === 1);
+    assert.equal(resultReports.length, 1);
+    assert.match(poller.status().poller.lastStoppedMessage, /取消|停止/);
+    assert.equal(poller.status().poller.completedCount, 0);
+  } finally {
+    poller.stop();
+    await closeServer(server);
+  }
+});
+
 async function listen(server) {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
