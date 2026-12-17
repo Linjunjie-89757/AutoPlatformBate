@@ -92,6 +92,7 @@ export function createRunnerTaskPoller(options = {}) {
       sequenceNo: 0,
       timer: null,
       stoppedRunIds: new Set(),
+      finalizedRunIds: new Set(),
     };
 
     if (!poller.runnerId || !poller.runnerToken) {
@@ -909,17 +910,23 @@ export function createRunnerTaskPoller(options = {}) {
   }
 
   async function reportFinalResult(current, task, body) {
-    if (current.stoppedRunIds?.has(task.runId) && body?.status !== 'FAILED') {
+    if (current.finalizedRunIds?.has(task.runId)) {
       return null;
     }
+    current.finalizedRunIds?.add(task.runId);
     const safeBody = maskRunnerReportValue(body, task.maskingRules);
-    return postPlatformJson(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/result`, {
-      runnerId: current.runnerId,
-      executionToken: task.executionToken,
-      startedAt: new Date().toISOString(),
-      finishedAt: new Date().toISOString(),
-      ...safeBody,
-    });
+    try {
+      return await postPlatformJson(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/result`, {
+        runnerId: current.runnerId,
+        executionToken: task.executionToken,
+        startedAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        ...safeBody,
+      });
+    } catch (error) {
+      current.finalizedRunIds?.delete(task.runId);
+      throw error;
+    }
   }
 
   return {

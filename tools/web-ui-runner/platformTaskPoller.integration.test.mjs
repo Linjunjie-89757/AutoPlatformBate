@@ -2479,6 +2479,7 @@ test('reports WEB_CASE_RUN timeout when task exceeds timeout policy', async () =
     await waitFor(() => reports.results.length > 0);
 
     const finalResult = reports.results.at(-1);
+    assert.equal(reports.results.length, 1);
     assert.equal(finalResult.status, 'FAILED');
     assert.match(finalResult.errorMessage, /超时|timeout/i);
   } finally {
