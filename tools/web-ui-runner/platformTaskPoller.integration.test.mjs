@@ -2689,6 +2689,7 @@ test('polls generic runner task and reports real API_CASE_RUN result', async () 
     steps: [],
     results: [],
   };
+  let stepReportAttempts = 0;
   let taskPulled = false;
 
   const targetApi = createServer(async (request, response) => {
@@ -2820,6 +2821,10 @@ test('polls generic runner task and reports real API_CASE_RUN result', async () 
 
     if (request.method === 'POST' && url.pathname === '/api/public/local-runner/tasks/run_generic_api_case_001/steps') {
       reports.steps.push(body);
+      stepReportAttempts += 1;
+      if (stepReportAttempts === 1) {
+        return sendJson(response, 503, { success: false, message: 'Platform temporarily unavailable' });
+      }
       return sendJson(response, 200, { success: true, data: { accepted: true, status: 'RUNNING' } });
     }
 
@@ -2861,6 +2866,9 @@ test('polls generic runner task and reports real API_CASE_RUN result', async () 
 
     await waitFor(() => reports.results.length > 0);
 
+    assert.equal(reports.steps.length, 2);
+    assert.ok(reports.steps[0].sequenceNo > 0);
+    assert.equal(reports.steps[0].sequenceNo, reports.steps[1].sequenceNo);
     assert.equal(reports.results[0].status, 'SUCCESS');
     assert.equal(reports.results[0].summary.statusCode, 200);
     assert.equal(reports.results[0].summary.passedAssertions, 2);

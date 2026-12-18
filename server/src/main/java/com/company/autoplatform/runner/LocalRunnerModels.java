@@ -137,7 +137,8 @@ public final class LocalRunnerModels {
             Long durationMs,
             String errorMessage,
             String screenshotRef,
-            Map<String, Object> extra
+            Map<String, Object> extra,
+            Long sequenceNo
     ) {
     }
 

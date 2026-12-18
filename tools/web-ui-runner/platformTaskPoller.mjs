@@ -939,10 +939,12 @@ export function createRunnerTaskPoller(options = {}) {
     if (current.stoppedRunIds?.has(task.runId)) {
       return null;
     }
+    current.sequenceNo += 1;
     const safeBody = maskRunnerReportValue(body, task.maskingRules);
     return checkTaskAck(task, await postPlatformJsonWithRetry(current, `/public/local-runner/tasks/${encodeURIComponent(task.runId)}/steps`, {
       runnerId: current.runnerId,
       executionToken: task.executionToken,
+      sequenceNo: current.sequenceNo,
       startedAt: new Date().toISOString(),
       finishedAt: new Date().toISOString(),
       ...safeBody,

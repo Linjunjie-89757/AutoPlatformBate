@@ -5,12 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
 import static com.company.autoplatform.runner.LocalRunnerModels.RunnerFinalResultReport;
+import static com.company.autoplatform.runner.LocalRunnerModels.RunnerStepResultReport;
 import static com.company.autoplatform.runner.LocalRunnerModels.RunnerTaskStatusReport;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -88,6 +90,58 @@ class LocalRunnerTaskLifecycleTests {
     }
 
     @Test
+    void repeatedFinalResultPublishesOnlyOneEventAndLocksTheTaskRow() {
+        LocalRunnerTaskMapper taskMapper = mock(LocalRunnerTaskMapper.class);
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        LocalRunnerTaskEntity task = task("run-final-retry", "RUNNING");
+        java.util.concurrent.atomic.AtomicReference<LambdaQueryWrapper<LocalRunnerTaskEntity>> capturedQuery =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        when(taskMapper.selectOne(any(LambdaQueryWrapper.class))).thenAnswer(invocation -> {
+            capturedQuery.set(invocation.getArgument(0));
+            return task;
+        });
+        LocalRunnerService service = service(taskMapper, eventPublisher);
+        RunnerFinalResultReport report = new RunnerFinalResultReport(
+                "runner-a", "exec-run-final-retry", "SUCCESS",
+                LocalDateTime.now().minusSeconds(1), LocalDateTime.now(), 100L,
+                Map.of(), null, Map.of()
+        );
+
+        var firstAck = service.reportFinalResult("run-final-retry", report);
+        var retryAck = service.reportFinalResult("run-final-retry", report);
+
+        assertThat(firstAck.accepted()).isTrue();
+        assertThat(retryAck.accepted()).isFalse();
+        assertThat(ReflectionTestUtils.getField(capturedQuery.get(), "lastSql").toString())
+                .contains("FOR UPDATE");
+        verify(taskMapper).updateById(task);
+        verify(eventPublisher).publishEvent(any(LocalRunnerTaskFinalResultEvent.class));
+    }
+
+    @Test
+    void repeatedStepResultWithTheSameSequenceIsStoredOnce() {
+        LocalRunnerTaskMapper taskMapper = mock(LocalRunnerTaskMapper.class);
+        LocalRunnerTaskLogMapper taskLogMapper = mock(LocalRunnerTaskLogMapper.class);
+        LocalRunnerTaskEntity task = task("run-step-retry", "RUNNING");
+        when(taskMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(task);
+        when(taskLogMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L, 1L);
+        LocalRunnerService service = service(taskMapper, taskLogMapper, mock(ApplicationEventPublisher.class));
+        RunnerStepResultReport report = new RunnerStepResultReport(
+                "runner-a", "exec-run-step-retry", "step-1", "SUCCESS",
+                null, null, 100L,
+                null, null, Map.of(), 42L
+        );
+
+        service.reportStepResult("run-step-retry", report);
+        service.reportStepResult("run-step-retry", report);
+
+        ArgumentCaptor<LocalRunnerTaskLogEntity> logCaptor = ArgumentCaptor.forClass(LocalRunnerTaskLogEntity.class);
+        verify(taskLogMapper).insert(logCaptor.capture());
+        assertThat(logCaptor.getValue().getSequenceNo()).isEqualTo(42L);
+        verify(taskLogMapper, org.mockito.Mockito.times(2)).selectCount(any(LambdaQueryWrapper.class));
+    }
+
+    @Test
     void reportStatusReturnsCanceledAckWithoutReopeningTask() {
         LocalRunnerTaskMapper taskMapper = mock(LocalRunnerTaskMapper.class);
         LocalRunnerTaskEntity task = task("run-canceled", "CANCELED");
@@ -142,6 +196,7 @@ class LocalRunnerTaskLifecycleTests {
         LocalRunnerTaskEntity task = task("run-timeout-event", "RUNNING");
         task.setDeadlineAt(LocalDateTime.now().minusSeconds(1));
         when(taskMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(java.util.List.of(task));
+        when(taskMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(task);
         LocalRunnerService service = service(taskMapper, eventPublisher);
 
         int changed = service.markTimedOutTasks();

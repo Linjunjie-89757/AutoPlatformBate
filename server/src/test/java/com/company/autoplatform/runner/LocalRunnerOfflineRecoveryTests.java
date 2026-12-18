@@ -31,6 +31,7 @@ class LocalRunnerOfflineRecoveryTests {
 
         when(nodeMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(staleRunner));
         when(taskMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(assignedTask, runningTask));
+        when(taskMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(assignedTask, runningTask);
 
         int changed = service.markOfflineRunners(Duration.ofMinutes(2));
 
@@ -82,6 +83,7 @@ class LocalRunnerOfflineRecoveryTests {
         runningTask.setDeadlineAt(LocalDateTime.now().minusSeconds(10));
 
         when(taskMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(assignedTask, runningTask));
+        when(taskMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(assignedTask, runningTask);
 
         int changed = service.markTimedOutTasks();
 

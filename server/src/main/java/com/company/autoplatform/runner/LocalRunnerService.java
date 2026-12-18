@@ -365,7 +365,7 @@ public class LocalRunnerService {
 
     @Transactional
     public RunnerTaskAckResponse reportStatus(String runId, RunnerTaskStatusReport report) {
-        LocalRunnerTaskEntity task = requireTask(runId);
+        LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         validateExecutionToken(task, report.runnerId(), report.executionToken());
         if (isTerminalTask(task)) {
             return terminalTaskAck(task);
@@ -394,18 +394,24 @@ public class LocalRunnerService {
 
     @Transactional
     public RunnerTaskAckResponse appendLog(String runId, RunnerTaskLogReport report) {
-        LocalRunnerTaskEntity task = requireTask(runId);
+        LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         validateExecutionToken(task, report.runnerId(), report.executionToken());
         if (isTerminalTask(task)) {
             return terminalTaskAck(task);
         }
+        appendLogIfAbsent(task, report);
+        touchTaskReportTime(task);
+        return new RunnerTaskAckResponse(runId, task.getStatus(), true, "Log accepted");
+    }
+
+    private void appendLogIfAbsent(LocalRunnerTaskEntity task, RunnerTaskLogReport report) {
         Long sequenceNo = report.sequenceNo() == null ? System.currentTimeMillis() : report.sequenceNo();
         Long existing = taskLogMapper.selectCount(new LambdaQueryWrapper<LocalRunnerTaskLogEntity>()
-                .eq(LocalRunnerTaskLogEntity::getRunId, runId)
+                .eq(LocalRunnerTaskLogEntity::getRunId, task.getRunId())
                 .eq(LocalRunnerTaskLogEntity::getSequenceNo, sequenceNo));
         if (existing == null || existing == 0) {
             LocalRunnerTaskLogEntity log = new LocalRunnerTaskLogEntity();
-            log.setRunId(runId);
+            log.setRunId(task.getRunId());
             log.setRunnerId(report.runnerId());
             log.setSequenceNo(sequenceNo);
             log.setLevel(blankToDefault(report.level(), "INFO"));
@@ -417,13 +423,11 @@ public class LocalRunnerService {
             log.setUpdatedAt(LocalDateTime.now());
             taskLogMapper.insert(log);
         }
-        touchTaskReportTime(task);
-        return new RunnerTaskAckResponse(runId, task.getStatus(), true, "Log accepted");
     }
 
     @Transactional
     public RunnerTaskAckResponse reportStepResult(String runId, RunnerStepResultReport report) {
-        LocalRunnerTaskEntity task = requireTask(runId);
+        LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         validateExecutionToken(task, report.runnerId(), report.executionToken());
         if (isTerminalTask(task)) {
             return terminalTaskAck(task);
@@ -437,22 +441,23 @@ public class LocalRunnerService {
         data.put("errorMessage", report.errorMessage());
         data.put("screenshotRef", report.screenshotRef());
         data.put("extra", report.extra() == null ? Map.of() : report.extra());
-        appendLog(runId, new RunnerTaskLogReport(
+        appendLogIfAbsent(task, new RunnerTaskLogReport(
                 report.runnerId(),
                 report.executionToken(),
-                System.currentTimeMillis(),
+                report.sequenceNo(),
                 "INFO",
                 "Step result: " + report.stepId(),
                 report.stepId(),
                 data,
                 LocalDateTime.now()
         ));
+        touchTaskReportTime(task);
         return new RunnerTaskAckResponse(runId, task.getStatus(), true, "Step result accepted");
     }
 
     @Transactional
     public RunnerTaskAckResponse reportFinalResult(String runId, RunnerFinalResultReport report) {
-        LocalRunnerTaskEntity task = requireTask(runId);
+        LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         validateExecutionToken(task, report.runnerId(), report.executionToken());
         if (isTerminalTask(task)) {
             return terminalTaskAck(task);
@@ -514,7 +519,11 @@ public class LocalRunnerService {
                 .isNotNull(LocalRunnerTaskEntity::getDeadlineAt)
                 .le(LocalRunnerTaskEntity::getDeadlineAt, now));
         int changed = 0;
-        for (LocalRunnerTaskEntity task : tasks == null ? List.<LocalRunnerTaskEntity>of() : tasks) {
+        for (LocalRunnerTaskEntity candidate : tasks == null ? List.<LocalRunnerTaskEntity>of() : tasks) {
+            LocalRunnerTaskEntity task = requireTaskForUpdate(candidate.getRunId());
+            if (isTerminalTask(task)) {
+                continue;
+            }
             completeTaskWithForcedTerminalStatus(
                     task,
                     "TIMEOUT",
@@ -576,7 +585,11 @@ public class LocalRunnerService {
                 .in(LocalRunnerTaskEntity::getStatus, List.of(ASSIGNED, RUNNING)));
         int changed = 0;
         LocalDateTime now = LocalDateTime.now();
-        for (LocalRunnerTaskEntity task : tasks == null ? List.<LocalRunnerTaskEntity>of() : tasks) {
+        for (LocalRunnerTaskEntity candidate : tasks == null ? List.<LocalRunnerTaskEntity>of() : tasks) {
+            LocalRunnerTaskEntity task = requireTaskForUpdate(candidate.getRunId());
+            if (isTerminalTask(task)) {
+                continue;
+            }
             completeTaskWithForcedTerminalStatus(
                     task,
                     "RUNNER_OFFLINE",
@@ -729,7 +742,7 @@ public class LocalRunnerService {
 
     @Transactional
     public RunnerTaskAckResponse cancelTask(String runId) {
-        LocalRunnerTaskEntity task = requireTask(runId);
+        LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         if (isTerminalTask(task)) {
             return terminalTaskAck(task);
         }
@@ -930,6 +943,17 @@ public class LocalRunnerService {
         LocalRunnerTaskEntity entity = taskMapper.selectOne(new LambdaQueryWrapper<LocalRunnerTaskEntity>()
                 .eq(LocalRunnerTaskEntity::getRunId, normalized)
                 .last("LIMIT 1"));
+        if (entity == null) {
+            throw new NotFoundException("Runner task not found");
+        }
+        return entity;
+    }
+
+    private LocalRunnerTaskEntity requireTaskForUpdate(String runId) {
+        String normalized = requireText(runId, "runId cannot be blank");
+        LocalRunnerTaskEntity entity = taskMapper.selectOne(new LambdaQueryWrapper<LocalRunnerTaskEntity>()
+                .eq(LocalRunnerTaskEntity::getRunId, normalized)
+                .last("LIMIT 1 FOR UPDATE"));
         if (entity == null) {
             throw new NotFoundException("Runner task not found");
         }
