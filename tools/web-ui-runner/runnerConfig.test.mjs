@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,6 +11,22 @@ import {
   ensureRunnerRuntimeDirectories,
   resolveRunnerRuntimeConfig,
 } from './runnerConfig.mjs';
+
+test('release download defaults match the packaged runner version', async () => {
+  const root = new URL('../../', import.meta.url);
+  const archive = `Auto-Platform-Local-Runner-v${RUNNER_VERSION}-windows-x64.zip`;
+  const files = [
+    ['server/src/main/resources/application.properties', `LOCAL_RUNNER_RELEASE_VERSION:${RUNNER_VERSION}`, `LOCAL_RUNNER_WINDOWS_X64_FILE:${archive}`],
+    ['server/src/main/java/com/company/autoplatform/runner/LocalRunnerReleaseService.java', `app.local-runner.release-version:${RUNNER_VERSION}`, `app.local-runner.windows-x64-file:${archive}`],
+    ['compose.yaml', `LOCAL_RUNNER_RELEASE_VERSION:-${RUNNER_VERSION}`, `LOCAL_RUNNER_WINDOWS_X64_FILE:-${archive}`],
+    ['.env.example', `LOCAL_RUNNER_RELEASE_VERSION=${RUNNER_VERSION}`, `LOCAL_RUNNER_WINDOWS_X64_FILE=${archive}`],
+  ];
+  for (const [file, version, filename] of files) {
+    const content = await readFile(new URL(file, root), 'utf8');
+    assert.ok(content.includes(version), `${file} must publish Runner ${RUNNER_VERSION}`);
+    assert.ok(content.includes(filename), `${file} must download ${archive}`);
+  }
+});
 
 test('resolveRunnerRuntimeConfig builds productized defaults', () => {
   const config = resolveRunnerRuntimeConfig({

@@ -70,7 +70,7 @@ production profile 强制 Mock 调用携带 `X-Mock-Execution-Token`，包括尚
 
 `AUTO_PLATFORM_MOCK_EXECUTION_SECRET` 可独立设置，Compose 留空时回退到 `AUTO_PLATFORM_CRYPTO_SECRET`。production 启动拒绝空值及已知 Mock 开发默认密钥。更换 Mock 签名密钥会使已有凭据失效，需要重新签发。新的 Mock 调用日志对凭据类请求头脱敏，历史日志、请求体、查询参数及响应内容仍需按实际数据管理。
 
-本地 Runner 的采集验证回调要求任务专属 Bearer 凭据，绑定任务和 Runner，默认有效 24 小时，由 `app.web-ui.collect-validation-token-ttl-seconds` 控制。前端通过登录接口自动申请，再交给本地 Runner。前端、后端与 Runner 源码应同步更新；本批尚未生成新的 Runner 发布 zip，部署前需重新打包并验证。旧包的后台采集验证回调会收到 401。
+本地 Runner 的采集验证回调要求任务专属 Bearer 凭据，绑定任务和 Runner，默认有效 24 小时，由 `app.web-ui.collect-validation-token-ttl-seconds` 控制。前端通过登录接口自动申请，再交给本地 Runner。前端、后端与 Runner 源码应同步更新。本批已生成并验证 `Auto-Platform-Local-Runner-v0.1.2-windows-x64.zip`，部署目录需要单独提供该文件，仓库和镜像不提交发布包。ZIP 不内置 Chromium，目标机器仍需按 Runner 状态提示安装 Playwright Chromium。公司实际下载链路、代理配置、浏览器安装和真实业务环境仍需验收。旧包的后台采集验证回调会收到 401。
 
 Nginx 对可信代理链重建后的客户端 IP 使用以下限流参数，超过额度返回 429。
 
