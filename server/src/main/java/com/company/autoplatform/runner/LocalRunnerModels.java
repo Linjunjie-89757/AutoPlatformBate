@@ -21,6 +21,7 @@ public final class LocalRunnerModels {
     public record RunnerRegisterRequest(
             @NotBlank(message = "installId cannot be blank") String installId,
             String pairingCode,
+            String runnerToken,
             String runnerVersion,
             String protocolVersion,
             Map<String, Object> machineHint,

@@ -1,6 +1,7 @@
 package com.company.autoplatform.apiautomation;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.company.autoplatform.execution.ReportEntity;
 import com.company.autoplatform.execution.ReportMapper;
 import com.company.autoplatform.execution.TaskEntity;
@@ -8,6 +9,7 @@ import com.company.autoplatform.execution.TaskMapper;
 import com.company.autoplatform.runner.LocalRunnerController;
 import com.company.autoplatform.runner.LocalRunnerNodeEntity;
 import com.company.autoplatform.runner.LocalRunnerNodeMapper;
+import com.company.autoplatform.runner.LocalRunnerRegistrationCodeMapper;
 import com.company.autoplatform.runner.LocalRunnerService;
 import com.company.autoplatform.runner.LocalRunnerTaskEntity;
 import com.company.autoplatform.runner.LocalRunnerTaskFinalResultEvent;
@@ -46,11 +48,13 @@ class ApiLocalRunnerBackendSmokeTests {
         LocalRunnerNodeMapper nodeMapper = mock(LocalRunnerNodeMapper.class);
         LocalRunnerTaskMapper localTaskMapper = mock(LocalRunnerTaskMapper.class);
         LocalRunnerTaskLogMapper localTaskLogMapper = mock(LocalRunnerTaskLogMapper.class);
+        LocalRunnerRegistrationCodeMapper registrationCodeMapper = mock(LocalRunnerRegistrationCodeMapper.class);
         ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         AtomicReference<LocalRunnerNodeEntity> runnerStore = new AtomicReference<>();
         List<LocalRunnerTaskEntity> localTasks = new ArrayList<>();
 
         when(nodeMapper.selectOne(any(LambdaQueryWrapper.class))).thenAnswer(invocation -> runnerStore.get());
+        when(registrationCodeMapper.update(any(), any(UpdateWrapper.class))).thenReturn(1);
         doAnswer(invocation -> {
             LocalRunnerNodeEntity runner = invocation.getArgument(0);
             runner.setId(101L);
@@ -77,6 +81,7 @@ class ApiLocalRunnerBackendSmokeTests {
                 nodeMapper,
                 localTaskMapper,
                 localTaskLogMapper,
+                registrationCodeMapper,
                 objectMapper,
                 eventPublisher
         );
@@ -84,6 +89,7 @@ class ApiLocalRunnerBackendSmokeTests {
 
         var registerResponse = controller.register(new RunnerRegisterRequest(
                 "install-api-smoke",
+                "PAIRING-CODE",
                 null,
                 "0.1.0",
                 "1.0",

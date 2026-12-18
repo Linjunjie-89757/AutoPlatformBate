@@ -112,22 +112,29 @@ public class LocalRunnerService {
         LocalRunnerNodeEntity entity = nodeMapper.selectOne(new LambdaQueryWrapper<LocalRunnerNodeEntity>()
                 .eq(LocalRunnerNodeEntity::getInstallId, installId)
                 .last("LIMIT 1"));
+        String pairingCode = blankToNull(request.pairingCode());
         if (entity == null) {
+            if (pairingCode == null) {
+                throw new BadRequestException("Runner registration code is required");
+            }
             entity = new LocalRunnerNodeEntity();
             entity.setRunnerId("runner_" + UUID.randomUUID().toString().replace("-", ""));
             entity.setRunnerToken(UUID.randomUUID().toString().replace("-", ""));
             entity.setInstallId(installId);
             entity.setCreatedAt(now);
         }
-        String pairingCode = blankToNull(request.pairingCode());
         if (pairingCode != null) {
             consumeRegistrationCode(pairingCode, entity.getRunnerId(), now);
+        } else {
+            validateRunnerToken(entity, request.runnerToken());
         }
         if (entity.getRunnerId() == null) {
             entity.setRunnerId("runner_" + UUID.randomUUID().toString().replace("-", ""));
-            entity.setRunnerToken(UUID.randomUUID().toString().replace("-", ""));
             entity.setInstallId(installId);
             entity.setCreatedAt(now);
+        }
+        if (blankToNull(entity.getRunnerToken()) == null) {
+            entity.setRunnerToken(UUID.randomUUID().toString().replace("-", ""));
         }
         entity.setRunnerName(resolveRunnerName(request.machineHint(), entity.getRunnerId()));
         entity.setRunnerVersion(blankToDefault(request.runnerVersion(), "unknown"));
@@ -962,7 +969,7 @@ public class LocalRunnerService {
 
     private void validateRunnerToken(LocalRunnerNodeEntity runner, String token) {
         String expected = blankToNull(runner.getRunnerToken());
-        if (expected != null && !expected.equals(blankToNull(token))) {
+        if (expected == null || !expected.equals(blankToNull(token))) {
             throw new BadRequestException("Runner token is invalid");
         }
     }

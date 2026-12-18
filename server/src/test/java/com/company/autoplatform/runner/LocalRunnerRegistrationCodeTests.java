@@ -58,6 +58,7 @@ class LocalRunnerRegistrationCodeTests {
         var response = service.register(new RunnerRegisterRequest(
                 "install-registration-test",
                 pairingCode,
+                null,
                 "0.1.1",
                 "1.0",
                 Map.of("deviceName", "registration-test"),
@@ -93,6 +94,7 @@ class LocalRunnerRegistrationCodeTests {
         var response = service.register(new RunnerRegisterRequest(
                 "install-registration-retry",
                 pairingCode,
+                null,
                 "0.1.1",
                 "1.0",
                 Map.of(),
@@ -116,6 +118,7 @@ class LocalRunnerRegistrationCodeTests {
         assertThatThrownBy(() -> service.register(new RunnerRegisterRequest(
                 "install-registration-expired",
                 pairingCode,
+                null,
                 "0.1.1",
                 "1.0",
                 Map.of(),
@@ -123,6 +126,111 @@ class LocalRunnerRegistrationCodeTests {
         )))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("注册码无效或已过期");
+    }
+
+    @Test
+    void rejectsNewRunnerRegistrationWithoutPairingCode() {
+        LocalRunnerNodeMapper nodeMapper = mock(LocalRunnerNodeMapper.class);
+        when(nodeMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        LocalRunnerService service = service(mock(LocalRunnerRegistrationCodeMapper.class), nodeMapper);
+
+        assertThatThrownBy(() -> service.register(new RunnerRegisterRequest(
+                "install-registration-unpaired",
+                null,
+                null,
+                "0.1.1",
+                "1.0",
+                Map.of(),
+                List.of()
+        )))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Runner registration code is required");
+    }
+
+    @Test
+    void requiresRunnerTokenWhenReRegisteringAnExistingRunner() {
+        LocalRunnerNodeEntity existingRunner = new LocalRunnerNodeEntity();
+        existingRunner.setRunnerId("runner-existing");
+        existingRunner.setRunnerToken("stored-token");
+        LocalRunnerNodeMapper nodeMapper = mock(LocalRunnerNodeMapper.class);
+        when(nodeMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(existingRunner);
+        LocalRunnerService service = service(mock(LocalRunnerRegistrationCodeMapper.class), nodeMapper);
+
+        assertThatThrownBy(() -> service.register(new RunnerRegisterRequest(
+                "install-existing",
+                null,
+                null,
+                "0.1.1",
+                "1.0",
+                Map.of(),
+                List.of()
+        )))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Runner token is invalid");
+
+        assertThatThrownBy(() -> service.register(new RunnerRegisterRequest(
+                "install-existing",
+                null,
+                "wrong-token",
+                "0.1.1",
+                "1.0",
+                Map.of(),
+                List.of()
+        )))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Runner token is invalid");
+    }
+
+    @Test
+    void allowsRunnerToReRegisterWithItsStoredToken() {
+        LocalRunnerNodeEntity existingRunner = new LocalRunnerNodeEntity();
+        existingRunner.setId(1L);
+        existingRunner.setRunnerId("runner-existing");
+        existingRunner.setRunnerToken("stored-token");
+        LocalRunnerNodeMapper nodeMapper = mock(LocalRunnerNodeMapper.class);
+        when(nodeMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(existingRunner);
+        LocalRunnerService service = service(mock(LocalRunnerRegistrationCodeMapper.class), nodeMapper);
+
+        var response = service.register(new RunnerRegisterRequest(
+                "install-existing",
+                null,
+                "stored-token",
+                "0.1.1",
+                "1.0",
+                Map.of(),
+                List.of()
+        ));
+
+        assertThat(response.runnerId()).isEqualTo("runner-existing");
+        assertThat(response.runnerToken()).isEqualTo("stored-token");
+    }
+
+    @Test
+    void repairsLegacyRunnerWithoutTokenWhenValidPairingCodeIsProvided() {
+        authenticate();
+        LocalRunnerRegistrationCodeMapper codeMapper = mock(LocalRunnerRegistrationCodeMapper.class);
+        when(codeMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+        when(codeMapper.update(any(), any(UpdateWrapper.class))).thenReturn(1);
+        LocalRunnerNodeEntity existingRunner = new LocalRunnerNodeEntity();
+        existingRunner.setId(1L);
+        existingRunner.setInstallId("install-legacy-runner");
+        existingRunner.setRunnerId("runner-legacy");
+        LocalRunnerNodeMapper nodeMapper = mock(LocalRunnerNodeMapper.class);
+        when(nodeMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(existingRunner);
+        LocalRunnerService service = service(codeMapper, nodeMapper);
+        String pairingCode = service.createRegistrationCode().pairingCode();
+
+        var response = service.register(new RunnerRegisterRequest(
+                "install-legacy-runner",
+                pairingCode,
+                null,
+                "0.1.1",
+                "1.0",
+                Map.of(),
+                List.of()
+        ));
+
+        assertThat(response.runnerToken()).isNotBlank();
     }
 
     private LocalRunnerService service(LocalRunnerRegistrationCodeMapper codeMapper) {

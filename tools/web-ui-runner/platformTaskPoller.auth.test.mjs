@@ -72,7 +72,8 @@ test('re-registers after the platform rejects a runner token', async () => {
     if (request.url === '/api/public/local-runner/register') {
       registrationCount += 1;
       assert.equal(body.installId, 'test-install');
-      assert.equal(body.pairingCode, '');
+      assert.equal(body.pairingCode, 'ONE-TIME-CODE');
+      assert.equal(body.runnerToken, null);
       sendJson(response, 200, {
         success: true,
         data: { runnerId: 'runner-refreshed', runnerToken: 'fresh-token' },

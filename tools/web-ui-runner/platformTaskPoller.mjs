@@ -157,7 +157,6 @@ export function createRunnerTaskPoller(options = {}) {
   function recordPollFailure(current, error) {
     if (isRunnerTokenRejected(error)) {
       current.runnerToken = null;
-      current.pairingCode = '';
     }
     current.failedCount += 1;
     current.lastError = error instanceof Error ? error.message : String(error);
@@ -893,6 +892,7 @@ export function createRunnerTaskPoller(options = {}) {
     const registered = await postPlatformJson(current, '/public/local-runner/register', {
       installId: current.installId,
       pairingCode: current.pairingCode,
+      runnerToken: current.runnerToken,
       runnerVersion: current.runnerVersion,
       protocolVersion: current.protocolVersion,
       machineHint,
@@ -900,7 +900,6 @@ export function createRunnerTaskPoller(options = {}) {
     });
     current.runnerId = registered.runnerId;
     current.runnerToken = registered.runnerToken;
-    current.pairingCode = '';
     current.lastMessage = registered.message || 'Runner 已注册';
   }
 
