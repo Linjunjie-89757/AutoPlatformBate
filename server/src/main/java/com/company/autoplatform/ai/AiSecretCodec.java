@@ -23,6 +23,9 @@ public class AiSecretCodec {
     private final SecureRandom secureRandom = new SecureRandom();
 
     public AiSecretCodec(@Value("${app.ai.secret:auto-platform-ai-secret}") String secret) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("app.ai.secret must not be blank");
+        }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] keyBytes = digest.digest(secret.getBytes(StandardCharsets.UTF_8));

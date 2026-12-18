@@ -23,7 +23,10 @@ public class DbConnectionCrypto {
     private final SecretKeySpec keySpec;
 
     public DbConnectionCrypto(@Value("${app.crypto.secret:${app.ai.secret:auto-platform-ai-secret}}") String secret) {
-        this.keySpec = new SecretKeySpec(sha256(secret == null ? "auto-platform-ai-secret" : secret), "AES");
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("app.crypto.secret must not be blank");
+        }
+        this.keySpec = new SecretKeySpec(sha256(secret), "AES");
     }
 
     public String encrypt(String value) {

@@ -23,6 +23,9 @@ public class PlatformMailSecretCodec {
     private final SecretKeySpec keySpec;
 
     public PlatformMailSecretCodec(@Value("${app.crypto.secret:${app.ai.secret:auto-platform-ai-secret}}") String secret) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("app.crypto.secret must not be blank");
+        }
         try {
             byte[] key = MessageDigest.getInstance("SHA-256")
                     .digest(secret.getBytes(StandardCharsets.UTF_8));
