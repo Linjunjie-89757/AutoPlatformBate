@@ -1,6 +1,7 @@
 package com.company.autoplatform.execution;
 
 import com.company.autoplatform.common.BadRequestException;
+import com.company.autoplatform.common.StoragePathSupport;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -57,7 +58,7 @@ public class ReportAttachmentStorageService {
         if (storedPath == null || storedPath.isBlank()) {
             return;
         }
-        Path target = storageRoot.resolve(storedPath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storedPath);
         try {
             Files.deleteIfExists(target);
             deleteEmptyParents(target.getParent());
@@ -66,7 +67,7 @@ public class ReportAttachmentStorageService {
     }
 
     public ReportFileDownload load(ReportAttachmentEntity attachment) {
-        Path target = storageRoot.resolve(attachment.getStoredPath()).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, attachment.getStoredPath());
         try {
             Resource resource = new UrlResource(target.toUri());
             if (!resource.exists()) {
@@ -88,7 +89,7 @@ public class ReportAttachmentStorageService {
         String extension = resolveExtension(originalName);
         String storedName = UUID.randomUUID() + "." + extension;
         Path relativePath = Paths.get("workspace-" + workspaceId, "report-" + reportId, storedName);
-        Path target = storageRoot.resolve(relativePath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, relativePath.toString());
         try {
             Files.createDirectories(target.getParent());
             file.transferTo(target);

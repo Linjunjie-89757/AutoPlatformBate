@@ -1,6 +1,7 @@
 package com.company.autoplatform.webuiautomation;
 
 import com.company.autoplatform.common.BadRequestException;
+import com.company.autoplatform.common.StoragePathSupport;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -34,10 +35,7 @@ public class WebUiArtifactStorageService {
         }
         String fileName = "screenshot-" + UUID.randomUUID() + ".png";
         Path relativePath = Paths.get("workspace-" + workspaceId, "run-" + runId, fileName);
-        Path target = storageRoot.resolve(relativePath).normalize();
-        if (!target.startsWith(storageRoot)) {
-            throw new BadRequestException("Screenshot storage path is invalid");
-        }
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, relativePath.toString());
         try {
             Files.createDirectories(target.getParent());
             Files.write(target, bytes);
@@ -53,10 +51,7 @@ public class WebUiArtifactStorageService {
     }
 
     WebUiArtifactFileDownload load(WebUiRunArtifactEntity artifact) {
-        Path target = storageRoot.resolve(artifact.getStoragePath()).normalize();
-        if (!target.startsWith(storageRoot)) {
-            throw new BadRequestException("Screenshot download path is invalid");
-        }
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, artifact.getStoragePath());
         try {
             Resource resource = new UrlResource(target.toUri());
             if (!resource.exists()) {
@@ -77,7 +72,7 @@ public class WebUiArtifactStorageService {
         if (storagePath == null || storagePath.isBlank()) {
             return;
         }
-        Path target = storageRoot.resolve(storagePath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storagePath);
         try {
             Files.deleteIfExists(target);
             deleteEmptyParents(target.getParent());

@@ -1,6 +1,7 @@
 package com.company.autoplatform.bug;
 
 import com.company.autoplatform.common.BadRequestException;
+import com.company.autoplatform.common.StoragePathSupport;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -55,7 +56,7 @@ public class BugAttachmentStorageService {
         if (storedPath == null || storedPath.isBlank()) {
             return;
         }
-        Path target = storageRoot.resolve(storedPath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storedPath);
         try {
             Files.deleteIfExists(target);
             deleteEmptyParents(target.getParent());
@@ -68,8 +69,8 @@ public class BugAttachmentStorageService {
         if (workspaceId == null || bugId == null) {
             return;
         }
-        Path target = storageRoot.resolve(Paths.get("workspace-" + workspaceId, "bug-" + bugId)).normalize();
-        if (!target.startsWith(storageRoot) || target.equals(storageRoot) || !Files.exists(target)) {
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, Paths.get("workspace-" + workspaceId, "bug-" + bugId).toString());
+        if (!Files.exists(target)) {
             return;
         }
         try {
@@ -90,7 +91,7 @@ public class BugAttachmentStorageService {
     }
 
     public BugFileDownload load(BugAttachmentEntity attachment) {
-        Path target = storageRoot.resolve(attachment.getStoredPath()).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, attachment.getStoredPath());
         try {
             Resource resource = new UrlResource(target.toUri());
             if (!resource.exists()) {
@@ -112,7 +113,7 @@ public class BugAttachmentStorageService {
         String originalName = cleanFileName(file);
         String storedName = buildStoredName(originalName);
         Path relativePath = Paths.get("workspace-" + workspaceId, "bug-" + bugId, storedName);
-        Path target = storageRoot.resolve(relativePath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, relativePath.toString());
         try {
             Files.createDirectories(target.getParent());
             file.transferTo(target);

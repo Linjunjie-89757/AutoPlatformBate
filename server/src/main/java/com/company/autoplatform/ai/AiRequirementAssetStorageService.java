@@ -1,6 +1,7 @@
 package com.company.autoplatform.ai;
 
 import com.company.autoplatform.common.BadRequestException;
+import com.company.autoplatform.common.StoragePathSupport;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -37,7 +38,7 @@ public class AiRequirementAssetStorageService {
         String extension = resolveExtension(originalName);
         String storedName = UUID.randomUUID() + "." + extension;
         Path relativePath = Paths.get("user-" + userId, storedName);
-        Path target = storageRoot.resolve(relativePath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, relativePath.toString());
         try {
             Files.createDirectories(target.getParent());
             file.transferTo(target);
@@ -61,7 +62,7 @@ public class AiRequirementAssetStorageService {
         }
         String storedName = UUID.randomUUID() + "." + extension;
         Path relativePath = Paths.get("user-" + userId, storedName);
-        Path target = storageRoot.resolve(relativePath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, relativePath.toString());
         try {
             Files.createDirectories(target.getParent());
             Files.write(target, bytes);
@@ -75,7 +76,7 @@ public class AiRequirementAssetStorageService {
         if (storedPath == null || storedPath.isBlank()) {
             throw new BadRequestException("需求图片路径无效");
         }
-        Path target = storageRoot.resolve(storedPath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storedPath);
         try {
             return Files.readAllBytes(target);
         } catch (IOException exception) {
@@ -84,7 +85,7 @@ public class AiRequirementAssetStorageService {
     }
 
     public Resource loadResource(AiRequirementAssetEntity asset) {
-        Path target = storageRoot.resolve(asset.getStoredPath()).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, asset.getStoredPath());
         try {
             Resource resource = new UrlResource(target.toUri());
             if (!resource.exists()) {
@@ -100,7 +101,7 @@ public class AiRequirementAssetStorageService {
         if (storedPath == null || storedPath.isBlank()) {
             return;
         }
-        Path target = storageRoot.resolve(storedPath).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storedPath);
         try {
             Files.deleteIfExists(target);
             deleteEmptyParents(target.getParent());

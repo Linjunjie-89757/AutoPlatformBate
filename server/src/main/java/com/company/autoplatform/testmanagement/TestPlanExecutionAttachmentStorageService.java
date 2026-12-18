@@ -1,6 +1,7 @@
 package com.company.autoplatform.testmanagement;
 
 import com.company.autoplatform.common.BadRequestException;
+import com.company.autoplatform.common.StoragePathSupport;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -37,7 +38,7 @@ public class TestPlanExecutionAttachmentStorageService {
                 String extension = original.contains(".") ? original.substring(original.lastIndexOf('.')) : "";
                 String executionDirectory = executionId == null ? "execution-pending" : "execution-" + executionId;
                 Path relative = Paths.get("workspace-" + workspaceId, "plan-" + planId, executionDirectory, UUID.randomUUID() + extension);
-                Path target = storageRoot.resolve(relative).normalize();
+                Path target = StoragePathSupport.resolveUnderRoot(storageRoot, relative.toString());
                 Files.createDirectories(target.getParent());
                 file.transferTo(target);
                 result.add(new StoredTestPlanExecutionFile(relative.toString().replace('\\', '/'), contentType(file.getContentType()), file.getSize()));
@@ -50,7 +51,7 @@ public class TestPlanExecutionAttachmentStorageService {
     }
 
     public TestPlanExecutionFileDownload load(TestPlanExecutionAttachmentEntity attachment) {
-        Path target = storageRoot.resolve(attachment.getStoredPath()).normalize();
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, attachment.getStoredPath());
         try {
             Resource resource = new UrlResource(target.toUri());
             if (!resource.exists()) throw new BadRequestException("执行证据文件不存在或已被清理");
@@ -62,7 +63,8 @@ public class TestPlanExecutionAttachmentStorageService {
 
     public void delete(String storedPath) {
         if (storedPath == null || storedPath.isBlank()) return;
-        try { Files.deleteIfExists(storageRoot.resolve(storedPath).normalize()); } catch (IOException ignored) { }
+        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storedPath);
+        try { Files.deleteIfExists(target); } catch (IOException ignored) { }
     }
 
     private void validate(MultipartFile file) {
