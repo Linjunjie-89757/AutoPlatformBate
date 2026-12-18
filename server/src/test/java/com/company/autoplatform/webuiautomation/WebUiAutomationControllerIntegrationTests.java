@@ -31,6 +31,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -865,7 +866,49 @@ class WebUiAutomationControllerIntegrationTests extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("WAITING_LOCAL_VALIDATION"));
 
+        mockMvc.perform(post("/api/automation/web/elements/collect-tasks/{taskId}/local-validation-token", taskId)
+                        .with(anonymous())
+                        .header(WorkspaceScope.HEADER, WORKSPACE_CODE))
+                .andExpect(status().isUnauthorized());
+
+        String validationTokenResponse = mockMvc.perform(post(
+                                "/api/automation/web/elements/collect-tasks/{taskId}/local-validation-token", taskId)
+                        .header(WorkspaceScope.HEADER, WORKSPACE_CODE))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.token").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+        String validationToken = objectMapper.readTree(validationTokenResponse).path("data").path("token").asText();
+
+        Map<String, Object> commandPayload = Map.of(
+                "runnerId", "runner-local-validation",
+                "sessionId", "session-local-validation",
+                "currentUrl", "https://example.test/validate"
+        );
+        mockMvc.perform(post("/api/public/automation/web/element-collect-tasks/{taskId}/local-validation-command", taskId)
+                        .with(anonymous())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(commandPayload)))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/public/automation/web/element-collect-tasks/{taskId}/local-validation-command", taskId + 1)
+                        .with(anonymous())
+                        .header("Authorization", "Bearer " + validationToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(commandPayload)))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/public/automation/web/element-collect-tasks/{taskId}/local-validation-command", taskId)
+                        .with(anonymous())
+                        .header("Authorization", "Bearer " + validationToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(commandPayload)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.runnable").value(true))
+                .andExpect(jsonPath("$.data.status").value("VALIDATING"));
+
         Map<String, Object> validationPayload = new LinkedHashMap<>();
+        validationPayload.put("runnerId", "runner-local-validation");
+        validationPayload.put("sessionId", "session-local-validation");
         validationPayload.put("results", List.of(
                 Map.of(
                         "locatorType", "CSS",
@@ -884,8 +927,15 @@ class WebUiAutomationControllerIntegrationTests extends IntegrationTestSupport {
                 )
         ));
 
-        mockMvc.perform(post("/api/automation/web/elements/collect-tasks/{taskId}/local-validation-results", taskId)
-                        .header(WorkspaceScope.HEADER, WORKSPACE_CODE)
+        mockMvc.perform(post("/api/public/automation/web/element-collect-tasks/{taskId}/local-validation-results", taskId)
+                        .with(anonymous())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validationPayload)))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/public/automation/web/element-collect-tasks/{taskId}/local-validation-results", taskId)
+                        .with(anonymous())
+                        .header("Authorization", "Bearer " + validationToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(validationPayload)))
                 .andExpect(status().isOk())

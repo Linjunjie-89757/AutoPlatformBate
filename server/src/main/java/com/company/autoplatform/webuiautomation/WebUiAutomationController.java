@@ -261,6 +261,14 @@ public class WebUiAutomationController {
         return ApiResponse.ok(webUiAutomationService.submitLocalRunnerCollectValidationResults(workspaceCode, taskId, request));
     }
 
+    @PostMapping("/elements/collect-tasks/{taskId}/local-validation-token")
+    public ApiResponse<LocalRunnerCollectValidationTokenResponse> issueLocalRunnerCollectValidationToken(
+            @RequestHeader(value = WorkspaceScope.HEADER, required = false) String workspaceCode,
+            @PathVariable Long taskId
+    ) {
+        return ApiResponse.ok(webUiAutomationService.issueLocalRunnerCollectValidationToken(workspaceCode, taskId));
+    }
+
     @PostMapping("/elements/collect-tasks/{taskId}/local-validation-command")
     public ApiResponse<LocalRunnerCollectValidationCommandResponse> getLocalRunnerCollectValidationCommand(
             @RequestHeader(value = WorkspaceScope.HEADER, required = false) String workspaceCode,

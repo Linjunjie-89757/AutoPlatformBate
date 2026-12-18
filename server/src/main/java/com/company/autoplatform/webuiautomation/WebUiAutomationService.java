@@ -186,6 +186,11 @@ public class WebUiAutomationService {
         return elementCollectService.submitLocalRunnerValidationResults(workspaceCode, taskId, request);
     }
 
+    public LocalRunnerCollectValidationTokenResponse issueLocalRunnerCollectValidationToken(String workspaceCode, Long taskId) {
+        return new LocalRunnerCollectValidationTokenResponse(
+                elementCollectService.issueLocalRunnerCollectValidationToken(workspaceCode, taskId));
+    }
+
     public LocalRunnerCollectValidationCommandResponse getLocalRunnerCollectValidationCommand(
             String workspaceCode,
             Long taskId,
@@ -196,16 +201,18 @@ public class WebUiAutomationService {
 
     public LocalRunnerCollectValidationCommandResponse getPublicLocalRunnerCollectValidationCommand(
             Long taskId,
+            String authorization,
             LocalRunnerCollectValidationCommandRequest request
     ) {
-        return elementCollectService.getLocalRunnerValidationCommandForRunner(taskId, request);
+        return elementCollectService.getLocalRunnerValidationCommandForRunner(taskId, authorization, request);
     }
 
     public WebUiElementCollectTaskResponse submitPublicLocalRunnerCollectValidationResults(
             Long taskId,
+            String authorization,
             LocalRunnerCollectValidationResultRequest request
     ) {
-        return elementCollectService.submitLocalRunnerValidationResultsForRunner(taskId, request);
+        return elementCollectService.submitLocalRunnerValidationResultsForRunner(taskId, authorization, request);
     }
 
     public WebUiElementCollectTaskResponse degradeLocalRunnerCollectTask(

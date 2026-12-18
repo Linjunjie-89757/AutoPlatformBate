@@ -19,6 +19,7 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -71,9 +72,10 @@ public class WebUiElementCollectService {
     private final WorkspaceService workspaceService;
     private final ObjectMapper objectMapper;
     private final Executor collectTaskExecutor;
+    private final LocalRunnerCollectValidationTokenService validationTokenService;
 
     public WebUiElementCollectService(WebUiElementAiEnhancer aiEnhancer) {
-        this(aiEnhancer, null, null, null, new ObjectMapper(), Runnable::run);
+        this(aiEnhancer, null, null, null, new ObjectMapper(), Runnable::run, null);
     }
 
     @Autowired
@@ -82,9 +84,11 @@ public class WebUiElementCollectService {
             WebUiLocatorSupport locatorSupport,
             WebUiElementCollectTaskMapper collectTaskMapper,
             WorkspaceService workspaceService,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            LocalRunnerCollectValidationTokenService validationTokenService
     ) {
-        this(aiEnhancer, locatorSupport, collectTaskMapper, workspaceService, objectMapper, ForkJoinPool.commonPool());
+        this(aiEnhancer, locatorSupport, collectTaskMapper, workspaceService, objectMapper,
+                ForkJoinPool.commonPool(), validationTokenService);
     }
 
     WebUiElementCollectService(
@@ -93,7 +97,8 @@ public class WebUiElementCollectService {
             WebUiElementCollectTaskMapper collectTaskMapper,
             WorkspaceService workspaceService,
             ObjectMapper objectMapper,
-            Executor collectTaskExecutor
+            Executor collectTaskExecutor,
+            LocalRunnerCollectValidationTokenService validationTokenService
     ) {
         this.aiEnhancer = aiEnhancer;
         this.locatorSupport = locatorSupport;
@@ -101,6 +106,7 @@ public class WebUiElementCollectService {
         this.workspaceService = workspaceService;
         this.objectMapper = objectMapper == null ? new ObjectMapper() : objectMapper;
         this.collectTaskExecutor = collectTaskExecutor == null ? Runnable::run : collectTaskExecutor;
+        this.validationTokenService = validationTokenService;
     }
 
     public WebUiElementCollectResponse collect(CollectWebUiElementsRequest request) {
@@ -283,9 +289,11 @@ public class WebUiElementCollectService {
 
     public LocalRunnerCollectValidationCommandResponse getLocalRunnerValidationCommandForRunner(
             Long taskId,
+            String authorization,
             LocalRunnerCollectValidationCommandRequest request
     ) {
         ensureTaskDependencies();
+        requireValidPublicValidationToken(taskId, authorization, request == null ? null : request.runnerId());
         WebUiElementCollectTaskEntity entity = requireTaskForRunner(
                 taskId,
                 request == null ? null : request.runnerId(),
@@ -293,6 +301,17 @@ public class WebUiElementCollectService {
                 request == null ? null : request.currentUrl()
         );
         return prepareLocalRunnerValidationCommand(entity, request);
+    }
+
+    public String issueLocalRunnerCollectValidationToken(String workspaceCode, Long taskId) {
+        ensureTaskDependencies();
+        WorkspaceEntity workspace = workspaceService.requireWritableWorkspace(workspaceCode);
+        WebUiElementCollectTaskEntity entity = requireTask(taskId, workspace.getId());
+        String runnerId = blankToNull(entity.getRunnerId());
+        if (runnerId == null) {
+            throw new BadRequestException("采集任务未绑定 Runner，无法签发验证凭据");
+        }
+        return validationTokenService.issue(taskId, runnerId);
     }
 
     public WebUiElementCollectTaskResponse submitLocalRunnerValidationResults(
@@ -327,9 +346,11 @@ public class WebUiElementCollectService {
 
     public WebUiElementCollectTaskResponse submitLocalRunnerValidationResultsForRunner(
             Long taskId,
+            String authorization,
             LocalRunnerCollectValidationResultRequest request
     ) {
         ensureTaskDependencies();
+        requireValidPublicValidationToken(taskId, authorization, request == null ? null : request.runnerId());
         WebUiElementCollectTaskEntity entity = requireTaskForRunner(taskId, request == null ? null : request.runnerId(), request == null ? null : request.sessionId(), null);
         List<WebUiElementCollectCandidate> candidates = readCandidates(entity.getCandidatesJson());
         WebUiElementCollectFilterSummary filterSummary = readFilterSummary(entity.getFilterSummaryJson(), candidates.size());
@@ -345,6 +366,17 @@ public class WebUiElementCollectService {
         entity.setCompletedAt(now);
         collectTaskMapper.updateById(entity);
         return toTaskResponse(entity, mergedCandidates, filterSummary);
+    }
+
+    private void requireValidPublicValidationToken(Long taskId, String authorization, String runnerId) {
+        String prefix = "Bearer ";
+        if (authorization == null || !authorization.regionMatches(true, 0, prefix, 0, prefix.length())) {
+            throw new BadCredentialsException("Runner validation token is invalid or expired");
+        }
+        String token = authorization.substring(prefix.length()).trim();
+        if (validationTokenService == null || !validationTokenService.isValid(token, taskId, blankToNull(runnerId))) {
+            throw new BadCredentialsException("Runner validation token is invalid or expired");
+        }
     }
 
     public WebUiElementCollectTaskResponse degradeLocalRunnerTask(

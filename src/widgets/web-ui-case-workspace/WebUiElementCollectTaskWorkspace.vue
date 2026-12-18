@@ -888,9 +888,20 @@ async function validateCandidates(
 
   if (!options.highlight) {
     try {
+      const validationWorkspaceCode = queryWorkspaceCode.value
+      const validationToken = await webUiAutomationApi.issueLocalRunnerCollectValidationToken(
+        validationWorkspaceCode,
+        validatingTaskId,
+      )
+      if (task.value?.taskId !== validatingTaskId
+        || queryWorkspaceCode.value !== validationWorkspaceCode
+        || canceledTaskIds.has(validatingTaskId)) {
+        return null
+      }
       const pollStatus = await startLocalRunnerPlatformPolling({
-        workspaceCode: queryWorkspaceCode.value,
+        workspaceCode: validationWorkspaceCode,
         taskId: validatingTaskId,
+        validationToken,
         runnerId: task.value.runnerId || 'local-runner',
         sessionId: localRunnerHealth.value?.sessionId || task.value.sessionId || null,
         currentUrl: localRunnerHealth.value?.currentUrl || null,

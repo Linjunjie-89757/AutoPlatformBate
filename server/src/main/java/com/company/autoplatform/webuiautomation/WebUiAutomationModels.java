@@ -561,6 +561,9 @@ public final class WebUiAutomationModels {
     ) {
     }
 
+    public record LocalRunnerCollectValidationTokenResponse(String token) {
+    }
+
     public record LocalRunnerCollectValidationCommandRequest(
             String runnerId,
             String sessionId,

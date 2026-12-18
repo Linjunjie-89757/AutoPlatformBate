@@ -91,6 +91,7 @@ export interface LocalRunnerBindPayload {
 export interface LocalRunnerPlatformPollPayload {
   taskId: number | string
   workspaceCode: string
+  validationToken: string
   runnerId?: string | null
   sessionId?: string | null
   currentUrl?: string | null
@@ -702,13 +703,19 @@ export async function getLocalRunnerHeartbeat() {
   return normalizeRunnerHealth(payload)
 }
 
+function resolvePlatformApiBaseUrl() {
+  const browserOrigin = typeof window === 'undefined' ? 'http://localhost' : window.location.origin
+  return new URL(env.apiBaseUrl, `${browserOrigin}/`).toString().replace(/\/+$/, '')
+}
+
 export async function startLocalRunnerPlatformPolling(payload: LocalRunnerPlatformPollPayload) {
   return requestLocalRunner<LocalRunnerPlatformPollStatus>('/platform/poll/start', {
     method: 'POST',
     body: {
-      apiBaseUrl: env.apiBaseUrl,
+      apiBaseUrl: resolvePlatformApiBaseUrl(),
       workspaceCode: payload.workspaceCode,
       taskId: payload.taskId,
+      validationToken: payload.validationToken,
       runnerId: payload.runnerId || 'local-runner',
       sessionId: payload.sessionId || null,
       currentUrl: payload.currentUrl || null,
@@ -732,7 +739,7 @@ export async function startLocalRunnerTaskPolling(payload: LocalRunnerTaskPollPa
   return requestLocalRunner<LocalRunnerTaskPollingStatus>('/tasks/poll/start', {
     method: 'POST',
     body: {
-      apiBaseUrl: env.apiBaseUrl,
+      apiBaseUrl: resolvePlatformApiBaseUrl(),
       installId: payload.installId,
       runnerId: payload.runnerId || null,
       runnerToken: payload.runnerToken || null,

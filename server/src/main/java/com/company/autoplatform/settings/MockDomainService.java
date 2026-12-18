@@ -355,6 +355,19 @@ public class MockDomainService {
                 .toList();
     }
 
+    public MockExecutionTokenResponse issueExecutionToken(Long appId, String workspaceCode) {
+        MockApplicationEntity application = requireApplication(appId);
+        validateReadable(application.getWorkspaceId(), workspaceCode, "当前空间上下文不可签发该 Mock 应用的执行凭据");
+        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(application.getWorkspaceId());
+        workspaceService.requireWritableWorkspace(workspace.getWorkspaceCode());
+        if (!Integer.valueOf(1).equals(application.getStatus())) {
+            throw new BadRequestException("Mock 应用已停用");
+        }
+        MockReleaseEntity release = readActiveReleaseEntity(application);
+        return new MockExecutionTokenResponse(executionCredentialService.issue(
+                workspace.getWorkspaceCode(), application.getAppCode(), release == null ? null : release.getId()));
+    }
+
     @Transactional
     public MockReleaseItem publishRelease(Long appId, String headerWorkspaceCode, MockReleaseRequest request) {
         MockApplicationEntity application = requireApplication(appId);
@@ -466,6 +479,9 @@ public class MockDomainService {
 
         MockReleaseEntity release = null;
         String executionToken = request.getHeader(MockExecutionCredentialService.HEADER);
+        if (requireExecutionToken && (executionToken == null || executionToken.isBlank())) {
+            return notAuthorized(application, method, mockPath, request, body, "EXECUTION_TOKEN_REQUIRED");
+        }
         if (executionToken != null && !executionToken.isBlank()) {
             var credential = executionCredentialService.validate(executionToken, workspaceCode, appCode);
             if (credential.isEmpty()) {
@@ -478,14 +494,11 @@ public class MockDomainService {
                             .eq(MockReleaseEntity::getAppId, application.getId())
                             .eq(MockReleaseEntity::getWorkspaceId, application.getWorkspaceId())
                             .last("LIMIT 1"));
-            if (release == null) {
+            if (credential.get().releaseId() != null && release == null) {
                 return notAuthorized(application, method, mockPath, request, body, "RELEASE_NOT_FOUND");
             }
         } else {
             release = readActiveReleaseEntity(application);
-            if (requireExecutionToken && release != null) {
-                return notAuthorized(application, method, mockPath, request, body, "EXECUTION_TOKEN_REQUIRED");
-            }
         }
         MockReleaseSnapshot releaseSnapshot = readReleaseSnapshot(release);
         List<MockEndpointEntity> endpoints = releaseSnapshot == null
@@ -774,7 +787,7 @@ public class MockDomainService {
         log.setReleaseVersion(release == null ? null : release.getVersionNo());
         log.setHttpMethod(method);
         log.setRequestPath(path);
-        log.setRequestHeadersJson(toJson(readHeaders(request)));
+        log.setRequestHeadersJson(toJson(redactSensitiveHeaders(readHeaders(request))));
         log.setRequestBody(Optional.ofNullable(body).orElse(""));
         log.setResponseStatus(responseStatus);
         log.setResponseHeadersJson(toJson(responseHeaders == null ? Map.of() : responseHeaders));
@@ -824,6 +837,22 @@ public class MockDomainService {
             headers.put(name, request.getHeader(name));
         }
         return headers;
+    }
+
+    private Map<String, String> redactSensitiveHeaders(Map<String, String> headers) {
+        LinkedHashMap<String, String> sanitized = new LinkedHashMap<>();
+        headers.forEach((name, value) -> {
+            String normalizedName = name.toLowerCase(Locale.ROOT);
+            boolean sensitive = normalizedName.contains("authorization")
+                    || normalizedName.contains("cookie")
+                    || normalizedName.contains("token")
+                    || normalizedName.contains("secret")
+                    || normalizedName.contains("password")
+                    || normalizedName.contains("api-key")
+                    || normalizedName.contains("api_key");
+            sanitized.put(name, sensitive ? "[REDACTED]" : value);
+        });
+        return sanitized;
     }
 
     private boolean methodMatches(String configured, String method) {

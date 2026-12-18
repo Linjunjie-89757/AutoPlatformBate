@@ -18,11 +18,13 @@ test('polls platform validation command and submits local validation results', a
   const runnerBaseUrl = `http://127.0.0.1:${runnerPort}`;
   const platformBaseUrl = `http://127.0.0.1:${platformPort}`;
   const receivedResults = [];
+  const receivedAuthorizations = [];
   const fakePlatform = createServer(async (request, response) => {
     const url = new URL(request.url || '/', platformBaseUrl);
     const body = await readJson(request);
 
     if (request.method === 'POST' && url.pathname === '/api/public/automation/web/element-collect-tasks/456/local-validation-command') {
+      receivedAuthorizations.push(request.headers.authorization);
       return sendJson(response, 200, {
         success: true,
         data: {
@@ -42,6 +44,7 @@ test('polls platform validation command and submits local validation results', a
     }
 
     if (request.method === 'POST' && url.pathname === '/api/public/automation/web/element-collect-tasks/456/local-validation-results') {
+      receivedAuthorizations.push(request.headers.authorization);
       receivedResults.push(body);
       return sendJson(response, 200, {
         success: true,
@@ -89,6 +92,7 @@ test('polls platform validation command and submits local validation results', a
       apiBaseUrl: `${platformBaseUrl}/api`,
       workspaceCode: 'poll-test',
       taskId: 456,
+      validationToken: 'short-lived-validation-token',
       runnerId: 'local-runner',
       sessionId: opened.session.sessionId,
       locators: [
@@ -101,10 +105,16 @@ test('polls platform validation command and submits local validation results', a
     });
     assert.equal(started.success, true);
     assert.equal(started.poller.taskId, '456');
+    assert.equal('validationToken' in started.poller, false);
+    assert.equal(JSON.stringify(started).includes('short-lived-validation-token'), false);
 
     await waitFor(() => receivedResults.length > 0);
 
     assert.equal(receivedResults.length, 1);
+    assert.deepEqual(receivedAuthorizations, [
+      'Bearer short-lived-validation-token',
+      'Bearer short-lived-validation-token',
+    ]);
     assert.equal(receivedResults[0].runnerId, 'local-runner');
     assert.equal(receivedResults[0].sessionId, opened.session.sessionId);
     assert.equal(receivedResults[0].results.length, 1);

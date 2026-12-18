@@ -10,6 +10,9 @@ public final class MockModels {
     private MockModels() {
     }
 
+    public record MockExecutionTokenResponse(String token) {
+    }
+
     public record MockApplicationRequest(
             String workspaceCode,
             @NotBlank(message = "Mock 应用名称不能为空") String appName,

@@ -90,6 +90,14 @@ public class MockController {
         return ApiResponse.ok(mockDomainService.publishRelease(id, workspaceCode, request), "Mock 配置发布成功");
     }
 
+    @PostMapping("/api/settings/mock/applications/{id}/execution-token")
+    public ApiResponse<MockExecutionTokenResponse> issueExecutionToken(
+            @PathVariable Long id,
+            @RequestHeader(value = WorkspaceScope.HEADER, required = false) String workspaceCode
+    ) {
+        return ApiResponse.ok(mockDomainService.issueExecutionToken(id, workspaceCode));
+    }
+
     @PostMapping("/api/settings/mock/applications/{id}/releases/{releaseId}/activate")
     public ApiResponse<MockReleaseItem> activateRelease(
             @PathVariable Long id,

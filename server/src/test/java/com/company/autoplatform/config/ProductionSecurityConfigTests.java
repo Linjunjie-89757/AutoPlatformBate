@@ -32,6 +32,10 @@ class ProductionSecurityConfigTests {
                     .isEqualTo("production-crypto-test-value");
             assertThat(context.getEnvironment().getProperty("app.security.allowed-origin-patterns"))
                     .isEqualTo("https://platform.example.com");
+            assertThat(context.getEnvironment().getProperty("autoplatform.mock.execution-secret"))
+                    .isEqualTo("production-crypto-test-value");
+            assertThat(context.getEnvironment().getProperty("autoplatform.mock.require-execution-token"))
+                    .isEqualTo("true");
         });
     }
 
@@ -58,8 +62,21 @@ class ProductionSecurityConfigTests {
                 .run(context -> assertThat(context).hasFailed());
     }
 
+    @Test
+    void acceptsSeparateMockSecretWithoutTrimmingIt() {
+        productionRunner().withInitializer(context -> context.getEnvironment().getPropertySources()
+                        .addFirst(new MapPropertySource("explicit-mock-secret",
+                                Map.of("AUTO_PLATFORM_MOCK_EXECUTION_SECRET", " separate-mock-test-value "))))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context.getEnvironment().getProperty("autoplatform.mock.execution-secret"))
+                            .isEqualTo(" separate-mock-test-value ");
+                });
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"app.crypto.secret", "app.ai.secret", "app.super-admin.password",
+            "autoplatform.mock.execution-secret",
             "app.security.allowed-origin-patterns"})
     void refusesBlankProductionValues(String property) {
         productionRunner().withPropertyValues(property + "=")
@@ -69,7 +86,8 @@ class ProductionSecurityConfigTests {
 
     @ParameterizedTest
     @CsvSource({"app.crypto.secret,auto-platform-ai-secret", "app.ai.secret,auto-platform-ai-secret",
-            "app.super-admin.password,superadmin123"})
+            "app.super-admin.password,superadmin123",
+            "autoplatform.mock.execution-secret,change-me-in-production"})
     void refusesKnownDevelopmentDefaults(String property, String value) {
         productionRunner().withPropertyValues(property + "=" + value)
                 .run(context -> assertThat(context.getStartupFailure())

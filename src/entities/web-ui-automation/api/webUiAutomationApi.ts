@@ -1081,6 +1081,15 @@ export const webUiAutomationApi = {
     return normalizeElementCollectTaskResponse(unwrapApiResponse(payload))
   },
 
+  async issueLocalRunnerCollectValidationToken(workspaceCode = 'ALL', taskId: number) {
+    const payload = await httpPost<ApiResponse<{ token: string }>, Record<string, never>>(
+      `/automation/web/elements/collect-tasks/${taskId}/local-validation-token`,
+      {},
+      { headers: workspaceHeaders(workspaceCode) },
+    )
+    return unwrapApiResponse(payload).token
+  },
+
   async getLocalRunnerCollectValidationCommand(
     workspaceCode = 'ALL',
     taskId: number,

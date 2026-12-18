@@ -15,5 +15,6 @@ FROM ${NGINX_IMAGE}
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx
 ENV NGINX_ENVSUBST_FILTER=TRUSTED_PROXY_CIDR
 COPY deploy/nginx.conf /etc/nginx/templates/nginx.conf.template
+COPY deploy/api-proxy.conf /etc/nginx/api-proxy.conf
 COPY --from=build /workspace/dist /usr/share/nginx/html
 EXPOSE 80

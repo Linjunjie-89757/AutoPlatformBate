@@ -26,6 +26,9 @@ public class MockExecutionCredentialService {
             @Value("${autoplatform.mock.execution-secret:change-me-in-production}") String secret,
             @Value("${autoplatform.mock.execution-token-ttl-seconds:86400}") long ttlSeconds
     ) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalArgumentException("Mock execution secret must not be blank");
+        }
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
         this.ttlSeconds = Math.max(60, ttlSeconds);
     }

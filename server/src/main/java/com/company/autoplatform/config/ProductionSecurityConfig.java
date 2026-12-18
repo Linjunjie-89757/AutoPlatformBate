@@ -12,11 +12,13 @@ public class ProductionSecurityConfig {
             @Value("${app.crypto.secret}") String cryptoSecret,
             @Value("${app.ai.secret}") String aiSecret,
             @Value("${app.super-admin.password}") String adminPassword,
+            @Value("${autoplatform.mock.execution-secret}") String mockExecutionSecret,
             @Value("${app.security.allowed-origin-patterns}") String allowedOrigins
     ) {
         requireProductionValue("app.crypto.secret", cryptoSecret, "auto-platform-ai-secret");
         requireProductionValue("app.ai.secret", aiSecret, "auto-platform-ai-secret");
         requireProductionValue("app.super-admin.password", adminPassword, "superadmin123");
+        requireProductionValue("autoplatform.mock.execution-secret", mockExecutionSecret, "change-me-in-production");
         requireProductionValue("app.security.allowed-origin-patterns", allowedOrigins, null);
     }
 

@@ -10,12 +10,14 @@ import {
   getLocalRunnerRecordingStatus,
   pauseLocalRunnerRecording,
   resumeLocalRunnerRecording,
+  startLocalRunnerPlatformPolling,
   startLocalRunnerTaskPolling,
   startLocalRunnerRecording,
   stopLocalRunnerRecording,
   undoLocalRunnerRecordingStep,
   validateLocalRunnerLocators,
 } from '../src/entities/web-ui-automation/lib/localRunnerClient.ts'
+import { env } from '../src/shared/config/env.ts'
 
 test('local runner client uses localhost runner endpoint', () => {
   assert.equal(LOCAL_RUNNER_BASE_URL, 'http://127.0.0.1:39118')
@@ -140,6 +142,44 @@ test('startLocalRunnerTaskPolling posts task polling options to local runner', a
     assert.equal(requestBody.intervalMs, 1000)
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+test('platform polling sends its credential and resolves relative API URLs for the runner', async () => {
+  const originalFetch = globalThis.fetch
+  const originalApiBaseUrl = env.apiBaseUrl
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const requests: Array<{ url: string, body: Record<string, unknown> }> = []
+  Object.defineProperty(globalThis, 'window', {
+    value: { location: { origin: 'https://autotest.example.internal' } },
+    configurable: true,
+  })
+  env.apiBaseUrl = '/api'
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    requests.push({ url: String(url), body: JSON.parse(String(init?.body || '{}')) })
+    return { ok: true, json: async () => ({ success: true, poller: null }) } as Response
+  }) as typeof fetch
+
+  try {
+    await startLocalRunnerPlatformPolling({
+      taskId: 42,
+      workspaceCode: 'risk-ops',
+      validationToken: 'task-scoped-token',
+    })
+    await startLocalRunnerTaskPolling()
+
+    assert.equal(requests[0]?.url, `${LOCAL_RUNNER_BASE_URL}/platform/poll/start`)
+    assert.equal(requests[0]?.body.validationToken, 'task-scoped-token')
+    assert.equal(requests[0]?.body.apiBaseUrl, 'https://autotest.example.internal/api')
+    assert.equal(requests[1]?.body.apiBaseUrl, 'https://autotest.example.internal/api')
+  } finally {
+    globalThis.fetch = originalFetch
+    env.apiBaseUrl = originalApiBaseUrl
+    if (originalWindow) {
+      Object.defineProperty(globalThis, 'window', originalWindow)
+    } else {
+      Reflect.deleteProperty(globalThis, 'window')
+    }
   }
 })
 

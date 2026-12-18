@@ -2491,6 +2491,10 @@ async function startPlatformValidationPolling(payload) {
     throw new Error('sessionId does not match active runner session');
   }
   const runnerId = optionalString(payload.runnerId) || 'local-runner';
+  const validationToken = optionalString(payload.validationToken);
+  if (!validationToken) {
+    throw new Error('validationToken is required');
+  }
   const currentUrl = getActivePageUrl() || optionalString(payload.currentUrl) || activeSession?.currentUrl || '';
   const requestedLocators = Array.isArray(payload.locators) ? payload.locators : [];
   const intervalMs = Math.max(1000, Math.min(Number(payload.intervalMs || 2000), 15000));
@@ -2509,6 +2513,7 @@ async function startPlatformValidationPolling(payload) {
     apiBaseUrl,
     workspaceCode,
     runnerId,
+    validationToken,
     sessionId,
     currentUrl,
     locators: requestedLocators,
@@ -2606,6 +2611,10 @@ async function runPlatformPollTick() {
     if (platformPoller === poller) {
       poller.lastError = error instanceof Error ? error.message : String(error);
       poller.lastMessage = poller.lastError;
+      if ([400, 401, 403, 404].includes(Number(error?.status))) {
+        stopPlatformValidationPolling('platform-rejected-request');
+        return;
+      }
       schedulePlatformPollTick(poller.intervalMs);
     }
   } finally {
@@ -4245,6 +4254,7 @@ async function fetchPlatformJson(poller, path, body) {
     method: 'POST',
     headers: {
       ...poller.headers,
+      Authorization: `Bearer ${poller.validationToken}`,
       'Content-Type': 'application/json',
       'X-Workspace-Code': poller.workspaceCode,
     },
@@ -4259,7 +4269,9 @@ async function fetchPlatformJson(poller, path, body) {
   }
   if (!response.ok) {
     const message = payload?.message || payload?.error || text || `HTTP ${response.status}`;
-    throw new Error(`平台接口请求失败：${message}`);
+    const error = new Error(`平台接口请求失败：${message}`);
+    error.status = response.status;
+    throw error;
   }
   if (payload && typeof payload === 'object' && 'data' in payload) {
     return payload.data;

@@ -397,10 +397,10 @@ public class ApiExecutionEngineSupport {
                 businessScenario == null ? null : businessScenario.getScenarioName(),
                 release == null ? null : release.getId(),
                 release == null ? null : release.getVersionNo(),
-                release == null ? null : executionCredentialService.issue(
+                executionCredentialService.issue(
                         workspaceService.requireWorkspaceById(workspaceId).getWorkspaceCode(),
                         application.getAppCode(),
-                        release.getId())
+                        release == null ? null : release.getId())
         );
     }
 

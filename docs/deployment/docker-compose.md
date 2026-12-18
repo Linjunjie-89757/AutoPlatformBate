@@ -64,6 +64,27 @@
 - 本地 Runner 发布包通过 `LOCAL_RUNNER_RELEASE_DIR` 只读挂载到 `/app/release/local-runner`。默认目录为 `./release/local-runner`，下载服务还需要目录中存在经过校验的 zip，并使 `LOCAL_RUNNER_RELEASE_VERSION`、`LOCAL_RUNNER_WINDOWS_X64_FILE` 与该包一致。仓库及镜像不附带发布包。
 - SMTP 邮件发送、公司 AI 服务连接和内网域名解析需要在部署后按公司环境单独配置和验证。
 
+## 公开接口凭据与限流
+
+production profile 强制 Mock 调用携带 `X-Mock-Execution-Token`，包括尚未发布的草稿应用。平台执行引擎自动签发凭据。外部调用方需先使用有当前空间写权限的登录会话，请求 `POST /api/settings/mock/applications/{id}/execution-token`，携带 `X-Workspace-Code`，取响应 `data.token` 作为上述请求头。凭据默认有效 24 小时，由 `autoplatform.mock.execution-token-ttl-seconds` 控制；发布版本的凭据绑定该版本，草稿凭据在后续发布后使用当前激活版本。
+
+`AUTO_PLATFORM_MOCK_EXECUTION_SECRET` 可独立设置，Compose 留空时回退到 `AUTO_PLATFORM_CRYPTO_SECRET`。production 启动拒绝空值及已知 Mock 开发默认密钥。更换 Mock 签名密钥会使已有凭据失效，需要重新签发。新的 Mock 调用日志对凭据类请求头脱敏，历史日志、请求体、查询参数及响应内容仍需按实际数据管理。
+
+本地 Runner 的采集验证回调要求任务专属 Bearer 凭据，绑定任务和 Runner，默认有效 24 小时，由 `app.web-ui.collect-validation-token-ttl-seconds` 控制。前端通过登录接口自动申请，再交给本地 Runner。前端、后端与 Runner 源码应同步更新；本批尚未生成新的 Runner 发布 zip，部署前需重新打包并验证。旧包的后台采集验证回调会收到 401。
+
+Nginx 对可信代理链重建后的客户端 IP 使用以下限流参数，超过额度返回 429。
+
+| 路径 | 持续速率 | burst |
+| --- | --- | --- |
+| `/api/automation/web/ci/batches/run` | 1 次/秒 | 5 |
+| `/api/mock/` | 30 次/秒 | 60 |
+| `/api/public/local-runner/` | 20 次/秒 | 100 |
+| 其他 `/api/public/` | 10 次/秒 | 30 |
+
+这些额度仅作用于本部署的 Nginx 网关，同一 NAT 出口的调用方共享额度。公司网关需正确覆盖转发头，并将 `TRUSTED_PROXY_CIDR` 限定为实际代理来源。CI 调用继续使用已有 CI Token，标准 Runner 使用已有执行凭据，公开报告分享使用分享令牌及有效状态校验。
+
+Nginx access log 省略查询串和 Referer，并将公开报告分享路径中的令牌替换为固定路径。error log 仍可能记录请求 URI，部署日志平台需要按该范围控制访问和保留期。
+
 ## 更新与回滚
 
 ### 已有 MySQL 数据库的 V118 校验
@@ -139,3 +160,10 @@ docker compose ps
 公司实际域名、证书链、网关配置、存量生产数据与密文、SMTP 和 AI 服务仍需在目标环境验收。本地 Runner 发布包也需单独准备并验证下载。
 
 本轮官方 npm registry 的 `npm audit --omit=dev` 报告 44 个受影响依赖项，其中 1 个中危、42 个高危、1 个严重，多个条目来自传递依赖。后续安全批次需要评估依赖版本及实际调用场景，并在回归验证后升级。
+
+### 2026-12-18 公开接口复核
+
+- 后端全量 Maven 测试 579 项通过，0 失败、0 错误、0 跳过，覆盖草稿与发布 Mock 凭据、跨应用及空间拒绝、执行引擎调用草稿、采集回调缺凭据与跨任务拒绝、凭据过期及篡改。
+- 前端类型检查、生产构建及 Docker 镜像构建通过。相关文件 ESLint 为 0 error，保留原有 3 条模板属性顺序及换行 warning。Runner 客户端及真实 Chromium 采集回调集成测试共 9 项通过，回调携带 Bearer，状态响应不回显凭据。
+- 使用独立 Docker 网络与模拟上游验证镜像内 Nginx 配置，静态页与 SPA 深链接返回 200。四组入口并发请求均验证正常响应与超额 429，正常 Runner 轮询通过，非可信来源伪造转发 IP 无法绕过，可信代理后的不同客户端额度互相隔离，access log 令牌省略通过。
+- 本批前端仅调整脚本调用链，模板和样式未修改。公司真实并发量、代理链和完整业务回归，以及新 Runner 发布包仍需目标环境验收。
