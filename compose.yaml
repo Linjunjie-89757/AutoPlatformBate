@@ -1,0 +1,94 @@
+services:
+  mysql:
+    image: ${MYSQL_IMAGE:-mysql:8.4}
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-auto_platform}
+      MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER in .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --max-allowed-packet=128M
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    init: true
+    shm_size: 1gb
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: ${SERVER_SERVLET_SESSION_COOKIE_SECURE:-true}
+      DB_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-auto_platform}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+      DB_USERNAME: ${MYSQL_USER:?Set MYSQL_USER in .env}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      APP_PUBLIC_FRONTEND_BASE_URL: ${APP_PUBLIC_FRONTEND_BASE_URL:?Set APP_PUBLIC_FRONTEND_BASE_URL in .env}
+      APP_PUBLIC_BACKEND_BASE_URL: ${APP_PUBLIC_BACKEND_BASE_URL:?Set APP_PUBLIC_BACKEND_BASE_URL in .env}
+      APP_SECURITY_ALLOWED_ORIGIN_PATTERNS: ${APP_SECURITY_ALLOWED_ORIGIN_PATTERNS:?Set APP_SECURITY_ALLOWED_ORIGIN_PATTERNS in .env}
+      AUTO_PLATFORM_CRYPTO_SECRET: ${AUTO_PLATFORM_CRYPTO_SECRET:?Set AUTO_PLATFORM_CRYPTO_SECRET in .env}
+      AUTO_PLATFORM_AI_SECRET: ${AUTO_PLATFORM_AI_SECRET:-${AUTO_PLATFORM_CRYPTO_SECRET:?Set AUTO_PLATFORM_CRYPTO_SECRET in .env}}
+      AUTO_PLATFORM_SUPER_ADMIN_USERNAME: ${AUTO_PLATFORM_SUPER_ADMIN_USERNAME:-superadmin}
+      AUTO_PLATFORM_SUPER_ADMIN_EMAIL: ${AUTO_PLATFORM_SUPER_ADMIN_EMAIL:?Set AUTO_PLATFORM_SUPER_ADMIN_EMAIL in .env}
+      AUTO_PLATFORM_SUPER_ADMIN_PASSWORD: ${AUTO_PLATFORM_SUPER_ADMIN_PASSWORD:?Set AUTO_PLATFORM_SUPER_ADMIN_PASSWORD in .env}
+      REPORT_STORAGE_ROOT: /app/data/report-files
+      LOCAL_RUNNER_RELEASE_ROOT: /app/release/local-runner
+      LOCAL_RUNNER_RELEASE_VERSION: ${LOCAL_RUNNER_RELEASE_VERSION:-0.1.1}
+      LOCAL_RUNNER_WINDOWS_X64_FILE: ${LOCAL_RUNNER_WINDOWS_X64_FILE:-Auto-Platform-Local-Runner-v0.1.1-windows-x64.zip}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - app_data:/app/data
+      - ${LOCAL_RUNNER_RELEASE_DIR:-./release/local-runner}:/app/release/local-runner:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8080/api/health >/dev/null
+      interval: 20s
+      timeout: 7s
+      retries: 10
+      start_period: 120s
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: /api
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1/32}
+    ports:
+      - "${HTTP_BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    logging:
+      options:
+        max-size: 10m
+        max-file: "3"
+
+volumes:
+  mysql_data:
+  app_data:

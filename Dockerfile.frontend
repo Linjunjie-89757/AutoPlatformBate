@@ -1,0 +1,19 @@
+ARG NODE_IMAGE=node:22-alpine
+ARG NGINX_IMAGE=nginx:stable-alpine
+FROM ${NODE_IMAGE} AS build
+
+WORKDIR /workspace
+COPY package.json package-lock.json ./
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
+RUN npm ci
+COPY . .
+ARG VITE_API_BASE_URL=/api
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+RUN npm run build
+
+FROM ${NGINX_IMAGE}
+ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx
+ENV NGINX_ENVSUBST_FILTER=TRUSTED_PROXY_CIDR
+COPY deploy/nginx.conf /etc/nginx/templates/nginx.conf.template
+COPY --from=build /workspace/dist /usr/share/nginx/html
+EXPOSE 80
