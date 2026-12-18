@@ -1,8 +1,8 @@
-declare module 'monaco-editor/esm/vs/editor/editor.api' {
+declare module 'monaco-editor/editor/editor.api.js' {
   export * from 'monaco-editor'
 }
 
-declare module 'monaco-editor/esm/vs/language/json/monaco.contribution' {}
-declare module 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution' {}
-declare module 'monaco-editor/esm/vs/basic-languages/sql/sql.contribution' {}
-declare module 'monaco-editor/esm/vs/basic-languages/xml/xml.contribution' {}
+declare module 'monaco-editor/language/json/monaco.contribution.js' {}
+declare module 'monaco-editor/languages/definitions/javascript/register.js' {}
+declare module 'monaco-editor/languages/definitions/sql/register.js' {}
+declare module 'monaco-editor/languages/definitions/xml/register.js' {}

@@ -23,9 +23,9 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
-import type * as MonacoApi from 'monaco-editor/esm/vs/editor/editor.api'
-import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
-import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker'
+import type * as MonacoApi from 'monaco-editor/editor/editor.api.js'
+import editorWorker from 'monaco-editor/editor/editor.worker.js?worker'
+import jsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
 
 type ApiCodeLanguage = 'api-console' | 'javascript' | 'json' | 'sql' | 'text' | 'xml'
 
@@ -229,16 +229,16 @@ function loadLanguageModule(language: ApiCodeLanguage) {
   let promise: Promise<unknown>
   switch (language) {
     case 'json':
-      promise = import('monaco-editor/esm/vs/language/json/monaco.contribution')
+      promise = import('monaco-editor/language/json/monaco.contribution.js')
       break
     case 'javascript':
-      promise = import('monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution')
+      promise = import('monaco-editor/languages/definitions/javascript/register.js')
       break
     case 'sql':
-      promise = import('monaco-editor/esm/vs/basic-languages/sql/sql.contribution')
+      promise = import('monaco-editor/languages/definitions/sql/register.js')
       break
     case 'xml':
-      promise = import('monaco-editor/esm/vs/basic-languages/xml/xml.contribution')
+      promise = import('monaco-editor/languages/definitions/xml/register.js')
       break
     default:
       promise = Promise.resolve()
@@ -248,7 +248,7 @@ function loadLanguageModule(language: ApiCodeLanguage) {
 }
 
 async function loadMonaco(language: ApiCodeLanguage) {
-  monacoModulePromise ??= import('monaco-editor/esm/vs/editor/editor.api')
+  monacoModulePromise ??= import('monaco-editor/editor/editor.api.js')
   const monacoApi = await monacoModulePromise
   await loadLanguageModule(language)
   return monacoApi

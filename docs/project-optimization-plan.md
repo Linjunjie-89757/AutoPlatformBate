@@ -142,6 +142,13 @@
 - 本批已生成并验证 `Auto-Platform-Local-Runner-v0.1.2-windows-x64.zip`。发布包包含当前工作区 Runner 源码、Playwright 运行库和 `0.1.2` 元数据，未包含测试文件和 Chromium 二进制。ZIP 不提交仓库，由部署目录单独挂载。公司代理链、实际并发量、目标机器 Chromium 安装、实际下载链路和完整业务回归仍未验收。
 - 下一批处理依赖安全，按公告、锁文件依赖链和实际调用核对风险，再小批升级并回归。涉及编辑器等可能改变视觉的版本变动，需先提交差异方案并取得用户同意。
 
+#### 2026-12-18 编辑器与桌面依赖安全治理检查点
+
+- Tiptap 直接依赖统一升级到 `^3.30.5`，实际安装版本为 `3.35.2`，覆盖 Markdown 解析 ReDoS 和 `mergeAttributes` 原型键风险的修复线。
+- Vue 依赖升级到 `^3.5.42`，实际安装版本为 `3.5.48`。Monaco 升级到 `^0.58.0`，实际安装版本为 `0.58.0`。Electron 升级到 `^43.8.1`，实际安装版本为 `43.8.1`。
+- Monaco 0.58 调整了 ESM 导出路径，`ApiCodeEditor.vue` 仅同步更新 editor、worker 和语言注册模块的导入路径，编辑器主题、尺寸、配置、模板和 CSS 未修改。
+- `vue-tsc`、生产构建和 Runner 全套 190 项测试通过。ESLint 0 error，保留 258 条既有 Vue 属性顺序 warning。离线 npm audit 为 0 个漏洞。升级后的 npm 官方在线审计因 TLS 连接中断未能完成，需在网络稳定时补跑。
+- 构建产物包含 editor worker、JSON worker 和 Monaco 语言模块。当前批次未修改前端视觉资源，真实编辑器页面仍建议在公司数据和登录环境中做一次人工验收。
 #### 2026-12-18 Local Runner 0.1.2 发布与采集回归检查点
 
 - `npm run runner:desktop:pack` 使用当前工作区源码生成 `Auto-Platform-Local-Runner-v0.1.2-windows-x64.zip`。ZIP 版本为 `0.1.2`，大小为 148,929,071 字节，条目数为 273，SHA-256 为 `7F9E4FE8E6D8F1AD8E96C0E89C69032DE9D025F984C99E98C7519F673D5D761C`。
