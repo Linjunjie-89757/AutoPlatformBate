@@ -32,6 +32,8 @@ class ProductionSecurityConfigTests {
                     .isEqualTo("production-crypto-test-value");
             assertThat(context.getEnvironment().getProperty("app.security.allowed-origin-patterns"))
                     .isEqualTo("https://platform.example.com");
+            assertThat(context.getEnvironment().getProperty("server.forward-headers-strategy"))
+                    .isEqualTo("framework");
             assertThat(context.getEnvironment().getProperty("autoplatform.mock.execution-secret"))
                     .isEqualTo("production-crypto-test-value");
             assertThat(context.getEnvironment().getProperty("autoplatform.mock.require-execution-token"))
