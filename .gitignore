@@ -21,6 +21,7 @@ output-*.png
 *.tmp.*
 .tmp/
 .tmp-*/
+test-results/
 
 # Playwright CLI artifacts
 .playwright-cli/

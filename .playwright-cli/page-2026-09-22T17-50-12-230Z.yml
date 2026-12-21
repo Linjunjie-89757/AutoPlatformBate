@@ -1,0 +1,175 @@
+- generic [ref=e5]:
+  - generic [ref=e48]:
+    - status [ref=e50]
+    - generic [ref=e52]:
+      - generic [ref=e56]:
+        - status [ref=e57]:
+          - generic [ref=e58]: "Warning:"
+          - generic [ref=e59]: You’re viewing something built by another Figma user. Be careful when entering any personal information.
+        - link "Learn more" [ref=e60] [cursor=pointer]:
+          - /url: https://help.figma.com/hc/articles/31304412302231
+      - button "Dismiss" [ref=e62]
+    - generic [ref=e64]:
+      - generic [ref=e66]:
+        - generic [ref=e67]:
+          - button "Back to files" [ref=e68]
+          - link "AI, Learn more" [ref=e69]:
+            - /url: https://help.figma.com/hc/articles/23870272542231
+            - generic [ref=e70]: AI
+        - generic [ref=e72]:
+          - button "后台管理系统界面设计-正式, file name" [ref=e73]: 后台管理系统界面设计-正式
+          - generic [ref=e74]: File name
+          - button "Edit file menu" [ref=e75]
+        - generic [ref=e76]:
+          - button "Help" [ref=e78]
+          - button "Sign up with email" [ref=e79]
+          - button "Continue with Google" [ref=e83]
+      - iframe [active] [ref=e104]:
+        - generic [ref=f6e201]:
+          - generic [ref=f6e202]:
+            - button "工作台" [ref=f6e212]
+            - button "配置中心" [ref=f6e219]
+            - button "用例中心" [ref=f6e224]
+            - button "测试管理" [ref=f6e229]
+            - button "缺陷管理" [ref=f6e233]
+            - button "接口自动化" [ref=f6e244]
+            - button "Web UI 自动化" [ref=f6e249]
+            - button "APP 自动化" [ref=f6e253]
+            - button "任务中心" [ref=f6e258]
+            - button "报告中心" [ref=f6e263]
+            - button "系统设置" [ref=f6e268]
+            - button "平台管理" [ref=f6e272]
+            - button "张" [ref=f6e275]
+          - generic [ref=f6e276]:
+            - generic [ref=f6e277]:
+              - generic [ref=f6e278]: 接口自动化
+              - generic [ref=f6e280]:
+                - button [ref=f6e281] [cursor=pointer]
+                - button [ref=f6e285] [cursor=pointer]
+                - button "3" [ref=f6e290] [cursor=pointer]
+                - button "张 张程远" [ref=f6e297] [cursor=pointer]:
+                  - generic [ref=f6e298]: 张
+                  - generic [ref=f6e299]: 张程远
+            - generic [ref=f6e302]:
+              - generic [ref=f6e303]:
+                - button "接口管理" [ref=f6e304]
+                - button "接口场景" [ref=f6e305]
+                - button "执行套件" [ref=f6e306]
+                - button "报告" [ref=f6e307]
+                - combobox [ref=f6e308]:
+                  - option "X-MAN" [selected]
+              - generic [ref=f6e310]:
+                - generic [ref=f6e311]:
+                  - generic [ref=f6e312]:
+                    - button "新建请求" [ref=f6e313]
+                    - button "导入" [ref=f6e315]
+                  - textbox "搜索请求" [ref=f6e322]
+                  - paragraph [ref=f6e324]: 请求目录
+                  - generic [ref=f6e325]:
+                    - generic [ref=f6e326]:
+                      - generic [ref=f6e329]: X-MAN
+                      - generic [ref=f6e330]: "1165"
+                    - generic [ref=f6e331]:
+                      - button "订单中心管理端 204" [ref=f6e332]:
+                        - generic [ref=f6e337]: 订单中心管理端
+                        - generic [ref=f6e338]: "204"
+                      - button "GET 获取订单列表" [ref=f6e339]:
+                        - generic [ref=f6e340]: GET
+                        - generic [ref=f6e341]: 获取订单列表
+                      - button "POST 创建订单" [ref=f6e342]:
+                        - generic [ref=f6e343]: POST
+                        - generic [ref=f6e344]: 创建订单
+                      - button "PUT 更新订单状态" [ref=f6e345]:
+                        - generic [ref=f6e346]: PUT
+                        - generic [ref=f6e347]: 更新订单状态
+                    - button "用户中心 67" [ref=f6e349]:
+                      - generic [ref=f6e354]: 用户中心
+                      - generic [ref=f6e355]: "67"
+                    - button "获客中心 65" [ref=f6e357]:
+                      - generic [ref=f6e362]: 获客中心
+                      - generic [ref=f6e363]: "65"
+                - generic [ref=f6e364]:
+                  - generic [ref=f6e365]:
+                    - generic [ref=f6e366] [cursor=pointer]:
+                      - generic [ref=f6e367]: GET
+                      - generic [ref=f6e368]: 新建请求
+                    - button "+" [ref=f6e369]
+                  - generic [ref=f6e371]:
+                    - button "调试" [ref=f6e372] [cursor=pointer]
+                    - button "定义" [ref=f6e373] [cursor=pointer]
+                    - button "测试用例" [ref=f6e374] [cursor=pointer]
+                  - generic [ref=f6e375]:
+                    - combobox [ref=f6e376] [cursor=pointer]:
+                      - option "GET" [selected]
+                      - option "POST"
+                      - option "PUT"
+                      - option "DELETE"
+                      - option "PATCH"
+                    - generic [ref=f6e377]:
+                      - generic "点击选择前置 URL" [ref=f6e378] [cursor=pointer]: https://api-test.company.com/user
+                      - textbox [ref=f6e379]: /api/v1/users/login
+                    - generic [ref=f6e380]:
+                      - button "查看环境变量" [ref=f6e381] [cursor=pointer]
+                      - button "测试环境" [ref=f6e385] [cursor=pointer]
+                    - button "发送" [ref=f6e389]
+                    - button "保存" [ref=f6e392]
+                  - generic [ref=f6e397]:
+                    - button "Params" [ref=f6e398]
+                    - button "Auth" [ref=f6e399]
+                    - button "Headers" [ref=f6e400]
+                    - button "Body" [ref=f6e401]
+                    - button "前置处理" [ref=f6e402]
+                    - button "后置处理" [ref=f6e403]
+                    - button "断言" [ref=f6e404]
+                    - button "设置" [ref=f6e405]
+                  - generic [ref=f6e461]:
+                    - generic [ref=f6e462]:
+                      - generic [ref=f6e463]:
+                        - generic [ref=f6e464]:
+                          - button "添加断言" [active] [ref=f6e465] [cursor=pointer]
+                          - generic [ref=f6e570]:
+                            - button "状态码断言" [ref=f6e571] [cursor=pointer]
+                            - button "响应头断言" [ref=f6e575] [cursor=pointer]
+                            - button "响应体断言" [ref=f6e579] [cursor=pointer]
+                            - button "响应时间断言" [ref=f6e583] [cursor=pointer]
+                            - button "变量断言" [ref=f6e587] [cursor=pointer]
+                            - button "脚本断言" [ref=f6e593] [cursor=pointer]
+                        - button "快速生成" [disabled] [ref=f6e469]
+                      - generic [ref=f6e561]:
+                        - paragraph [ref=f6e564]: 暂无断言
+                        - paragraph [ref=f6e565]: 点击「添加」开始配置
+                    - paragraph [ref=f6e569]: 请选择一个断言进行编辑
+                  - generic [ref=f6e446]:
+                    - generic [ref=f6e447] [cursor=pointer]:
+                      - generic [ref=f6e450]: 响应内容
+                      - generic [ref=f6e451]:
+                        - button "响应体" [ref=f6e452]
+                        - button "Headers" [ref=f6e453]
+                        - button "Cookies" [ref=f6e454]
+                        - button "断言结果" [ref=f6e455]
+                    - paragraph [ref=f6e460]: 点击「发送」获取响应内容
+  - generic:
+    - status
+    - group [ref=e26]:
+      - alert [ref=e28]
+      - alert [ref=e30]
+    - region "Consent Manager" [ref=e32]:
+      - generic [ref=e33]:
+        - text: This website uses cookies, pixel tags, and local storage for performance, personalization, and marketing purposes. Our use of some cookies may be considered a sale, sharing for behavioral advertising, or targeted advertising. For more, see our
+        - link "privacy policy" [ref=e34]:
+          - /url: /privacy/
+        - text: . California Residents can learn how personal information is
+        - link "collected" [ref=e35]:
+          - /url: /privacy/#ca-notice
+        - text: ", including how it is"
+        - link "used" [ref=e36]:
+          - /url: /privacy/#purpose
+        - text: ", whether it is"
+        - link "“sold” or “shared”" [ref=e37]:
+          - /url: /privacy/#ca-notice
+        - text: ", and how long it is"
+        - link "retained" [ref=e38]:
+          - /url: /privacy/#retention
+        - text: .
+      - button "Opt out" [ref=e40]
+      - button "Dismiss" [ref=e42]

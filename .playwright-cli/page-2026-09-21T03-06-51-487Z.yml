@@ -1,0 +1,231 @@
+- generic [ref=e5]:
+  - generic [ref=e55]:
+    - status [ref=e57]
+    - generic [ref=e59]:
+      - generic [ref=e63]:
+        - status [ref=e64]:
+          - generic [ref=e65]: "Warning:"
+          - generic [ref=e66]: You’re viewing something built by another Figma user. Be careful when entering any personal information.
+        - link "Learn more" [ref=e67] [cursor=pointer]:
+          - /url: https://help.figma.com/hc/articles/31304412302231
+      - button "Dismiss" [ref=e69]
+    - generic [ref=e71]:
+      - generic [ref=e73]:
+        - generic [ref=e74]:
+          - button "Back to files" [ref=e75]
+          - link "AI, Learn more" [ref=e76]:
+            - /url: https://help.figma.com/hc/articles/23870272542231
+            - generic [ref=e77]: AI
+        - generic [ref=e79]:
+          - button "后台管理系统界面设计-正式, file name" [ref=e80]: 后台管理系统界面设计-正式
+          - generic [ref=e81]: File name
+          - button "Edit file menu" [ref=e82]
+        - generic [ref=e83]:
+          - button "Help" [ref=e85]
+          - button "Sign up with email" [ref=e86]
+          - button "Continue with Google" [ref=e90]
+      - iframe [active] [ref=e113]:
+        - generic [ref=f7e204]:
+          - generic [ref=f7e205]:
+            - button "工作台" [ref=f7e215]
+            - button "配置中心" [ref=f7e222]
+            - button "用例中心" [ref=f7e227]
+            - button "测试管理" [ref=f7e232]
+            - button "缺陷管理" [ref=f7e236]
+            - button "接口自动化" [ref=f7e247]
+            - button "Web UI 自动化" [ref=f7e252]
+            - button "APP 自动化" [ref=f7e256]
+            - button "任务中心" [ref=f7e261]
+            - button "报告中心" [ref=f7e266]
+            - button "系统设置" [ref=f7e271]
+            - button "平台管理" [ref=f7e275]
+            - button "张" [ref=f7e278]
+          - generic [ref=f7e279]:
+            - generic [ref=f7e280]:
+              - generic [ref=f7e281]: 接口自动化
+              - generic [ref=f7e286]:
+                - button [ref=f7e287] [cursor=pointer]
+                - button [ref=f7e291] [cursor=pointer]
+                - button "3" [ref=f7e296] [cursor=pointer]
+                - button "张 张程远" [ref=f7e303] [cursor=pointer]:
+                  - generic [ref=f7e304]: 张
+                  - generic [ref=f7e305]: 张程远
+            - generic [ref=f7e758]:
+              - generic [ref=f7e759]:
+                - button "接口管理" [ref=f7e760]
+                - button "接口场景" [ref=f7e761]
+                - button "执行套件" [ref=f7e762]
+                - button "报告" [ref=f7e763]
+                - combobox [ref=f7e764]:
+                  - option "X-MAN" [selected]
+              - generic [ref=f7e766]:
+                - generic [ref=f7e767]:
+                  - generic [ref=f7e768]:
+                    - button "新建请求" [ref=f7e769]
+                    - button "导入" [ref=f7e771]
+                  - textbox "搜索请求" [ref=f7e778]
+                  - paragraph [ref=f7e780]: 请求目录
+                  - generic [ref=f7e781]:
+                    - generic [ref=f7e782]:
+                      - generic [ref=f7e785]: X-MAN
+                      - generic [ref=f7e786]: "1165"
+                    - generic [ref=f7e787]:
+                      - button "订单中心管理端 204" [ref=f7e788]:
+                        - generic [ref=f7e793]: 订单中心管理端
+                        - generic [ref=f7e794]: "204"
+                      - button "GET 获取订单列表" [ref=f7e795]:
+                        - generic [ref=f7e796]: GET
+                        - generic [ref=f7e797]: 获取订单列表
+                      - button "POST 创建订单" [ref=f7e798]:
+                        - generic [ref=f7e799]: POST
+                        - generic [ref=f7e800]: 创建订单
+                      - button "PUT 更新订单状态" [ref=f7e801]:
+                        - generic [ref=f7e802]: PUT
+                        - generic [ref=f7e803]: 更新订单状态
+                    - button "用户中心 67" [ref=f7e805]:
+                      - generic [ref=f7e810]: 用户中心
+                      - generic [ref=f7e811]: "67"
+                    - button "获客中心 65" [ref=f7e813]:
+                      - generic [ref=f7e818]: 获客中心
+                      - generic [ref=f7e819]: "65"
+                - generic [ref=f7e820]:
+                  - generic [ref=f7e821]:
+                    - generic [ref=f7e822] [cursor=pointer]:
+                      - generic [ref=f7e823]: GET
+                      - generic [ref=f7e824]: 新建请求
+                    - button "+" [ref=f7e825]
+                  - generic [ref=f7e827]:
+                    - button "调试" [ref=f7e828] [cursor=pointer]
+                    - button "定义" [ref=f7e829] [cursor=pointer]
+                    - button "测试用例" [ref=f7e830] [cursor=pointer]
+                  - generic [ref=f7e831]:
+                    - combobox [ref=f7e832] [cursor=pointer]:
+                      - option "GET" [selected]
+                      - option "POST"
+                      - option "PUT"
+                      - option "DELETE"
+                      - option "PATCH"
+                    - generic [ref=f7e833]:
+                      - generic "点击选择前置 URL" [ref=f7e834] [cursor=pointer]: https://api-test.company.com/user
+                      - textbox [ref=f7e835]: /api/v1/users/login
+                    - generic [ref=f7e836]:
+                      - button "查看环境变量" [ref=f7e837] [cursor=pointer]
+                      - button "测试环境" [ref=f7e841] [cursor=pointer]
+                    - button "发送" [ref=f7e845]
+                    - button "保存" [ref=f7e848]
+                  - generic [ref=f7e853]:
+                    - button "Params" [ref=f7e854]
+                    - button "Auth" [ref=f7e855]
+                    - button "Headers" [ref=f7e856]
+                    - button "Body" [ref=f7e857]
+                    - button "前置处理" [ref=f7e858]
+                    - button "后置处理" [ref=f7e859]
+                    - button "断言" [ref=f7e860]
+                    - button "设置" [ref=f7e861]
+                  - generic [ref=f7e917]:
+                    - generic [ref=f7e918]:
+                      - generic [ref=f7e919]:
+                        - button "添加断言" [ref=f7e921] [cursor=pointer]
+                        - button "快速生成" [disabled] [ref=f7e925]
+                      - generic [ref=f7e928]:
+                        - generic [ref=f7e929] [cursor=pointer]:
+                          - button [ref=f7e931]
+                          - generic [ref=f7e933]: 状态码
+                          - generic [ref=f7e934]: 状态码 200
+                          - generic [ref=f7e935]:
+                            - button [disabled] [ref=f7e936]
+                            - button [ref=f7e939]
+                        - generic [ref=f7e942] [cursor=pointer]:
+                          - button [ref=f7e944]
+                          - generic [ref=f7e946]: 响应体
+                          - generic [ref=f7e947]: 响应体断言
+                          - generic [ref=f7e948]:
+                            - button [ref=f7e949]
+                            - button [ref=f7e952]
+                        - generic [ref=f7e1004] [cursor=pointer]:
+                          - button [ref=f7e1006]
+                          - generic [ref=f7e1008]: 响应头
+                          - generic [ref=f7e1009]: 响应头断言 3
+                          - generic [ref=f7e1010]:
+                            - button [ref=f7e1011]
+                            - button [ref=f7e1014]
+                        - generic [ref=f7e1075] [cursor=pointer]:
+                          - button [ref=f7e1077]
+                          - generic [ref=f7e1079]: 响应体
+                          - generic [ref=f7e1080]: 响应体断言 4
+                          - generic [ref=f7e1081]:
+                            - button [ref=f7e1082]
+                            - button [disabled] [ref=f7e1085]
+                    - generic [ref=f7e955]:
+                      - generic [ref=f7e956]:
+                        - generic [ref=f7e957]:
+                          - generic [ref=f7e958]: 断言名称
+                          - textbox [ref=f7e959]: 响应体断言 4
+                        - generic [ref=f7e960]:
+                          - button "复制" [ref=f7e961] [cursor=pointer]
+                          - button "删除" [ref=f7e962] [cursor=pointer]
+                          - button [ref=f7e964]
+                          - generic [ref=f7e966]: 启用
+                      - generic [ref=f7e1088]:
+                        - generic [ref=f7e1089]:
+                          - generic [ref=f7e1090]: 断言类型
+                          - generic [ref=f7e1091]:
+                            - button "JSONPath" [ref=f7e1092] [cursor=pointer]
+                            - button "XPath" [ref=f7e1093] [cursor=pointer]
+                            - button "Regex" [ref=f7e1094] [cursor=pointer]
+                          - button "快速提取" [disabled] [ref=f7e1095]
+                          - button "添加项" [ref=f7e1098] [cursor=pointer]
+                        - table [ref=f7e1101]:
+                          - rowgroup [ref=f7e1102]:
+                            - row [ref=f7e1103]:
+                              - columnheader "表达式" [ref=f7e1104]
+                              - columnheader "比较条件" [ref=f7e1105]
+                              - columnheader "期望值" [ref=f7e1106]
+                              - columnheader "操作" [ref=f7e1107]
+                          - rowgroup [ref=f7e1108]:
+                            - row [ref=f7e1109]:
+                              - cell [ref=f7e1110]:
+                                - textbox "$.data.token" [ref=f7e1111]: $.code
+                              - cell "等于" [ref=f7e1112]:
+                                - combobox [ref=f7e1113]:
+                                  - option "等于" [selected]
+                                  - option "不等于"
+                                  - option "包含"
+                                  - option "不包含"
+                                  - option "为空"
+                                  - option "不为空"
+                                  - option "开头是"
+                                  - option "结尾是"
+                                  - option "正则匹配"
+                                  - option "大于"
+                                  - option "大于等于"
+                                  - option "小于"
+                                  - option "小于等于"
+                                  - option "长度等于"
+                                  - option "长度大于"
+                                  - option "长度小于"
+                                  - option "不校验"
+                              - cell [ref=f7e1114]:
+                                - textbox "期望值" [ref=f7e1115]: "0"
+                              - cell [ref=f7e1116]:
+                                - generic [ref=f7e1117]:
+                                  - button "请先发送请求，再使用快速提取" [ref=f7e1118]
+                                  - button "复制" [ref=f7e1121] [cursor=pointer]
+                                  - button "删除" [ref=f7e1125] [cursor=pointer]
+                  - generic [ref=f7e902]:
+                    - generic [ref=f7e903] [cursor=pointer]:
+                      - generic [ref=f7e906]: 响应内容
+                      - generic [ref=f7e907]:
+                        - button "响应体" [ref=f7e908]
+                        - button "Headers" [ref=f7e909]
+                        - button "Cookies" [ref=f7e910]
+                        - button "断言结果" [ref=f7e911]
+                    - paragraph [ref=f7e916]: 点击「发送」获取响应内容
+  - generic:
+    - status
+    - group [ref=e33]:
+      - alert [ref=e35]
+      - alert [ref=e37]
+    - region "Do not sell or share my personal info" [ref=e111]:
+      - link "Do not sell or share my personal info" [ref=e112]:
+        - /url: /opt-out/
