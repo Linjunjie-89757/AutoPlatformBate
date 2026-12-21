@@ -70,5 +70,15 @@
     "unplugin-vue-components": "^32.1.0",
     "vite": "^8.1.7",
     "vue-tsc": "^3.2.8"
+  },
+  "overrides": {
+    "monaco-editor": {
+      "dompurify": "3.5.2"
+    },
+    "@electron/get": {
+      "undici": "7.30.5",
+      "semver": "7.8.6"
+    },
+    "semver": "7.8.6"
   }
 }
