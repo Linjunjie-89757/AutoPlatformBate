@@ -103,7 +103,7 @@ public class CaseService {
         return toCaseDetail(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CaseDetailResponse executeCase(Long id, String workspaceCode, ExecuteCaseRequest request) {
         CaseEntity entity = requireCase(id);
         validateReadable(entity, workspaceCode);

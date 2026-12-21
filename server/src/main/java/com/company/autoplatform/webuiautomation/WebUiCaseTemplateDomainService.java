@@ -94,7 +94,7 @@ public class WebUiCaseTemplateDomainService {
         return toTemplateDetail(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCaseTemplateDetail createTemplate(String headerWorkspaceCode, SaveWebUiCaseTemplateRequest request) {
         WorkspaceEntity workspace = workspaceService.requireWritableWorkspace(
                 workspaceService.resolveTargetWorkspace(headerWorkspaceCode, request.workspaceCode()));
@@ -108,7 +108,7 @@ public class WebUiCaseTemplateDomainService {
         return toTemplateDetail(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCaseTemplateDetail updateTemplate(Long id, String headerWorkspaceCode, SaveWebUiCaseTemplateRequest request) {
         WebUiCaseTemplateEntity entity = requireTemplate(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), headerWorkspaceCode, "Current workspace cannot edit the web UI template");
@@ -125,7 +125,7 @@ public class WebUiCaseTemplateDomainService {
         return toTemplateDetail(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCaseTemplateDetail saveCaseAsTemplate(Long caseId, String headerWorkspaceCode, SaveWebUiTemplateFromCaseRequest request) {
         WebUiCaseDetail source = caseDomainService.getCase(caseId, headerWorkspaceCode);
         WorkspaceEntity workspace = workspaceService.requireWritableWorkspace(
@@ -151,7 +151,7 @@ public class WebUiCaseTemplateDomainService {
         return toTemplateDetail(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteTemplate(Long id, String workspaceCode) {
         WebUiCaseTemplateEntity entity = requireTemplate(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot delete the web UI template");

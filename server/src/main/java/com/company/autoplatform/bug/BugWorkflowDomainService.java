@@ -60,7 +60,7 @@ public class BugWorkflowDomainService {
         return entity;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public BugEntity transitionBug(Long id, String headerWorkspaceCode, TransitionBugRequest request) {
         BugEntity entity = bugDomainService.requireBug(id);
         bugDomainService.validateReadable(entity, headerWorkspaceCode);

@@ -128,7 +128,7 @@ public class TestRequirementService {
         return assemble(List.of(entity), Map.of(workspace.getId(), workspace)).getFirst();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestRequirementResponse create(String workspaceCode, CreateTestRequirementRequest request) {
         WorkspaceEntity workspace = workspaceSupport.requireWritableWorkspace(workspaceCode);
         TestVersionEntity version = requireEditableVersion(request.versionId(), workspace.getId());
@@ -168,7 +168,7 @@ public class TestRequirementService {
         return get(entity.getId(), workspace.getWorkspaceCode());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestRequirementResponse update(Long id, String workspaceCode, UpdateTestRequirementRequest request) {
         TestRequirementEntity entity = requireWritable(id, workspaceCode);
         requireExpectedVersion(entity.getLockVersion(), request.expectedVersion());
@@ -201,7 +201,7 @@ public class TestRequirementService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id, String workspaceCode, Integer expectedVersion) {
         TestRequirementEntity entity = requireWritable(id, workspaceCode);
         requireExpectedVersion(entity.getLockVersion(), expectedVersion);
@@ -223,7 +223,7 @@ public class TestRequirementService {
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestRequirementResponse replaceCases(Long id, String workspaceCode, ReplaceRequirementCasesRequest request) {
         TestRequirementEntity requirement = requireWritable(id, workspaceCode);
         requireExpectedVersion(requirement.getLockVersion(), request.expectedVersion());
@@ -275,13 +275,13 @@ public class TestRequirementService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestRequirementResponse startReview(Long id, String workspaceCode, StartRequirementReviewRequest request) {
         requireWritable(id, workspaceCode);
         throw TestManagementException.validation("需求管理不再单独评审，请在用例中心评审关联用例");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestRequirementResponse reviewCase(
             Long id,
             Long caseId,

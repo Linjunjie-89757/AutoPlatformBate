@@ -50,7 +50,7 @@ public class PlatformLoginFailureNotificationService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public LoginRestriction recordFailure(String account, String clientAddress) {
         AccountReference accountReference = resolveAccount(account);
         if (accountReference.key() == null) return null;
@@ -73,7 +73,7 @@ public class PlatformLoginFailureNotificationService {
         return restriction(accountState, accountReference.user() != null, now);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void clear(String account) {
         String accountKey = resolveAccount(account).key();
         if (accountKey == null) return;

@@ -75,6 +75,8 @@ function sanitizePathSegment(value) {
 }
 
 function sanitizeFileName(value) {
+  // Control characters are intentionally stripped from uploaded file names.
+  // eslint-disable-next-line no-control-regex
   const sanitized = optionalString(value).replace(/[<>:"/\\|?*\u0000-\u001F]+/g, '-').replace(/^-+|-+$/g, '');
   return sanitized || 'upload.bin';
 }

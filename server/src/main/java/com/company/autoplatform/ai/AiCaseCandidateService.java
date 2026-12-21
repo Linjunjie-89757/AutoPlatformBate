@@ -51,7 +51,7 @@ public class AiCaseCandidateService {
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public List<AiCaseCandidateEntity> materializeGeneratedCases(
             AiGenerationTaskEntity task,
             List<GeneratedAiCaseItem> generatedCases
@@ -131,7 +131,7 @@ public class AiCaseCandidateService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AiCaseCandidateEntity appendSupplement(
             AiGenerationTaskEntity task,
             int displayIndex,
@@ -178,7 +178,7 @@ public class AiCaseCandidateService {
         return candidate;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void synchronizeLegacyEdits(
             AiGenerationTaskEntity task,
             List<GeneratedAiCaseItem> legacyUpdatedCases
@@ -201,7 +201,7 @@ public class AiCaseCandidateService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public boolean recordReview(
             String taskId,
             String candidateCaseId,
@@ -293,7 +293,7 @@ public class AiCaseCandidateService {
         return toItem(requireCandidate(taskId, candidateId));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AiCaseCandidateItem keepOriginal(
             String taskId,
             String candidateId,
@@ -305,7 +305,7 @@ public class AiCaseCandidateService {
         return updateCurrent(candidate, candidate.getOriginalCaseJson(), "KEEP_ORIGINAL", "ORIGINAL_KEPT");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AiCaseCandidateItem applySuggestion(
             String taskId,
             String candidateId,
@@ -324,7 +324,7 @@ public class AiCaseCandidateService {
         return updateCurrent(candidate, candidate.getSuggestedCaseJson(), "APPLIED_SUGGESTION", "SUGGESTION_APPLIED");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AiCaseCandidateItem resetVersionChoice(
             String taskId,
             String candidateId,
@@ -347,7 +347,7 @@ public class AiCaseCandidateService {
         return resetToPendingOriginal(candidate);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AiCaseCandidateItem updateCurrentCase(
             String taskId,
             String candidateId,
@@ -360,7 +360,7 @@ public class AiCaseCandidateService {
         return updateCurrent(candidate, writeJson(request.currentCase()), "MANUAL_EDITED", "MANUALLY_EDITED");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AiCaseCandidateItem exclude(
             String taskId,
             String candidateId,
@@ -372,7 +372,7 @@ public class AiCaseCandidateService {
         return updateDecision(candidate, "EXCLUDED", "EXCLUDED");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public AiCaseCandidateItem restore(
             String taskId,
             String candidateId,
@@ -466,7 +466,7 @@ public class AiCaseCandidateService {
         return candidate;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     AiCaseCandidateEntity prepareManualAdoptionAfterReviewFailure(
             String taskId,
             String candidateId

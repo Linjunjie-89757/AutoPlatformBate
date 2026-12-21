@@ -107,7 +107,7 @@ public class CaseImportDomainService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public CaseImportResult importCases(
             String headerWorkspaceCode,
             Long directoryId,

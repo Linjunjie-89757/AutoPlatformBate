@@ -1,5 +1,6 @@
 package com.company.autoplatform.webuiautomation;
 
+import com.company.autoplatform.common.AbstractLocalFileStorage;
 import com.company.autoplatform.common.BadRequestException;
 import com.company.autoplatform.common.StoragePathSupport;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,15 +16,13 @@ import java.nio.file.Paths;
 import java.util.UUID;
 
 @Service
-public class WebUiArtifactStorageService {
+public class WebUiArtifactStorageService extends AbstractLocalFileStorage {
 
     private static final long MAX_FILE_SIZE = 5 * 1024 * 1024L;
     private static final String CONTENT_TYPE = "image/png";
 
-    private final Path storageRoot;
-
     public WebUiArtifactStorageService(@Value("${app.web-ui.storage-root:./data/web-ui-artifacts}") String storageRoot) {
-        this.storageRoot = Paths.get(storageRoot).toAbsolutePath().normalize();
+        super(storageRoot);
     }
 
     StoredArtifact storeScreenshot(Long workspaceId, Long runId, Long stepId, byte[] bytes) {
@@ -51,50 +50,18 @@ public class WebUiArtifactStorageService {
     }
 
     WebUiArtifactFileDownload load(WebUiRunArtifactEntity artifact) {
-        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, artifact.getStoragePath());
-        try {
-            Resource resource = new UrlResource(target.toUri());
-            if (!resource.exists()) {
-                throw new BadRequestException("Screenshot file does not exist or has been cleaned up");
-            }
-            return new WebUiArtifactFileDownload(
-                    resource,
-                    artifact.getFileName(),
-                    artifact.getContentType() == null ? CONTENT_TYPE : artifact.getContentType(),
-                    artifact.getFileSize() == null ? 0L : artifact.getFileSize()
-            );
-        } catch (MalformedURLException exception) {
-            throw new BadRequestException("Screenshot download path is invalid");
-        }
+        Resource resource = requireExistingResource(
+                artifact.getStoragePath(), "Screenshot file does not exist or has been cleaned up", "Screenshot download path is invalid");
+        return new WebUiArtifactFileDownload(
+                resource,
+                artifact.getFileName(),
+                artifact.getContentType() == null ? CONTENT_TYPE : artifact.getContentType(),
+                artifact.getFileSize() == null ? 0L : artifact.getFileSize()
+        );
     }
 
     void delete(String storagePath) {
-        if (storagePath == null || storagePath.isBlank()) {
-            return;
-        }
-        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storagePath);
-        try {
-            Files.deleteIfExists(target);
-            deleteEmptyParents(target.getParent());
-        } catch (IOException ignored) {
-        }
-    }
-
-    private void deleteEmptyParents(Path directory) throws IOException {
-        Path current = directory;
-        while (current != null && current.startsWith(storageRoot) && !current.equals(storageRoot)) {
-            if (!Files.exists(current)) {
-                current = current.getParent();
-                continue;
-            }
-            try (var stream = Files.list(current)) {
-                if (stream.findAny().isPresent()) {
-                    return;
-                }
-            }
-            Files.deleteIfExists(current);
-            current = current.getParent();
-        }
+        deleteStoredFile(storagePath, true);
     }
 
     record StoredArtifact(

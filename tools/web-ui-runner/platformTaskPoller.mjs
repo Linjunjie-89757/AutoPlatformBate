@@ -622,6 +622,7 @@ export function createRunnerTaskPoller(options = {}) {
     const runOptions = normalizeObject(task.payload?.runOptions);
     const startedAt = Date.now();
     const runtimeVariables = {};
+    let stepResults = [];
 
     try {
       await reportStatus(current, task, {
@@ -637,7 +638,7 @@ export function createRunnerTaskPoller(options = {}) {
         runOptions,
         totalSteps: steps.length,
       });
-      const stepResults = execution.stepResults;
+      stepResults = execution.stepResults;
 
       const failedSteps = stepResults.filter(item => item.status === 'FAILED').length;
       const passedSteps = stepResults.filter(item => item.status === 'SUCCESS').length;
@@ -987,7 +988,7 @@ async function postPlatformJson(poller, path, body) {
     signal: AbortSignal.timeout(10_000),
   });
   const text = await response.text();
-  let payload = null;
+  let payload;
   try {
     payload = text ? JSON.parse(text) : null;
   } catch {
@@ -1447,7 +1448,7 @@ export function runApiScript(script, options = {}) {
     return result;
   } catch (error) {
     const message = humanizeRunnerError(error);
-    throw new Error(`API ${result.phase}Script 执行失败：${message}`);
+    throw new Error(`API ${result.phase}Script 执行失败：${message}`, { cause: error });
   }
 }
 
@@ -1544,13 +1545,13 @@ function assertSafeApiScriptSource(source) {
     ['Function', /\bFunction\s*\(/],
     ['eval', /\beval\s*\(/],
     ['require', /\brequire\s*\(/],
-    ['process', /\bprocess\s*[\[.]/],
-    ['global', /\bglobal\s*[\[.]/],
-    ['module', /\bmodule\s*[\[.]/],
-    ['exports', /\bexports\s*[\[.]/],
-    ['fs', /\bfs\s*[\[.]/],
+    ['process', /\bprocess\s*(?:\[|\.)/],
+    ['global', /\bglobal\s*(?:\[|\.)/],
+    ['module', /\bmodule\s*(?:\[|\.)/],
+    ['exports', /\bexports\s*(?:\[|\.)/],
+    ['fs', /\bfs\s*(?:\[|\.)/],
     ['child_process', /\bchild_process\b/],
-    ['constructor', /\bconstructor\s*[\[.]/],
+    ['constructor', /\bconstructor\s*(?:\[|\.)/],
     ['__dirname', /\b__dirname\b/],
     ['__filename', /\b__filename\b/],
   ];

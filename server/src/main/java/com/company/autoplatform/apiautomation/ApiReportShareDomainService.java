@@ -1,5 +1,6 @@
 package com.company.autoplatform.apiautomation;
 
+import com.company.autoplatform.common.ShareTokenSupport;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.company.autoplatform.common.NotFoundException;
 import com.company.autoplatform.workspace.WorkspaceEntity;
@@ -50,7 +51,6 @@ public class ApiReportShareDomainService {
     private final ApiExecutionSuiteRunHistoryMapper suiteRunHistoryMapper;
     private final WorkspaceService workspaceService;
     private final ObjectMapper objectMapper;
-    private final SecureRandom secureRandom = new SecureRandom();
 
     public ApiReportShareDomainService(
             ApiReportShareMapper reportShareMapper,
@@ -64,18 +64,18 @@ public class ApiReportShareDomainService {
         this.objectMapper = objectMapper;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public String createSuiteHistoryShareLink(ApiExecutionSuiteRunHistoryEntity history) {
         if (history == null || history.getId() == null) {
             return null;
         }
-        String rawToken = generateRawToken();
+        String rawToken = ShareTokenSupport.generateRawToken("api_share_");
         LocalDateTime now = LocalDateTime.now();
         ApiReportShareEntity entity = new ApiReportShareEntity();
         entity.setWorkspaceId(history.getWorkspaceId());
         entity.setShareType(SUITE_HISTORY);
         entity.setTargetId(history.getId());
-        entity.setTokenHash(sha256(rawToken));
+        entity.setTokenHash(ShareTokenSupport.sha256(rawToken));
         entity.setStatus(1);
         entity.setExpiresAt(now.plusDays(DEFAULT_EXPIRES_IN_DAYS));
         entity.setCreatedBy(blankToFallback(history.getOperatorName(), "系统"));
@@ -86,7 +86,7 @@ public class ApiReportShareDomainService {
         return "/api/public/automation/api/report-shares/" + rawToken + "/html";
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public String renderSharedHtmlReport(String rawToken) {
         ApiReportShareEntity share = requireActiveShare(rawToken);
         ApiExecutionSuiteRunHistoryEntity history = suiteRunHistoryMapper.selectById(share.getTargetId());
@@ -107,7 +107,7 @@ public class ApiReportShareDomainService {
             throw new NotFoundException("API report share not found");
         }
         ApiReportShareEntity entity = reportShareMapper.selectOne(new LambdaQueryWrapper<ApiReportShareEntity>()
-                .eq(ApiReportShareEntity::getTokenHash, sha256(token))
+                .eq(ApiReportShareEntity::getTokenHash, ShareTokenSupport.sha256(token))
                 .last("limit 1"));
         LocalDateTime now = LocalDateTime.now();
         if (entity == null
@@ -620,20 +620,7 @@ public class ApiReportShareDomainService {
         return escape(value).replace("\n", " ").replace("\r", " ");
     }
 
-    private String generateRawToken() {
-        byte[] bytes = new byte[32];
-        secureRandom.nextBytes(bytes);
-        return "api_share_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
 
-    private String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is not available", exception);
-        }
-    }
 
     private record ReportGroup(
             String name,

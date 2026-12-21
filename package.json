@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "lint": "eslint \"src/**/*.{vue,ts,tsx}\" \"tools/**/*.{js,mjs,ts,tsx}\" \"tests/**/*.{js,mjs,ts,tsx}\" \"vite.config.ts\"",
+    "lint": "eslint \"src/**/*.{vue,ts,tsx}\" \"tools/**/*.{js,mjs,cjs,ts,tsx}\" \"tests/**/*.{js,mjs,cjs,ts,tsx}\" \"vite.config.ts\"",
     "lint:files": "eslint",
     "format:check": "prettier --check \"src/**/*.{vue,ts,tsx,js,json,css,scss}\" \"tools/**/*.{js,mjs,ts,tsx,json,css}\" \"tests/**/*.{js,mjs,ts,tsx,json}\" \"vite.config.ts\"",
     "format:check:files": "prettier --check",

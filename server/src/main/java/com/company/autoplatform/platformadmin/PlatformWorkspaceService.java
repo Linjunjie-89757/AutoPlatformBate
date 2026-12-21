@@ -42,13 +42,13 @@ public class PlatformWorkspaceService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformWorkspaceItem createWorkspace(CreateWorkspaceRequest request) {
         requireSuperAdmin();
         return toPlatformItem(workspaceDomainService.createWorkspace(request));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformWorkspaceItem updateStatus(String workspaceCode, Integer status) {
         requireSuperAdmin();
         if (status == null || (status != 0 && status != 1)) {
@@ -62,7 +62,7 @@ public class PlatformWorkspaceService {
         return toPlatformItem(workspaceDomainService.toWorkspaceItem(workspace));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteWorkspace(String workspaceCode) {
         requireSuperAdmin();
         workspaceDomainService.deleteWorkspaceForPlatformAdmin(workspaceCode);

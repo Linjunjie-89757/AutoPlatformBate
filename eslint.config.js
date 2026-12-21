@@ -39,5 +39,18 @@ export default tseslint.config(
       },
     },
   },
+  {
+    // Electron preload and other CommonJS files intentionally use require().
+    files: ['**/*.cjs'],
+    languageOptions: {
+      sourceType: 'commonjs',
+      globals: {
+        ...globals.node,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
   eslintConfigPrettier,
 )

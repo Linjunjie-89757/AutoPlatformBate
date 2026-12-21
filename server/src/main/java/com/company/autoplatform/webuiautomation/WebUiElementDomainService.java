@@ -34,6 +34,7 @@ public class WebUiElementDomainService {
     private final ApiWorkspaceScopeSupport workspaceScopeSupport;
     private final WebUiLocatorValidationRunner locatorValidationRunner;
     private final WebUiLocatorContextSupport locatorContextSupport;
+    private final WebUiElementResponseMapper responseMapper;
 
     public WebUiElementDomainService(
             WebUiElementMapper elementMapper,
@@ -47,7 +48,8 @@ public class WebUiElementDomainService {
             WorkspaceService workspaceService,
             ApiWorkspaceScopeSupport workspaceScopeSupport,
             WebUiLocatorValidationRunner locatorValidationRunner,
-            WebUiLocatorContextSupport locatorContextSupport
+            WebUiLocatorContextSupport locatorContextSupport,
+            WebUiElementResponseMapper responseMapper
     ) {
         this.elementMapper = elementMapper;
         this.moduleMapper = moduleMapper;
@@ -61,6 +63,7 @@ public class WebUiElementDomainService {
         this.workspaceScopeSupport = workspaceScopeSupport;
         this.locatorValidationRunner = locatorValidationRunner;
         this.locatorContextSupport = locatorContextSupport;
+        this.responseMapper = responseMapper;
     }
 
     public PageResponse<WebUiElementItem> listElements(
@@ -86,7 +89,7 @@ public class WebUiElementDomainService {
                     .map(WebUiElementPageEntity::getId)
                     .toList();
             if (pageIds.isEmpty()) {
-                return PageResponse.of(List.of(), 0, safePageNo(pageNo), safePageSize(pageSize, 0));
+                return PageResponse.of(List.of(), 0, responseMapper.safePageNo(pageNo), responseMapper.safePageSize(pageSize, 0));
             }
             query.in(WebUiElementEntity::getPageId, pageIds);
         }
@@ -120,7 +123,7 @@ public class WebUiElementDomainService {
         if (collectTaskId != null) {
             query.eq(WebUiElementEntity::getCollectTaskId, collectTaskId);
         }
-        int safePageNo = safePageNo(pageNo);
+        int safePageNo = responseMapper.safePageNo(pageNo);
         LambdaQueryWrapper<WebUiElementEntity> orderedQuery = query
                 .orderByAsc(WebUiElementEntity::getPageName)
                 .orderByAsc(WebUiElementEntity::getGroupName)
@@ -129,7 +132,7 @@ public class WebUiElementDomainService {
         Page<WebUiElementEntity> page = elementMapper.selectPage(
                 new Page<>(safePageNo, safePageSize), orderedQuery);
         List<WebUiElementItem> items = page.getRecords().stream()
-                .map(this::toElementItem)
+                .map(responseMapper::toElementItem)
                 .toList();
         return PageResponse.of(items, page.getTotal(), page.getCurrent(), page.getSize());
     }
@@ -160,7 +163,7 @@ public class WebUiElementDomainService {
                 pageSize == null ? 500 : pageSize
         );
         List<WebUiElementQualityIssue> issues = page.items().stream()
-                .flatMap(item -> buildQualityIssues(item).stream())
+                .flatMap(item -> responseMapper.buildQualityIssues(item).stream())
                 .toList();
         int highRiskCount = Math.toIntExact(issues.stream().filter(issue -> "HIGH".equals(issue.level())).count());
         int mediumRiskCount = Math.toIntExact(issues.stream().filter(issue -> "MEDIUM".equals(issue.level())).count());
@@ -168,9 +171,9 @@ public class WebUiElementDomainService {
         return new WebUiElementQualityCheckResult(page.items().size(), highRiskCount, mediumRiskCount, lowRiskCount, issues);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementBatchResult batchUpdateStatus(String workspaceCode, BatchUpdateWebUiElementStatusRequest request) {
-        List<Long> elementIds = normalizeElementIds(request.elementIds());
+        List<Long> elementIds = responseMapper.normalizeElementIds(request.elementIds());
         String status = normalizeStatus(request.status());
         LocalDateTime now = LocalDateTime.now();
         int updatedCount = 0;
@@ -186,9 +189,9 @@ public class WebUiElementDomainService {
         return new WebUiElementBatchResult(elementIds.size(), updatedCount, 0, 0, List.of());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementBatchResult batchMoveElements(String workspaceCode, BatchMoveWebUiElementRequest request) {
-        List<Long> elementIds = normalizeElementIds(request.elementIds());
+        List<Long> elementIds = responseMapper.normalizeElementIds(request.elementIds());
         WebUiElementPageEntity page = requirePage(request.pageId());
         workspaceScopeSupport.validateReadable(page.getWorkspaceId(), workspaceCode, "Current workspace cannot move elements to this web UI element page");
         workspaceService.requireWritableWorkspace(workspaceService.requireWorkspaceById(page.getWorkspaceId()).getWorkspaceCode());
@@ -221,14 +224,14 @@ public class WebUiElementDomainService {
         return new WebUiElementBatchResult(elementIds.size(), updatedCount, 0, 0, List.of());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementBatchResult batchDeleteElements(String workspaceCode, BatchDeleteWebUiElementRequest request) {
-        List<Long> elementIds = normalizeElementIds(request.elementIds());
+        List<Long> elementIds = responseMapper.normalizeElementIds(request.elementIds());
         List<WebUiElementBatchBlockedItem> blockedItems = elementIds.stream()
                 .map(id -> {
                     WebUiElementEntity entity = requireElement(id);
                     workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot delete the web UI element");
-                    int usageCount = countUsage(id);
+                    int usageCount = responseMapper.countUsage(id);
                     if (usageCount <= 0) {
                         return null;
                     }
@@ -251,9 +254,9 @@ public class WebUiElementDomainService {
         return new WebUiElementBatchResult(elementIds.size(), 0, deletedCount, 0, List.of());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementBatchValidateResult batchValidateElements(String workspaceCode, BatchValidateWebUiElementRequest request) {
-        List<Long> elementIds = normalizeElementIds(request.elementIds());
+        List<Long> elementIds = responseMapper.normalizeElementIds(request.elementIds());
         String baseUrl = request.baseUrl().trim();
         String browserType = normalizeBrowserType(request.browserType());
         boolean headless = request.headless() == null || request.headless();
@@ -279,7 +282,7 @@ public class WebUiElementDomainService {
                         .orderByAsc(WebUiElementPageEntity::getSortOrder)
                         .orderByAsc(WebUiElementPageEntity::getId))
                 .stream()
-                .map(this::toPageItem)
+                .map(responseMapper::toPageItem)
                 .toList();
         return PageResponse.of(items, items.size(), 1, items.isEmpty() ? 1 : items.size());
     }
@@ -291,7 +294,7 @@ public class WebUiElementDomainService {
                         .orderByAsc(WebUiElementModuleEntity::getSortOrder)
                         .orderByAsc(WebUiElementModuleEntity::getId))
                 .stream()
-                .map(this::toModuleItem)
+                .map(responseMapper::toModuleItem)
                 .toList();
         return PageResponse.of(items, items.size(), 1, items.isEmpty() ? 1 : items.size());
     }
@@ -306,7 +309,7 @@ public class WebUiElementDomainService {
                         .orderByAsc(WebUiElementGroupEntity::getSortOrder)
                         .orderByAsc(WebUiElementGroupEntity::getId))
                 .stream()
-                .map(this::toGroupItem)
+                .map(responseMapper::toGroupItem)
                 .toList();
         return PageResponse.of(items, items.size(), 1, items.isEmpty() ? 1 : items.size());
     }
@@ -334,7 +337,7 @@ public class WebUiElementDomainService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementPageItem createPage(String headerWorkspaceCode, SaveWebUiElementPageRequest request) {
         WorkspaceEntity workspace = workspaceService.requireWritableWorkspace(
                 workspaceService.resolveTargetWorkspace(headerWorkspaceCode, request.workspaceCode()));
@@ -344,10 +347,10 @@ public class WebUiElementDomainService {
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         pageMapper.insert(entity);
-        return toPageItem(entity);
+        return responseMapper.toPageItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementModuleItem createModule(String headerWorkspaceCode, SaveWebUiElementModuleRequest request) {
         WorkspaceEntity workspace = workspaceService.requireWritableWorkspace(
                 workspaceService.resolveTargetWorkspace(headerWorkspaceCode, request.workspaceCode()));
@@ -357,10 +360,10 @@ public class WebUiElementDomainService {
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         moduleMapper.insert(entity);
-        return toModuleItem(entity);
+        return responseMapper.toModuleItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementPageItem updatePage(Long id, String headerWorkspaceCode, SaveWebUiElementPageRequest request) {
         WebUiElementPageEntity entity = requirePage(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), headerWorkspaceCode, "Current workspace cannot edit the web UI element page");
@@ -373,21 +376,21 @@ public class WebUiElementDomainService {
         entity.setUpdatedAt(LocalDateTime.now());
         pageMapper.updateById(entity);
         refreshElementPageSnapshot(entity);
-        return toPageItem(entity);
+        return responseMapper.toPageItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deletePage(Long id, String workspaceCode) {
         WebUiElementPageEntity entity = requirePage(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot delete the web UI element page");
         workspaceService.requireWritableWorkspace(workspaceService.requireWorkspaceById(entity.getWorkspaceId()).getWorkspaceCode());
-        if (countGroupsByPage(id) > 0 || countElementsByPage(id) > 0) {
+        if (responseMapper.countGroupsByPage(id) > 0 || responseMapper.countElementsByPage(id) > 0) {
             throw new BadRequestException("Element page contains groups or elements and cannot be deleted");
         }
         pageMapper.deleteById(id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementGroupItem createGroup(String headerWorkspaceCode, SaveWebUiElementGroupRequest request) {
         WebUiElementPageEntity page = requirePage(request.pageId());
         workspaceScopeSupport.validateReadable(page.getWorkspaceId(), headerWorkspaceCode, "Current workspace cannot create group under this web UI element page");
@@ -398,10 +401,10 @@ public class WebUiElementDomainService {
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         groupMapper.insert(entity);
-        return toGroupItem(entity);
+        return responseMapper.toGroupItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementGroupItem updateGroup(Long id, String headerWorkspaceCode, SaveWebUiElementGroupRequest request) {
         WebUiElementGroupEntity entity = requireGroup(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), headerWorkspaceCode, "Current workspace cannot edit the web UI element group");
@@ -414,15 +417,15 @@ public class WebUiElementDomainService {
         entity.setUpdatedAt(LocalDateTime.now());
         groupMapper.updateById(entity);
         refreshElementGroupSnapshot(entity);
-        return toGroupItem(entity);
+        return responseMapper.toGroupItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteGroup(Long id, String workspaceCode) {
         WebUiElementGroupEntity entity = requireGroup(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot delete the web UI element group");
         workspaceService.requireWritableWorkspace(workspaceService.requireWorkspaceById(entity.getWorkspaceId()).getWorkspaceCode());
-        if (countElementsByGroup(id) > 0) {
+        if (responseMapper.countElementsByGroup(id) > 0) {
             throw new BadRequestException("Element group contains elements and cannot be deleted");
         }
         groupMapper.deleteById(id);
@@ -431,7 +434,7 @@ public class WebUiElementDomainService {
     public WebUiElementItem getElement(Long id, String workspaceCode) {
         WebUiElementEntity entity = requireElement(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot access the web UI element");
-        return toElementItem(entity);
+        return responseMapper.toElementItem(entity);
     }
 
     public List<WebUiElementReferenceItem> listElementReferences(Long id, String workspaceCode) {
@@ -497,7 +500,7 @@ public class WebUiElementDomainService {
         return java.util.stream.Stream.concat(caseReferences.stream(), templateReferences.stream()).toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementReferenceSyncResult syncElementReferenceLocators(Long id, String workspaceCode) {
         WebUiElementEntity element = requireElement(id);
         workspaceScopeSupport.validateReadable(element.getWorkspaceId(), workspaceCode, "Current workspace cannot sync the web UI element references");
@@ -537,7 +540,7 @@ public class WebUiElementDomainService {
         return new WebUiElementReferenceSyncResult(caseStepCount, templateStepCount, caseStepCount + templateStepCount);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementItem createElement(String headerWorkspaceCode, SaveWebUiElementRequest request) {
         WorkspaceEntity workspace = workspaceService.requireWritableWorkspace(
                 workspaceService.resolveTargetWorkspace(headerWorkspaceCode, request.workspaceCode()));
@@ -547,10 +550,10 @@ public class WebUiElementDomainService {
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         elementMapper.insert(entity);
-        return toElementItem(entity);
+        return responseMapper.toElementItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiElementItem updateElement(Long id, String headerWorkspaceCode, SaveWebUiElementRequest request) {
         WebUiElementEntity entity = requireElement(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), headerWorkspaceCode, "Current workspace cannot edit the web UI element");
@@ -562,22 +565,22 @@ public class WebUiElementDomainService {
         fillElementEntity(entity, workspace.getId(), request);
         entity.setUpdatedAt(LocalDateTime.now());
         elementMapper.updateById(entity);
-        return toElementItem(entity);
+        return responseMapper.toElementItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteElement(Long id, String workspaceCode) {
         WebUiElementEntity entity = requireElement(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot delete the web UI element");
         workspaceService.requireWritableWorkspace(workspaceService.requireWorkspaceById(entity.getWorkspaceId()).getWorkspaceCode());
-        int usageCount = countUsage(id);
+        int usageCount = responseMapper.countUsage(id);
         if (usageCount > 0) {
             throw new BadRequestException("Element is referenced by " + usageCount + " web UI steps and cannot be deleted");
         }
         elementMapper.deleteById(id);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ValidateWebUiLocatorResponse validateElement(Long id, String workspaceCode, ValidateWebUiElementRequest request) {
         WebUiElementEntity entity = requireElement(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot validate the web UI element");
@@ -597,7 +600,7 @@ public class WebUiElementDomainService {
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ValidateWebUiLocatorResponse applyLocalRunnerElementValidationResult(
             Long id,
             String workspaceCode,
@@ -673,7 +676,7 @@ public class WebUiElementDomainService {
         if (request.collectTaskId() != null) {
             entity.setCollectTaskId(request.collectTaskId());
             entity.setCollectSource(blankToNull(request.collectSource()));
-            entity.setCollectConfidence(clampConfidence(request.collectConfidence()));
+            entity.setCollectConfidence(responseMapper.clampConfidence(request.collectConfidence()));
             entity.setCollectValidationStatus(blankToNull(request.collectValidationStatus()));
             entity.setCollectMatchCount(request.collectMatchCount() == null ? null : Math.max(request.collectMatchCount(), 0));
             entity.setCollectValidationMessage(blankToNull(request.collectValidationMessage()));
@@ -793,29 +796,9 @@ public class WebUiElementDomainService {
             moduleMapper.insert(created);
             return created;
         }
-        return ensureDefaultModule(workspaceId);
+        return responseMapper.ensureDefaultModule(workspaceId);
     }
 
-    private WebUiElementModuleEntity ensureDefaultModule(Long workspaceId) {
-        WebUiElementModuleEntity existing = moduleMapper.selectOne(new LambdaQueryWrapper<WebUiElementModuleEntity>()
-                .eq(WebUiElementModuleEntity::getWorkspaceId, workspaceId)
-                .eq(WebUiElementModuleEntity::getModuleName, "默认模块")
-                .last("LIMIT 1"));
-        if (existing != null) {
-            return existing;
-        }
-        WebUiElementModuleEntity created = new WebUiElementModuleEntity();
-        created.setWorkspaceId(workspaceId);
-        created.setModuleName("默认模块");
-        created.setDescription("系统自动创建，用于承载未指定模块的页面对象");
-        created.setSortOrder(0);
-        created.setStatus("ENABLED");
-        LocalDateTime now = LocalDateTime.now();
-        created.setCreatedAt(now);
-        created.setUpdatedAt(now);
-        moduleMapper.insert(created);
-        return created;
-    }
 
     private WebUiElementModuleEntity requireModule(Long id) {
         if (id == null) {
@@ -826,102 +809,6 @@ public class WebUiElementDomainService {
             throw new NotFoundException("Web UI element module not found");
         }
         return entity;
-    }
-
-    private WebUiElementItem toElementItem(WebUiElementEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return new WebUiElementItem(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getPageId(),
-                entity.getGroupId(),
-                entity.getPageName(),
-                entity.getGroupName(),
-                entity.getElementName(),
-                entity.getLocatorType(),
-                entity.getLocatorValue(),
-                locatorContextSupport.framePath(entity.getLocatorContextJson()),
-                locatorContextSupport.shadowPath(entity.getLocatorContextJson()),
-                entity.getDescription(),
-                entity.getStatus(),
-                entity.getLastValidateResult(),
-                entity.getLastValidateAt(),
-                entity.getLastValidateMessage(),
-                entity.getLastMatchCount(),
-                entity.getLastLocalRunnerRunId(),
-                entity.getCollectTaskId(),
-                entity.getCollectSource(),
-                entity.getCollectConfidence(),
-                entity.getCollectValidationStatus(),
-                entity.getCollectMatchCount(),
-                entity.getCollectValidationMessage(),
-                entity.getCollectScreenshotBase64(),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt(),
-                countUsage(entity.getId())
-        );
-    }
-
-    private WebUiElementPageItem toPageItem(WebUiElementPageEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        WebUiElementModuleEntity module = entity.getModuleId() == null ? ensureDefaultModule(entity.getWorkspaceId()) : moduleMapper.selectById(entity.getModuleId());
-        if (entity.getModuleId() == null || module == null) {
-            module = ensureDefaultModule(entity.getWorkspaceId());
-            entity.setModuleId(module.getId());
-            entity.setUpdatedAt(LocalDateTime.now());
-            pageMapper.updateById(entity);
-        }
-        return new WebUiElementPageItem(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                module.getId(),
-                module.getModuleName(),
-                entity.getPageName(),
-                entity.getPagePath(),
-                entity.getDescription(),
-                entity.getSortOrder(),
-                entity.getStatus(),
-                countGroupsByPage(entity.getId()),
-                countElementsByPage(entity.getId()),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt()
-        );
-    }
-
-    private WebUiElementModuleItem toModuleItem(WebUiElementModuleEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return new WebUiElementModuleItem(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getModuleName(),
-                entity.getDescription(),
-                entity.getSortOrder(),
-                entity.getStatus(),
-                countPagesByModule(entity.getId()),
-                countElementsByModule(entity.getId()),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt()
-        );
-    }
-
-    private WebUiElementGroupItem toGroupItem(WebUiElementGroupEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return new WebUiElementGroupItem(
-                entity.getId(),
-                entity.getPageId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getGroupName(),
-                entity.getDescription(),
-                entity.getSortOrder(),
-                entity.getStatus(),
-                countElementsByGroup(entity.getId()),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt()
-        );
     }
 
     private void refreshElementPageSnapshot(WebUiElementPageEntity page) {
@@ -942,161 +829,6 @@ public class WebUiElementDomainService {
                     element.setUpdatedAt(LocalDateTime.now());
                     elementMapper.updateById(element);
                 });
-    }
-
-    private int countUsage(Long elementId) {
-        Long caseStepCount = caseStepMapper.selectCount(new LambdaQueryWrapper<WebUiCaseStepEntity>()
-                .eq(WebUiCaseStepEntity::getElementId, elementId));
-        Long templateStepCount = templateStepMapper.selectCount(new LambdaQueryWrapper<WebUiCaseTemplateStepEntity>()
-                .eq(WebUiCaseTemplateStepEntity::getElementId, elementId));
-        return Math.toIntExact((caseStepCount == null ? 0 : caseStepCount) + (templateStepCount == null ? 0 : templateStepCount));
-    }
-
-    private int countGroupsByPage(Long pageId) {
-        Long count = groupMapper.selectCount(new LambdaQueryWrapper<WebUiElementGroupEntity>()
-                .eq(WebUiElementGroupEntity::getPageId, pageId));
-        return count == null ? 0 : Math.toIntExact(count);
-    }
-
-    private int countPagesByModule(Long moduleId) {
-        Long count = pageMapper.selectCount(new LambdaQueryWrapper<WebUiElementPageEntity>()
-                .eq(WebUiElementPageEntity::getModuleId, moduleId));
-        return count == null ? 0 : Math.toIntExact(count);
-    }
-
-    private int countElementsByModule(Long moduleId) {
-        List<Long> pageIds = pageMapper.selectList(new LambdaQueryWrapper<WebUiElementPageEntity>()
-                        .select(WebUiElementPageEntity::getId)
-                        .eq(WebUiElementPageEntity::getModuleId, moduleId))
-                .stream()
-                .map(WebUiElementPageEntity::getId)
-                .toList();
-        if (pageIds.isEmpty()) {
-            return 0;
-        }
-        Long count = elementMapper.selectCount(new LambdaQueryWrapper<WebUiElementEntity>()
-                .in(WebUiElementEntity::getPageId, pageIds));
-        return count == null ? 0 : Math.toIntExact(count);
-    }
-
-    private int countElementsByPage(Long pageId) {
-        Long count = elementMapper.selectCount(new LambdaQueryWrapper<WebUiElementEntity>()
-                .eq(WebUiElementEntity::getPageId, pageId));
-        return count == null ? 0 : Math.toIntExact(count);
-    }
-
-    private int countElementsByGroup(Long groupId) {
-        Long count = elementMapper.selectCount(new LambdaQueryWrapper<WebUiElementEntity>()
-                .eq(WebUiElementEntity::getGroupId, groupId));
-        return count == null ? 0 : Math.toIntExact(count);
-    }
-
-    private List<Long> normalizeElementIds(List<Long> elementIds) {
-        if (elementIds == null || elementIds.isEmpty()) {
-            throw new BadRequestException("Element ids cannot be empty");
-        }
-        List<Long> normalized = elementIds.stream()
-                .filter(java.util.Objects::nonNull)
-                .distinct()
-                .toList();
-        if (normalized.isEmpty()) {
-            throw new BadRequestException("Element ids cannot be empty");
-        }
-        return normalized;
-    }
-
-    private List<WebUiElementQualityIssue> buildQualityIssues(WebUiElementItem item) {
-        java.util.ArrayList<WebUiElementQualityIssue> issues = new java.util.ArrayList<>();
-        if (blankToNull(item.locatorValue()) == null) {
-            issues.add(toQualityIssue(item, "empty-locator", "HIGH", "定位器为空", "该元素没有可执行的定位值，运行时一定无法定位。"));
-        }
-        if ("FAILED".equals(item.lastValidateResult())) {
-            issues.add(toQualityIssue(item, "validate-failed", "HIGH", "最近验证失败",
-                    blankToNull(item.lastValidateMessage()) == null ? "最近一次验证未找到元素，建议重新确认页面和定位器。" : item.lastValidateMessage()));
-        }
-        if (isBroadLocator(item)) {
-            issues.add(toQualityIssue(item, "broad-locator", "MEDIUM", "定位器过宽", "定位器可能匹配到多个通用组件，建议补充唯一属性、文本或层级约束。"));
-        }
-        if (isValidateTooOld(item.lastValidateAt())) {
-            issues.add(toQualityIssue(item, "validate-old", "MEDIUM", item.lastValidateAt() == null ? "从未验证" : "长时间未验证", "建议在当前环境重新验证一次，避免页面改版后元素失效。"));
-        }
-        if (item.groupId() == null && blankToNull(item.groupName()) == null) {
-            issues.add(toQualityIssue(item, "no-group", "LOW", "未归入分组", "元素没有归入页面分组，元素数量增多后会影响维护效率。"));
-        }
-        if (item.usageCount() == null || item.usageCount() == 0) {
-            issues.add(toQualityIssue(item, "unused", "LOW", "暂无引用", "该元素暂未被用例或模板引用，可确认是否为备用元素或冗余元素。"));
-        }
-        return issues;
-    }
-
-    private WebUiElementQualityIssue toQualityIssue(WebUiElementItem item, String type, String level, String title, String description) {
-        return new WebUiElementQualityIssue(
-                item.id() + "-" + type,
-                level,
-                title,
-                description,
-                item.id(),
-                item.elementName(),
-                item.pageId(),
-                item.groupId(),
-                item.pageName(),
-                item.groupName(),
-                item.locatorType(),
-                item.locatorValue(),
-                item.usageCount(),
-                item.lastValidateResult(),
-                item.lastValidateAt()
-        );
-    }
-
-    private boolean isBroadLocator(WebUiElementItem item) {
-        String locator = blankToNull(item.locatorValue());
-        if (locator == null) {
-            return false;
-        }
-        String normalized = locator.toLowerCase(Locale.ROOT);
-        if ("CSS".equals(item.locatorType())) {
-            return List.of(
-                    "button",
-                    "input",
-                    "select",
-                    "textarea",
-                    "a",
-                    ".el-button",
-                    ".el-input",
-                    ".el-select",
-                    ".el-table",
-                    ".el-dialog",
-                    ".ant-btn",
-                    ".ant-input"
-            ).contains(normalized);
-        }
-        if ("XPATH".equals(item.locatorType())) {
-            return List.of("//button", "//input", "//a", "//*").contains(normalized);
-        }
-        return "TEXT".equals(item.locatorType()) && normalized.length() <= 1;
-    }
-
-    private boolean isValidateTooOld(LocalDateTime validateAt) {
-        if (validateAt == null) {
-            return true;
-        }
-        return Duration.between(validateAt, LocalDateTime.now()).toDays() > 30;
-    }
-
-    private Integer clampConfidence(Integer confidence) {
-        if (confidence == null) {
-            return null;
-        }
-        return Math.max(0, Math.min(100, confidence));
-    }
-
-    private int safePageNo(Integer pageNo) {
-        return pageNo == null || pageNo < 1 ? 1 : pageNo;
-    }
-
-    private int safePageSize(Integer pageSize, int total) {
-        return pageSize == null || pageSize < 1 ? 10 : pageSize;
     }
 
 }

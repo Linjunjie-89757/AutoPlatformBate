@@ -90,7 +90,7 @@ public class WebUiCaseDomainService {
         return toCaseDetail(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCaseDetail createCase(String headerWorkspaceCode, SaveWebUiCaseRequest request) {
         WorkspaceEntity workspace = workspaceService.requireWritableWorkspace(
                 workspaceService.resolveTargetWorkspace(headerWorkspaceCode, request.workspaceCode()));
@@ -104,7 +104,7 @@ public class WebUiCaseDomainService {
         return toCaseDetail(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCaseDetail updateCase(Long id, String headerWorkspaceCode, SaveWebUiCaseRequest request) {
         WebUiCaseEntity entity = requireCase(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), headerWorkspaceCode, "Current workspace cannot edit the web UI case");
@@ -121,7 +121,7 @@ public class WebUiCaseDomainService {
         return toCaseDetail(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteCase(Long id, String workspaceCode) {
         WebUiCaseEntity entity = requireCase(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot delete the web UI case");

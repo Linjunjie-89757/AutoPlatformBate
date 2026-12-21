@@ -86,7 +86,7 @@ public class OperationAuditLogService {
         );
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void record(
             String workspaceCode,
             CurrentUserPrincipal operator,

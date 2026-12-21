@@ -54,7 +54,7 @@ public class PasswordResetService {
         this.resendCooldownSeconds = resendCooldownSeconds;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PasswordResetRequestResponse requestReset(String email) {
         String normalizedEmail = email.trim();
         UserEntity user = userMapper.selectOne(new LambdaQueryWrapper<UserEntity>()
@@ -96,7 +96,7 @@ public class PasswordResetService {
         return response;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void confirmReset(String rawToken, String newPassword) {
         validatePassword(newPassword);
         LocalDateTime now = LocalDateTime.now();

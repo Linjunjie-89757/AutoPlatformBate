@@ -80,7 +80,7 @@ public class WorkspaceRoleDomainService {
         return toRoleItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteRole(String workspaceCode, Long roleId) {
         WorkspaceEntity workspace = workspaceAccessSupport.requireWorkspaceAdmin(workspaceCode);
         WorkspaceRoleEntity role = requireRole(workspace.getId(), roleId);
@@ -105,7 +105,7 @@ public class WorkspaceRoleDomainService {
         return new WorkspaceRolePermissionItem(role.getId(), listPermissionCodes(role.getId()));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceRolePermissionItem updateRolePermissions(
             String workspaceCode,
             Long roleId,

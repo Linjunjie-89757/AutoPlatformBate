@@ -80,7 +80,7 @@ public class BugService {
         return bugResponseAssembler.toDetail(bugDomainService.updateBug(id, headerWorkspaceCode, request));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteBug(Long id, String workspaceCode) {
         BugEntity bug = bugDomainService.getBug(id, workspaceCode);
         bugDomainService.requireWritableBug(bug);

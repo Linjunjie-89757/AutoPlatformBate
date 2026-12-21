@@ -58,6 +58,7 @@ public class LocalRunnerService {
     private final LocalRunnerRegistrationCodeMapper registrationCodeMapper;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final LocalRunnerResponseMapper responseMapper;
 
     @Autowired
     public LocalRunnerService(
@@ -66,7 +67,8 @@ public class LocalRunnerService {
             LocalRunnerTaskLogMapper taskLogMapper,
             LocalRunnerRegistrationCodeMapper registrationCodeMapper,
             ObjectMapper objectMapper,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            LocalRunnerResponseMapper responseMapper
     ) {
         this.nodeMapper = nodeMapper;
         this.taskMapper = taskMapper;
@@ -74,6 +76,7 @@ public class LocalRunnerService {
         this.registrationCodeMapper = registrationCodeMapper;
         this.objectMapper = objectMapper;
         this.eventPublisher = eventPublisher;
+        this.responseMapper = responseMapper;
     }
 
     /** Keeps old unit tests and command-line integrations source-compatible during the migration. */
@@ -84,10 +87,23 @@ public class LocalRunnerService {
             ObjectMapper objectMapper,
             ApplicationEventPublisher eventPublisher
     ) {
-        this(nodeMapper, taskMapper, taskLogMapper, null, objectMapper, eventPublisher);
+        this(nodeMapper, taskMapper, taskLogMapper, null, objectMapper, eventPublisher,
+                new LocalRunnerResponseMapper(taskLogMapper, objectMapper));
     }
 
-    @Transactional
+    public LocalRunnerService(
+            LocalRunnerNodeMapper nodeMapper,
+            LocalRunnerTaskMapper taskMapper,
+            LocalRunnerTaskLogMapper taskLogMapper,
+            LocalRunnerRegistrationCodeMapper registrationCodeMapper,
+            ObjectMapper objectMapper,
+            ApplicationEventPublisher eventPublisher
+    ) {
+        this(nodeMapper, taskMapper, taskLogMapper, registrationCodeMapper, objectMapper, eventPublisher,
+                new LocalRunnerResponseMapper(taskLogMapper, objectMapper));
+    }
+
+    @Transactional(rollbackFor = Exception.class)
     public RunnerRegistrationCodeResponse createRegistrationCode() {
         if (registrationCodeMapper == null) {
             throw new IllegalStateException("Runner registration code storage is unavailable");
@@ -105,7 +121,7 @@ public class LocalRunnerService {
         return new RunnerRegistrationCodeResponse(pairingCode, entity.getExpiresAt(), REGISTRATION_CODE_VALID_SECONDS);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RunnerRegisterResponse register(RunnerRegisterRequest request) {
         LocalDateTime now = LocalDateTime.now();
         String installId = requireText(request.installId(), "installId cannot be blank");
@@ -204,7 +220,7 @@ public class LocalRunnerService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RunnerTaskAckResponse heartbeat(RunnerHealthPayload payload) {
         LocalRunnerNodeEntity entity = requireRunner(payload.runnerId());
         validateRunnerToken(entity, payload.runnerToken());
@@ -214,7 +230,7 @@ public class LocalRunnerService {
         entity.setCapabilitiesJson(writeJson(payload.capabilities() == null ? List.of() : payload.capabilities()));
         entity.setResourceJson(writeJson(payload.resource() == null ? Map.of() : payload.resource()));
         entity.setBrowserJson(writeJson(payload.browser() == null ? Map.of() : payload.browser()));
-        entity.setSessionJson(writeJson(buildHeartbeatSessionSnapshot(payload)));
+        entity.setSessionJson(writeJson(responseMapper.buildHeartbeatSessionSnapshot(payload)));
         entity.setStatus(ONLINE);
         entity.setLastHeartbeatAt(now);
         entity.setUpdatedAt(now);
@@ -222,26 +238,7 @@ public class LocalRunnerService {
         return new RunnerTaskAckResponse(payload.currentRunId(), ONLINE, true, "Heartbeat accepted");
     }
 
-    private Map<String, Object> buildHeartbeatSessionSnapshot(RunnerHealthPayload payload) {
-        Map<String, Object> snapshot = new LinkedHashMap<>();
-        if (payload.session() != null) {
-            snapshot.putAll(payload.session());
-        }
-        String currentTaskId = blankToNull(payload.currentTaskId());
-        if (currentTaskId != null) {
-            snapshot.put("currentTaskId", currentTaskId);
-        }
-        String currentRunId = blankToNull(payload.currentRunId());
-        if (currentRunId != null) {
-            snapshot.put("currentRunId", currentRunId);
-        }
-        if (payload.queueSize() != null) {
-            snapshot.put("queueSize", Math.max(0, payload.queueSize()));
-        }
-        return snapshot;
-    }
-
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PullRunnerTaskResponse pullTask(PullRunnerTaskRequest request) {
         LocalRunnerNodeEntity runner = requireRunner(request.runnerId());
         validateRunnerToken(runner, request.runnerToken());
@@ -278,7 +275,7 @@ public class LocalRunnerService {
         task.setLastReportedAt(now);
         task.setUpdatedAt(now);
         taskMapper.updateById(task);
-        return new PullRunnerTaskResponse(true, now, DEFAULT_POLL_INTERVAL_MS, toEnvelope(task));
+        return new PullRunnerTaskResponse(true, now, DEFAULT_POLL_INTERVAL_MS, responseMapper.toEnvelope(task));
     }
 
     private LocalRunnerTaskEntity selectPullableTask(List<LocalRunnerTaskEntity> candidates, PullRunnerTaskRequest request) {
@@ -370,7 +367,7 @@ public class LocalRunnerService {
         return 4;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RunnerTaskAckResponse reportStatus(String runId, RunnerTaskStatusReport report) {
         LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         validateExecutionToken(task, report.runnerId(), report.executionToken());
@@ -399,7 +396,7 @@ public class LocalRunnerService {
         return new RunnerTaskAckResponse(runId, task.getStatus(), true, "Status accepted");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RunnerTaskAckResponse appendLog(String runId, RunnerTaskLogReport report) {
         LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         validateExecutionToken(task, report.runnerId(), report.executionToken());
@@ -432,7 +429,7 @@ public class LocalRunnerService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RunnerTaskAckResponse reportStepResult(String runId, RunnerStepResultReport report) {
         LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         validateExecutionToken(task, report.runnerId(), report.executionToken());
@@ -462,7 +459,7 @@ public class LocalRunnerService {
         return new RunnerTaskAckResponse(runId, task.getStatus(), true, "Step result accepted");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RunnerTaskAckResponse reportFinalResult(String runId, RunnerFinalResultReport report) {
         LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         validateExecutionToken(task, report.runnerId(), report.executionToken());
@@ -499,7 +496,7 @@ public class LocalRunnerService {
         return new RunnerTaskAckResponse(runId, task.getStatus(), true, "Final result accepted");
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public int markOfflineRunners(Duration offlineThreshold) {
         Duration threshold = offlineThreshold == null || offlineThreshold.isNegative() || offlineThreshold.isZero()
                 ? Duration.ofMinutes(2)
@@ -518,7 +515,7 @@ public class LocalRunnerService {
         return changedTasks;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public int markTimedOutTasks() {
         LocalDateTime now = LocalDateTime.now();
         List<LocalRunnerTaskEntity> tasks = taskMapper.selectList(new LambdaQueryWrapper<LocalRunnerTaskEntity>()
@@ -555,7 +552,7 @@ public class LocalRunnerService {
                 .orderByDesc(LocalRunnerNodeEntity::getLastHeartbeatAt));
         Map<String, List<LocalRunnerTaskEntity>> activeTaskMap = activeTasksByRunner(nodes);
         return (nodes == null ? List.<LocalRunnerNodeEntity>of() : nodes).stream()
-                .map(node -> toRunnerNodeSummary(
+                .map(node -> responseMapper.toRunnerNodeSummary(
                         node,
                         now,
                         threshold,
@@ -608,93 +605,7 @@ public class LocalRunnerService {
         return changed;
     }
 
-    private RunnerNodeSummaryResponse toRunnerNodeSummary(
-            LocalRunnerNodeEntity node,
-            LocalDateTime now,
-            Duration offlineThreshold,
-            List<LocalRunnerTaskEntity> activeTasks,
-            String requestedTaskType,
-            Integer requestedResourceCost
-    ) {
-        Long secondsSinceHeartbeat = node.getLastHeartbeatAt() == null
-                ? null
-                : Math.max(0, Duration.between(node.getLastHeartbeatAt(), now).toSeconds());
-        boolean offline = secondsSinceHeartbeat == null
-                || secondsSinceHeartbeat > offlineThreshold.toSeconds()
-                || "OFFLINE".equalsIgnoreCase(blankToNull(node.getStatus()));
-        List<String> capabilities = readStringList(node.getCapabilitiesJson());
-        String unselectableReason = resolveUnselectableReason(
-                offline,
-                capabilities,
-                readMap(node.getResourceJson()),
-                requestedTaskType,
-                requestedResourceCost
-        );
-        return new RunnerNodeSummaryResponse(
-                node.getRunnerId(),
-                node.getRunnerName(),
-                node.getStatus(),
-                node.getRunnerVersion(),
-                node.getProtocolVersion(),
-                capabilities,
-                readMap(node.getResourceJson()),
-                readMap(node.getBrowserJson()),
-                readMap(node.getSessionJson()),
-                node.getLastHeartbeatAt(),
-                secondsSinceHeartbeat,
-                offline,
-                toActiveTaskSummaries(activeTasks, now),
-                unselectableReason == null,
-                unselectableReason
-        );
-    }
-
-    private String resolveUnselectableReason(
-            boolean offline,
-            List<String> capabilities,
-            Map<String, Object> resource,
-            String requestedTaskType,
-            Integer requestedResourceCost
-    ) {
-        if (offline) {
-            return "Runner is offline";
-        }
-        String taskType = blankToNull(requestedTaskType);
-        if (taskType != null && !isTaskAllowedForCapabilities(taskType, capabilities)) {
-            return "Runner does not support task type: " + taskType;
-        }
-        int resourceCost = defaultResourceCost(requestedResourceCost);
-        if (resourceCost > 0 && resourceCost > resolveAvailableSlots(resource)) {
-            return "Insufficient resource slots";
-        }
-        return null;
-    }
-
-    private List<RunnerActiveTaskSummary> toActiveTaskSummaries(List<LocalRunnerTaskEntity> tasks, LocalDateTime now) {
-        return (tasks == null ? List.<LocalRunnerTaskEntity>of() : tasks).stream()
-                .filter(task -> ASSIGNED.equals(normalizeStatus(task.getStatus(), "")) || RUNNING.equals(normalizeStatus(task.getStatus(), "")))
-                .map(task -> toActiveTaskSummary(task, now))
-                .toList();
-    }
-
-    private RunnerActiveTaskSummary toActiveTaskSummary(LocalRunnerTaskEntity task, LocalDateTime now) {
-        LocalDateTime runningFrom = task.getStartedAt() == null ? task.getAssignedAt() : task.getStartedAt();
-        Long runningSeconds = runningFrom == null ? null : Math.max(0, Duration.between(runningFrom, now).toSeconds());
-        return new RunnerActiveTaskSummary(
-                task.getRunId(),
-                task.getTaskType(),
-                task.getStatus(),
-                task.getCurrentStage(),
-                task.getProgressPercent(),
-                task.getResourceCost(),
-                task.getAssignedAt(),
-                task.getStartedAt(),
-                task.getLastReportedAt(),
-                runningSeconds
-        );
-    }
-
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public LocalRunnerTaskEntity createTask(CreateRunnerTaskCommand command) {
         LocalDateTime now = LocalDateTime.now();
         String requestedRunId = blankToNull(command.runId());
@@ -738,16 +649,16 @@ public class LocalRunnerService {
         return entity;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RunnerTaskDetailResponse createDebugTask(CreateRunnerTaskCommand command) {
-        return toTaskDetail(createTask(command));
+        return responseMapper.toTaskDetail(createTask(command));
     }
 
     public RunnerTaskDetailResponse getTaskDetail(String runId) {
-        return toTaskDetail(requireTask(runId));
+        return responseMapper.toTaskDetail(requireTask(runId));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public RunnerTaskAckResponse cancelTask(String runId) {
         LocalRunnerTaskEntity task = requireTaskForUpdate(runId);
         if (isTerminalTask(task)) {
@@ -761,77 +672,6 @@ public class LocalRunnerService {
                 now
         );
         return new RunnerTaskAckResponse(task.getRunId(), task.getStatus(), true, "Task canceled");
-    }
-
-    public RunnerTaskEnvelope toEnvelope(LocalRunnerTaskEntity task) {
-        return new RunnerTaskEnvelope(
-                task.getRunId(),
-                task.getTaskType(),
-                task.getExecutionLocation(),
-                task.getExecutionToken(),
-                task.getRunnerId(),
-                task.getWorkspaceCode(),
-                task.getUserId(),
-                task.getProtocolVersion(),
-                task.getPriority(),
-                task.getResourceCost(),
-                task.getCreatedAt(),
-                task.getDeadlineAt(),
-                readMap(task.getTimeoutPolicyJson()),
-                readMap(task.getEnvironmentSnapshotJson()),
-                readMap(task.getVariableSnapshotJson()),
-                readMap(task.getScriptSnapshotJson()),
-                readListMap(task.getArtifactRefsJson()),
-                readListMap(task.getMaskingRulesJson()),
-                readMap(task.getScreenshotPolicyJson()),
-                readMap(task.getPayloadJson())
-        );
-    }
-
-    private RunnerTaskDetailResponse toTaskDetail(LocalRunnerTaskEntity task) {
-        return new RunnerTaskDetailResponse(
-                task.getRunId(),
-                task.getTaskType(),
-                task.getRunnerId(),
-                task.getStatus(),
-                task.getCurrentStage(),
-                new Progress(
-                        task.getProgressCurrent(),
-                        task.getProgressTotal(),
-                        task.getProgressPercent()
-                ),
-                task.getStatusMessage(),
-                task.getErrorMessage(),
-                task.getAssignedAt(),
-                task.getStartedAt(),
-                task.getCompletedAt(),
-                task.getLastReportedAt(),
-                toEnvelope(task),
-                readMap(task.getResultJson()),
-                recentTaskLogs(task.getRunId())
-        );
-    }
-
-    private List<RunnerTaskLogEntry> recentTaskLogs(String runId) {
-        List<LocalRunnerTaskLogEntity> logs = taskLogMapper.selectList(new LambdaQueryWrapper<LocalRunnerTaskLogEntity>()
-                .eq(LocalRunnerTaskLogEntity::getRunId, runId)
-                .orderByAsc(LocalRunnerTaskLogEntity::getSequenceNo)
-                .orderByAsc(LocalRunnerTaskLogEntity::getLoggedAt)
-                .last("LIMIT " + TASK_DETAIL_LOG_LIMIT));
-        return (logs == null ? List.<LocalRunnerTaskLogEntity>of() : logs).stream()
-                .map(this::toTaskLogEntry)
-                .toList();
-    }
-
-    private RunnerTaskLogEntry toTaskLogEntry(LocalRunnerTaskLogEntity log) {
-        return new RunnerTaskLogEntry(
-                log.getSequenceNo(),
-                blankToDefault(log.getLevel(), "INFO"),
-                blankToNull(log.getMessage()),
-                blankToNull(log.getStepId()),
-                readMap(log.getDataJson()),
-                log.getLoggedAt()
-        );
     }
 
     private void completeTaskWithForcedTerminalStatus(
@@ -857,62 +697,8 @@ public class LocalRunnerService {
                 readMap(task.getPayloadJson()),
                 readMap(task.getEnvironmentSnapshotJson()),
                 readMap(task.getVariableSnapshotJson()),
-                buildForcedTerminalResult(task, errorMessage, now)
+                responseMapper.buildForcedTerminalResult(task, errorMessage, now)
         ));
-    }
-
-    private Map<String, Object> buildForcedTerminalResult(
-            LocalRunnerTaskEntity task,
-            String errorMessage,
-            LocalDateTime now
-    ) {
-        Map<String, Object> stepResult = new LinkedHashMap<>();
-        stepResult.put("stepId", "local-runner-terminal");
-        stepResult.put("stepName", "Local Runner terminal state");
-        stepResult.put("status", "FAILED");
-        stepResult.put("durationMs", 0);
-        stepResult.put("errorMessage", errorMessage);
-        stepResult.put("request", Map.of());
-        stepResult.put("response", Map.of());
-        stepResult.put("assertions", List.of());
-        stepResult.put("extractedVariables", Map.of());
-        stepResult.put("scriptResults", Map.of());
-        stepResult.put("extra", Map.of("sortOrder", 1));
-
-        Map<String, Object> reportData = new LinkedHashMap<>();
-        reportData.put("request", Map.of());
-        reportData.put("response", Map.of());
-        reportData.put("assertions", List.of());
-        reportData.put("extractedVariables", Map.of());
-        reportData.put("scriptResults", Map.of());
-        reportData.put("stepResults", List.of(stepResult));
-        reportData.put("itemSnapshots", List.of());
-
-        Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("totalSteps", 1);
-        summary.put("passedSteps", 0);
-        summary.put("failedSteps", 1);
-        summary.put("skippedSteps", 0);
-        summary.put("errorMessage", errorMessage);
-        summary.put("forcedByPlatform", true);
-
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("summary", summary);
-        result.put("durationMs", forcedDurationMs(task, now));
-        result.put("errorMessage", errorMessage);
-        result.put("reportData", reportData);
-        return result;
-    }
-
-    private long forcedDurationMs(LocalRunnerTaskEntity task, LocalDateTime now) {
-        LocalDateTime startedAt = task.getStartedAt();
-        if (startedAt == null) {
-            startedAt = task.getAssignedAt();
-        }
-        if (startedAt == null) {
-            startedAt = task.getCreatedAt();
-        }
-        return startedAt == null ? 0L : Math.max(0L, Duration.between(startedAt, now).toMillis());
     }
 
     private LocalRunnerNodeEntity requireRunner(String runnerId) {

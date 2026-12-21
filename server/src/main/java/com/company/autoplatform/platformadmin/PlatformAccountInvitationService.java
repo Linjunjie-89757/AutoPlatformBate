@@ -62,7 +62,7 @@ public class PlatformAccountInvitationService {
         this.validHours = validHours;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformAccountInvitationItem createInvitation(CreatePlatformAccountInvitationRequest request) {
         requireSuperAdmin();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
@@ -163,7 +163,7 @@ public class PlatformAccountInvitationService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformAccountInvitationItem resendInvitation(Long invitationId) {
         requireSuperAdmin();
         PlatformAccountInvitationEntity invitation = invitationMapper.selectById(invitationId);
@@ -180,7 +180,7 @@ public class PlatformAccountInvitationService {
                 user.getDisplayName(), user.getEmail(), null, user.getRoleCode()));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformAccountInvitationItem revokeInvitation(Long invitationId) {
         requireSuperAdmin();
         PlatformAccountInvitationEntity invitation = invitationMapper.selectById(invitationId);
@@ -209,7 +209,7 @@ public class PlatformAccountInvitationService {
         return new AccountActivationInfo(user.getEmail(), user.getDisplayName(), invitation.getExpiresAt());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void activate(String rawToken, String password) {
         validatePassword(password);
         PlatformAccountInvitationEntity invitation = requireValidInvitation(rawToken);

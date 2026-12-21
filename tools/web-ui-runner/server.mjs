@@ -23,7 +23,6 @@ const RUNNER_OVERLAY_BINDING_NAME = '__autoWebRunnerOverlayControl';
 const RECORDER_MAX_EVENTS = 300;
 const RECORDER_DUPLICATE_CLICK_WINDOW_MS = 500;
 const RECORDER_DUPLICATE_HOVER_WINDOW_MS = 500;
-const RECORDED_UPLOAD_ARTIFACT_MAX_SIZE_BYTES = 2 * 1024 * 1024;
 const DOWNLOAD_ARCHIVE_MAX_SIZE_BYTES = 1024 * 1024;
 const runtimeConfig = resolveRunnerRuntimeConfig({
   env: process.env,
@@ -33,7 +32,6 @@ const runtimeConfig = resolveRunnerRuntimeConfig({
 });
 const HOST = runtimeConfig.host;
 const RUNNER_VERSION = runtimeConfig.runnerVersion;
-const DATA_DIR = runtimeConfig.dataDir;
 const AUTH_DIR = runtimeConfig.authDir;
 
 let browser;
@@ -47,7 +45,6 @@ let activeRecorder;
 let lastStoppedRecorder;
 let recorderBindingContext;
 let recorderScriptContext;
-let recorderNavigationPage;
 let overlayBindingContext;
 let overlayScriptContext;
 let pageTrackingContext;
@@ -1174,7 +1171,7 @@ async function inferRecordedTargetShadowPath(frame, target) {
   if (!locatorType || !locatorValue) {
     return [];
   }
-  const candidates = await frame.evaluate(({ locatorType: type, locatorValue: value, text, testId }) => {
+  const candidates = await frame.evaluate(({ locatorType: type, locatorValue: value }) => {
     const matches = [];
 
     walkRoot(document);
@@ -3300,6 +3297,23 @@ function installBrowserRecorderScript() {
     return '';
   }
 
+  function buildShadowHostSelector(element, root) {
+    const tag = element.tagName.toLowerCase();
+    if (element.id) {
+      return `${tag}#${cssEscape(element.id)}`;
+    }
+    const testIdValue = element.getAttribute('data-testid') || element.getAttribute('data-test');
+    if (testIdValue) {
+      return `${tag}[data-testid="${escapeLocatorName(testIdValue)}"]`;
+    }
+    const name = element.getAttribute('name');
+    if (name) {
+      return `${tag}[name="${escapeLocatorName(name)}"]`;
+    }
+    const sameTagCount = root.querySelectorAll(tag).length;
+    return sameTagCount === 1 ? tag : buildCssPath(element);
+  }
+
   function buildCssPath(element) {
     const parts = [];
     let current = element;
@@ -4261,7 +4275,7 @@ async function fetchPlatformJson(poller, path, body) {
     body: JSON.stringify(body || {}),
   });
   const text = await response.text();
-  let payload = null;
+  let payload;
   try {
     payload = text ? JSON.parse(text) : null;
   } catch {
@@ -4395,14 +4409,6 @@ function sendJson(response, statusCode, payload) {
     'Content-Type': 'application/json; charset=utf-8',
   });
   response.end(JSON.stringify(payload));
-}
-
-function requireString(value, fieldName) {
-  const normalized = optionalString(value);
-  if (!normalized) {
-    throw new Error(`${fieldName} is required`);
-  }
-  return normalized;
 }
 
 function hasUsablePage() {

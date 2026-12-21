@@ -88,7 +88,7 @@ public class WorkspaceJoinService {
         return application == null ? null : toApplicationItem(application);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceJoinApplicationItem createApplication(String workspaceCode) {
         WorkspaceEntity workspace = workspaceDomainService.requireWorkspace(workspaceCode);
         Long userId = CurrentUserContext.get();
@@ -117,7 +117,7 @@ public class WorkspaceJoinService {
         return toApplicationItem(application);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void cancelApplication(Long applicationId) {
         WorkspaceJoinApplicationEntity application = requireApplication(applicationId);
         if (!CurrentUserContext.get().equals(application.getApplicantUserId())) {
@@ -141,7 +141,7 @@ public class WorkspaceJoinService {
         return applicationMapper.selectList(query).stream().map(this::toApplicationItem).toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceJoinApplicationItem approveApplication(String workspaceCode, Long applicationId) {
         WorkspaceEntity workspace = workspaceAccessSupport.requireWorkspaceAdmin(workspaceCode);
         WorkspaceJoinApplicationEntity application = requireWorkspaceApplication(workspace, applicationId);
@@ -151,12 +151,12 @@ public class WorkspaceJoinService {
         return toApplicationItem(application);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceJoinApplicationItem rejectApplication(String workspaceCode, Long applicationId) {
         return rejectApplication(workspaceCode, applicationId, null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceJoinApplicationItem rejectApplication(
             String workspaceCode,
             Long applicationId,
@@ -170,7 +170,7 @@ public class WorkspaceJoinService {
         return toApplicationItem(application);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceInvitationItem createInvitation(
             String workspaceCode,
             CreateWorkspaceInvitationRequest request
@@ -202,7 +202,7 @@ public class WorkspaceJoinService {
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceItem joinByInvitation(JoinWorkspaceByInvitationRequest request) {
         String normalizedCode = normalizeInvitationCode(request.invitationCode());
         WorkspaceInvitationEntity invitation = invitationMapper.selectOne(

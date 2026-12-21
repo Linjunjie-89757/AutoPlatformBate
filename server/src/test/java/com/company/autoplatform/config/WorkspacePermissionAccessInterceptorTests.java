@@ -7,8 +7,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.List;
+
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class WorkspacePermissionAccessInterceptorTests {
 
@@ -28,7 +32,10 @@ class WorkspacePermissionAccessInterceptorTests {
             "POST, /api/test-management/versions/1/transition, test_management.release",
             "GET, /api/test-management/plans/1/report/pdf, test_management.export",
             "GET, /api/test-management/versions/1/report/pdf, test_management.export",
-            "DELETE, /api/test-management/plans/1/cases/2, test_management.edit"
+            "DELETE, /api/test-management/plans/1/cases/2, test_management.edit",
+            "HEAD, /api/cases, cases.view",
+            "GET, /api/reports/1/export, reports.export",
+            "POST, /api/report-shares/1/regenerate, reports.share"
     })
     void mapsTestManagementRoutesToExpectedPermission(String method, String uri, String expectedPermission) {
         WorkspaceAccessSupport workspaceAccessSupport = mock(WorkspaceAccessSupport.class);
@@ -39,5 +46,44 @@ class WorkspacePermissionAccessInterceptorTests {
         interceptor.preHandle(request, new MockHttpServletResponse(), new Object());
 
         verify(workspaceAccessSupport).requirePermission("risk-ops", expectedPermission);
+    }
+
+    @org.junit.jupiter.api.Test
+    void allWorkspaceTasksReadRequiresPermissionOnEveryReadableWorkspace() {
+        WorkspaceAccessSupport workspaceAccessSupport = mock(WorkspaceAccessSupport.class);
+        when(workspaceAccessSupport.listReadableWorkspaceCodes()).thenReturn(List.of("ws-a", "ws-b"));
+        WorkspacePermissionAccessInterceptor interceptor = new WorkspacePermissionAccessInterceptor(workspaceAccessSupport);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/tasks");
+        request.addHeader(WorkspaceScope.HEADER, "ALL");
+
+        interceptor.preHandle(request, new MockHttpServletResponse(), new Object());
+
+        verify(workspaceAccessSupport).requirePermission("ws-a", "tasks.view");
+        verify(workspaceAccessSupport).requirePermission("ws-b", "tasks.view");
+        verify(workspaceAccessSupport, never()).requirePlatformAdmin();
+    }
+
+    @org.junit.jupiter.api.Test
+    void allWorkspaceTasksWriteRequiresPlatformAdmin() {
+        WorkspaceAccessSupport workspaceAccessSupport = mock(WorkspaceAccessSupport.class);
+        WorkspacePermissionAccessInterceptor interceptor = new WorkspacePermissionAccessInterceptor(workspaceAccessSupport);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/tasks/1/transition");
+        request.addHeader(WorkspaceScope.HEADER, "ALL");
+
+        interceptor.preHandle(request, new MockHttpServletResponse(), new Object());
+
+        verify(workspaceAccessSupport).requirePlatformAdmin();
+    }
+
+    @org.junit.jupiter.api.Test
+    void allWorkspaceOtherReadsRequirePlatformAdmin() {
+        WorkspaceAccessSupport workspaceAccessSupport = mock(WorkspaceAccessSupport.class);
+        WorkspacePermissionAccessInterceptor interceptor = new WorkspacePermissionAccessInterceptor(workspaceAccessSupport);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/cases");
+        request.addHeader(WorkspaceScope.HEADER, "ALL");
+
+        interceptor.preHandle(request, new MockHttpServletResponse(), new Object());
+
+        verify(workspaceAccessSupport).requirePlatformAdmin();
     }
 }

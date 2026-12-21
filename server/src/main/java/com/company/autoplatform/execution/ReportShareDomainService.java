@@ -1,5 +1,6 @@
 package com.company.autoplatform.execution;
 
+import com.company.autoplatform.common.ShareTokenSupport;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.company.autoplatform.auth.CurrentUserContext;
@@ -35,7 +36,6 @@ public class ReportShareDomainService {
     private final ExecutionReportAttachmentSupport reportAttachmentSupport;
     private final ReportAttachmentStorageService reportAttachmentStorageService;
     private final WorkspaceService workspaceService;
-    private final SecureRandom secureRandom = new SecureRandom();
 
     public ReportShareDomainService(
             ReportShareMapper reportShareMapper,
@@ -55,17 +55,17 @@ public class ReportShareDomainService {
         this.workspaceService = workspaceService;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ReportShareCreatedResponse createShare(Long reportId, String workspaceCode, CreateReportShareRequest request) {
         ReportEntity report = requireWritableReport(reportId, workspaceCode);
-        String rawToken = generateRawToken();
+        String rawToken = ShareTokenSupport.generateRawToken("report_share_");
         LocalDateTime now = LocalDateTime.now();
         ReportShareEntity entity = new ReportShareEntity();
         entity.setWorkspaceId(report.getWorkspaceId());
         entity.setReportId(report.getId());
-        entity.setTokenHash(sha256(rawToken));
+        entity.setTokenHash(ShareTokenSupport.sha256(rawToken));
         entity.setStatus(1);
-        entity.setExpiresAt(resolveExpiresAt(request == null ? null : request.expiresInDays(), now));
+        entity.setExpiresAt(ShareTokenSupport.resolveExpiresAt(request == null ? null : request.expiresInDays(), now));
         entity.setCreatedBy(CurrentUserContext.require().displayName());
         entity.setAccessCount(0);
         entity.setCreatedAt(now);
@@ -125,7 +125,7 @@ public class ReportShareDomainService {
         return PageResponse.of(items, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ReportShareSummaryResponse revokeShare(Long shareId, String workspaceCode) {
         ReportShareEntity share = requireWritableShare(shareId, workspaceCode);
         share.setStatus(0);
@@ -134,11 +134,11 @@ public class ReportShareDomainService {
         return toSummary(share);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ReportShareCreatedResponse regenerateShare(Long shareId, String workspaceCode) {
         ReportShareEntity share = requireWritableShare(shareId, workspaceCode);
-        String rawToken = generateRawToken();
-        share.setTokenHash(sha256(rawToken));
+        String rawToken = ShareTokenSupport.generateRawToken("report_share_");
+        share.setTokenHash(ShareTokenSupport.sha256(rawToken));
         share.setStatus(1);
         share.setAccessCount(0);
         share.setLastAccessedAt(null);
@@ -147,7 +147,7 @@ public class ReportShareDomainService {
         return toCreated(share, rawToken);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public SharedReportResponse getSharedReport(String rawToken) {
         ReportShareEntity share = requireActiveShare(rawToken);
         LocalDateTime now = LocalDateTime.now();
@@ -218,7 +218,7 @@ public class ReportShareDomainService {
             throw new NotFoundException("Report share not found");
         }
         ReportShareEntity share = reportShareMapper.selectOne(new LambdaQueryWrapper<ReportShareEntity>()
-                .eq(ReportShareEntity::getTokenHash, sha256(rawToken.trim()))
+                .eq(ReportShareEntity::getTokenHash, ShareTokenSupport.sha256(rawToken.trim()))
                 .last("limit 1"));
         LocalDateTime now = LocalDateTime.now();
         if (share == null || share.getStatus() == null || share.getStatus() != 1
@@ -290,28 +290,6 @@ public class ReportShareDomainService {
         );
     }
 
-    private LocalDateTime resolveExpiresAt(Integer expiresInDays, LocalDateTime now) {
-        if (expiresInDays == null) {
-            return now.plusDays(7);
-        }
-        if (expiresInDays <= 0) {
-            return null;
-        }
-        return now.plusDays(Math.min(expiresInDays, 365));
-    }
 
-    private String generateRawToken() {
-        byte[] bytes = new byte[32];
-        secureRandom.nextBytes(bytes);
-        return "report_share_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
 
-    private String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is not available", exception);
-        }
-    }
 }

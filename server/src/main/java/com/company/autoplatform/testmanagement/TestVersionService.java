@@ -203,7 +203,7 @@ public class TestVersionService {
         return items;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestVersionResponse create(String workspaceCode, CreateTestVersionRequest request) {
         WorkspaceEntity workspace = workspaceSupport.requireWritableWorkspace(workspaceCode);
         validateDates(request.startDate(), request.testDate(), request.releaseDate());
@@ -245,7 +245,7 @@ public class TestVersionService {
         return get(entity.getId(), workspace.getWorkspaceCode());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestVersionResponse update(Long id, String workspaceCode, UpdateTestVersionRequest request) {
         TestVersionEntity entity = requireWritable(id, workspaceCode);
         requireEditable(entity);
@@ -279,7 +279,7 @@ public class TestVersionService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestVersionResponse transition(Long id, String workspaceCode, TransitionTestVersionRequest request) {
         TestVersionEntity entity = requireWritable(id, workspaceCode);
         requireExpectedVersion(entity.getLockVersion(), request.expectedVersion());

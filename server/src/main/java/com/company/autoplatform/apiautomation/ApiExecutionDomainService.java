@@ -12,6 +12,7 @@ import com.company.autoplatform.runner.LocalRunnerModels.RunnerTaskDetailRespons
 import com.company.autoplatform.runner.LocalRunnerService;
 import com.company.autoplatform.workspace.WorkspaceEntity;
 import com.company.autoplatform.workspace.WorkspaceService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -44,6 +45,30 @@ public class ApiExecutionDomainService {
     private final WorkspaceService workspaceService;
     private final ApiWorkspaceScopeSupport workspaceScopeSupport;
     private final LocalRunnerService localRunnerService;
+    private final ApiLocalRunnerPayloadBuilder payloadBuilder;
+
+    @Autowired
+    public ApiExecutionDomainService(
+            ApiExecutionEngineSupport executionEngine,
+            ApiDefinitionCaseMapper caseMapper,
+            ApiScenarioRunHistoryMapper scenarioRunHistoryMapper,
+            ApiDataFileDomainService dataFileDomainService,
+            ApiScenarioTestDatasetDomainService scenarioTestDatasetDomainService,
+            WorkspaceService workspaceService,
+            ApiWorkspaceScopeSupport workspaceScopeSupport,
+            LocalRunnerService localRunnerService,
+            ApiLocalRunnerPayloadBuilder payloadBuilder
+    ) {
+        this.executionEngine = executionEngine;
+        this.caseMapper = caseMapper;
+        this.scenarioRunHistoryMapper = scenarioRunHistoryMapper;
+        this.dataFileDomainService = dataFileDomainService;
+        this.scenarioTestDatasetDomainService = scenarioTestDatasetDomainService;
+        this.workspaceService = workspaceService;
+        this.workspaceScopeSupport = workspaceScopeSupport;
+        this.localRunnerService = localRunnerService;
+        this.payloadBuilder = payloadBuilder;
+    }
 
     public ApiExecutionDomainService(
             ApiExecutionEngineSupport executionEngine,
@@ -55,14 +80,9 @@ public class ApiExecutionDomainService {
             ApiWorkspaceScopeSupport workspaceScopeSupport,
             LocalRunnerService localRunnerService
     ) {
-        this.executionEngine = executionEngine;
-        this.caseMapper = caseMapper;
-        this.scenarioRunHistoryMapper = scenarioRunHistoryMapper;
-        this.dataFileDomainService = dataFileDomainService;
-        this.scenarioTestDatasetDomainService = scenarioTestDatasetDomainService;
-        this.workspaceService = workspaceService;
-        this.workspaceScopeSupport = workspaceScopeSupport;
-        this.localRunnerService = localRunnerService;
+        this(executionEngine, caseMapper, scenarioRunHistoryMapper, dataFileDomainService,
+                scenarioTestDatasetDomainService, workspaceService, workspaceScopeSupport, localRunnerService,
+                new ApiLocalRunnerPayloadBuilder(caseMapper));
     }
 
     public ApiRunResponse debugRunDefinition(Long id, String workspaceCode, ApiRunRequest request) {
@@ -96,7 +116,7 @@ public class ApiExecutionDomainService {
         WorkspaceEntity workspace = workspaceService.requireWorkspaceById(apiCase.getWorkspaceId());
         workspaceService.requireWritableWorkspace(workspace.getWorkspaceCode());
 
-        if (isLocalRunnerRun(request.runOn())) {
+        if (payloadBuilder.isLocalRunnerRun(request.runOn())) {
             return createLocalRunnerCaseRun(apiCase, workspace, request);
         }
 
@@ -134,7 +154,7 @@ public class ApiExecutionDomainService {
                 apiCase.getWorkspaceId(), request
         );
         ApiLocalRunnerPayloadSupport.ArtifactCollector artifactCollector = ApiLocalRunnerPayloadSupport.artifactCollector();
-        Map<String, Object> payload = buildApiLocalRunnerCasePayload(apiCase, artifactCollector);
+        Map<String, Object> payload = payloadBuilder.buildApiLocalRunnerCasePayload(apiCase, artifactCollector);
 
         RunnerTaskDetailResponse task = localRunnerService.createDebugTask(new CreateRunnerTaskCommand(
                 apiCase.getWorkspaceId(),
@@ -148,9 +168,9 @@ public class ApiExecutionDomainService {
                 "MANUAL",
                 1,
                 null,
-                buildApiLocalRunnerCaseTimeoutPolicy(context.environment()),
-                buildApiLocalRunnerEnvironmentSnapshot(request.environmentId(), context.environment()),
-                buildApiLocalRunnerVariableSnapshot(request.variableSetId(), context.variables()),
+                payloadBuilder.buildApiLocalRunnerCaseTimeoutPolicy(context.environment()),
+                payloadBuilder.buildApiLocalRunnerEnvironmentSnapshot(request.environmentId(), context.environment()),
+                payloadBuilder.buildApiLocalRunnerVariableSnapshot(request.variableSetId(), context.variables()),
                 Map.of(),
                 artifactCollector.artifactRefs(),
                 ApiLocalRunnerPayloadSupport.defaultMaskingRules(),
@@ -342,7 +362,7 @@ public class ApiExecutionDomainService {
         WorkspaceEntity workspace = workspaceService.requireWorkspaceById(scenario.getWorkspaceId());
         workspaceService.requireWritableWorkspace(workspace.getWorkspaceCode());
 
-        if (isLocalRunnerRun(request.runOn())) {
+        if (payloadBuilder.isLocalRunnerRun(request.runOn())) {
             return createLocalRunnerScenarioRun(scenario, workspace, request);
         }
 
@@ -367,7 +387,7 @@ public class ApiExecutionDomainService {
         WorkspaceEntity workspace = workspaceService.requireWorkspaceById(scenario.getWorkspaceId());
         workspaceService.requireWritableWorkspace(workspace.getWorkspaceCode());
 
-        if (isLocalRunnerRun(request.runOn())) {
+        if (payloadBuilder.isLocalRunnerRun(request.runOn())) {
             return createLocalRunnerScenarioRun(scenario, workspace, request);
         }
 
@@ -421,7 +441,7 @@ public class ApiExecutionDomainService {
     ) {
         List<ScenarioRunPlan> plans = new ArrayList<>();
         int sequence = 1;
-        int loopCount = normalizeScenarioLoopCount(request.loopCount());
+        int loopCount = payloadBuilder.normalizeScenarioLoopCount(request.loopCount());
         for (int loopIndex = 1; loopIndex <= loopCount; loopIndex++) {
             for (ApiScenarioTestDatasetDomainService.ApiScenarioDatasetRuntimeRow row : rows) {
                 plans.add(new ScenarioRunPlan(sequence++, loopIndex, row, null));
@@ -436,7 +456,7 @@ public class ApiExecutionDomainService {
     ) {
         List<ScenarioRunPlan> plans = new ArrayList<>();
         int sequence = 1;
-        int loopCount = normalizeScenarioLoopCount(request.loopCount());
+        int loopCount = payloadBuilder.normalizeScenarioLoopCount(request.loopCount());
         for (int loopIndex = 1; loopIndex <= loopCount; loopIndex++) {
             for (ApiDataFileDomainService.ApiDataFileRuntimeRow row : rows) {
                 plans.add(new ScenarioRunPlan(sequence++, loopIndex, null, row));
@@ -454,7 +474,7 @@ public class ApiExecutionDomainService {
         if (plans.isEmpty()) {
             throw new BadRequestException("Scenario has no run units");
         }
-        int threadCount = Math.min(normalizeScenarioThreadCount(request.threadCount()), plans.size());
+        int threadCount = Math.min(payloadBuilder.normalizeScenarioThreadCount(request.threadCount()), plans.size());
         List<ScenarioRunPlanResult> results = threadCount <= 1
                 ? runScenarioPlansSerial(scenario, request, plans)
                 : runScenarioPlansInBatches(scenario, request, plans, threadCount);
@@ -590,7 +610,7 @@ public class ApiExecutionDomainService {
         );
 
         ApiLocalRunnerPayloadSupport.ArtifactCollector artifactCollector = ApiLocalRunnerPayloadSupport.artifactCollector();
-        Map<String, Object> payload = buildApiLocalRunnerScenarioPayload(scenario, request, artifactCollector);
+        Map<String, Object> payload = payloadBuilder.buildApiLocalRunnerScenarioPayload(scenario, request, artifactCollector);
 
         RunnerTaskDetailResponse task = localRunnerService.createDebugTask(new CreateRunnerTaskCommand(
                 scenario.getWorkspaceId(),
@@ -604,9 +624,9 @@ public class ApiExecutionDomainService {
                 "MANUAL",
                 1,
                 null,
-                buildApiLocalRunnerTimeoutPolicy(scenario),
-                buildApiLocalRunnerEnvironmentSnapshot(environmentId, context.environment()),
-                buildApiLocalRunnerVariableSnapshot(variableSetId, context.variables()),
+                payloadBuilder.buildApiLocalRunnerTimeoutPolicy(scenario),
+                payloadBuilder.buildApiLocalRunnerEnvironmentSnapshot(environmentId, context.environment()),
+                payloadBuilder.buildApiLocalRunnerVariableSnapshot(variableSetId, context.variables()),
                 Map.of(),
                 artifactCollector.artifactRefs(),
                 ApiLocalRunnerPayloadSupport.defaultMaskingRules(),
@@ -675,115 +695,8 @@ public class ApiExecutionDomainService {
         );
     }
 
-    private Map<String, Object> buildApiLocalRunnerTimeoutPolicy(ApiScenarioEntity scenario) {
-        Map<String, Object> values = new LinkedHashMap<>();
-        values.put("taskTimeoutMs", scenario.getGlobalTimeoutMs() == null || scenario.getGlobalTimeoutMs() <= 0 ? 300000 : scenario.getGlobalTimeoutMs());
-        values.put("requestTimeoutMs", 30000);
-        values.put("scriptTimeoutMs", 1000);
-        values.put("stepFailureRetryCount", scenario.getStepFailureRetryCount() == null ? 0 : scenario.getStepFailureRetryCount());
-        values.put("defaultStepWaitMs", scenario.getDefaultStepWaitMs() == null ? 0 : scenario.getDefaultStepWaitMs());
-        return values;
-    }
-
-    private Map<String, Object> buildApiLocalRunnerCaseTimeoutPolicy(ApiExecutionRuntimeModels.ResolvedEnvironment environment) {
-        Map<String, Object> values = new LinkedHashMap<>();
-        values.put("taskTimeoutMs", 300000);
-        values.put("requestTimeoutMs", environment == null || environment.timeoutMs() == null ? 30000 : environment.timeoutMs());
-        values.put("scriptTimeoutMs", 1000);
-        values.put("stepFailureRetryCount", 0);
-        values.put("defaultStepWaitMs", 0);
-        return values;
-    }
-
-    private Map<String, Object> buildApiLocalRunnerEnvironmentSnapshot(
-            Long environmentId,
-            ApiExecutionRuntimeModels.ResolvedEnvironment environment
-    ) {
-        Map<String, Object> values = new LinkedHashMap<>();
-        values.put("environmentId", environmentId);
-        values.put("baseUrl", environment == null ? null : environment.baseUrl());
-        values.put("timeoutMs", environment == null ? null : environment.timeoutMs());
-        values.put("defaultServiceKey", environment == null ? null : environment.defaultServiceKey());
-        values.put("services", environment == null ? List.of() : environment.services());
-        values.put("mockApplicationId", environment == null ? null : environment.mockApplicationId());
-        values.put("mockApplicationCode", environment == null ? null : environment.mockApplicationCode());
-        values.put("mockBaseUrl", environment == null ? null : environment.mockBaseUrl());
-        values.put("mockReleaseId", environment == null ? null : environment.mockReleaseId());
-        values.put("mockReleaseVersion", environment == null ? null : environment.mockReleaseVersion());
-        values.put("mockExecutionToken", environment == null ? null : environment.mockExecutionToken());
-        return values;
-    }
-
-    private Map<String, Object> buildApiLocalRunnerVariableSnapshot(Long variableSetId, Map<String, String> variables) {
-        Map<String, Object> values = new LinkedHashMap<>();
-        values.put("variableSetId", variableSetId);
-        values.put("variables", variables == null ? Map.of() : new LinkedHashMap<>(variables));
-        return values;
-    }
-
-    private Map<String, Object> buildApiLocalRunnerCasePayload(
-            ApiDefinitionCaseEntity apiCase,
-            ApiLocalRunnerPayloadSupport.ArtifactCollector artifactCollector
-    ) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("apiCaseSnapshot", ApiLocalRunnerPayloadSupport.buildApiCaseSnapshot(apiCase, artifactCollector));
-        Map<String, Object> runOptions = new LinkedHashMap<>();
-        runOptions.put("formalReport", true);
-        runOptions.put("debugMode", false);
-        payload.put("runOptions", runOptions);
-        return payload;
-    }
-
-    private Map<String, Object> buildApiLocalRunnerScenarioPayload(
-            ApiScenarioEntity scenario,
-            ApiRunRequest request,
-            ApiLocalRunnerPayloadSupport.ArtifactCollector artifactCollector
-    ) {
-        Map<String, Object> scenarioSnapshot = new LinkedHashMap<>();
-        scenarioSnapshot.put("scenarioId", scenario.getId());
-        scenarioSnapshot.put("scenarioName", scenario.getScenarioName());
-        scenarioSnapshot.put("steps", ApiLocalRunnerPayloadSupport.buildScenarioSteps(
-                readScenarioSteps(scenario.getStepsJson()),
-                Boolean.TRUE.equals(scenario.getContinueOnFailure()),
-                caseMapper,
-                artifactCollector
-        ));
-        scenarioSnapshot.put("assertions", readScenarioAssertions(scenario.getScenarioAssertionsJson()));
-
-        Map<String, Object> runOptions = new LinkedHashMap<>();
-        runOptions.put("stopOnFirstFailure", !Boolean.TRUE.equals(scenario.getContinueOnFailure()));
-        runOptions.put("formalReport", true);
-        runOptions.put("debugMode", false);
-        runOptions.put("loopCount", normalizeScenarioLoopCount(request.loopCount()));
-        runOptions.put("threadCount", normalizeScenarioThreadCount(request.threadCount()));
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("scenarioSnapshot", scenarioSnapshot);
-        payload.put("runOptions", runOptions);
-        return payload;
-    }
-
-    private boolean isLocalRunnerRun(String runOn) {
-        String normalized = blankToNull(runOn);
-        return "LOCAL".equalsIgnoreCase(normalized) || "LOCAL_RUNNER".equalsIgnoreCase(normalized);
-    }
-
     private boolean shouldStopOnScenarioPlanFailure(ApiScenarioEntity scenario) {
         return "STOP_ON_ROW_FAILURE".equals(blankToFallback(scenario.getDataFailureStrategy(), "STOP_ON_ROW_FAILURE"));
-    }
-
-    private int normalizeScenarioLoopCount(Integer value) {
-        if (value == null || value < 1) {
-            return 1;
-        }
-        return Math.min(MAX_SCENARIO_LOOP_COUNT, value);
-    }
-
-    private int normalizeScenarioThreadCount(Integer value) {
-        if (value == null || value < 1) {
-            return 1;
-        }
-        return Math.min(MAX_SCENARIO_THREAD_COUNT, value);
     }
 
     private String describeScenarioPlanFailure(ScenarioRunPlan plan, String fallback) {
@@ -986,8 +899,8 @@ public class ApiExecutionDomainService {
         entity.setVariableSetId(request.variableSetId() != null ? request.variableSetId() : scenario.getVariableSetId());
         entity.setTestDatasetId(request.testDatasetId());
         entity.setTestDatasetName(datasetInfo == null ? scenario.getDataFileNameSnapshot() : datasetInfo.datasetName());
-        entity.setLoopCount(normalizeScenarioLoopCount(request.loopCount()));
-        entity.setThreadCount(normalizeScenarioThreadCount(request.threadCount()));
+        entity.setLoopCount(payloadBuilder.normalizeScenarioLoopCount(request.loopCount()));
+        entity.setThreadCount(payloadBuilder.normalizeScenarioThreadCount(request.threadCount()));
         entity.setDataIterationJson(ApiAutomationJsonSupport.toJson(dataIterations == null ? List.of() : dataIterations, "Failed to serialize scenario data iterations"));
         entity.setDetailJson(ApiAutomationJsonSupport.toJson(stepResults == null ? List.of() : stepResults, "Failed to serialize scenario run steps"));
         entity.setContextSnapshotJson(contextSnapshotJson);

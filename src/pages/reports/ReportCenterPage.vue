@@ -10,8 +10,8 @@ import {
   type ReportShareSummary,
   type ReportSummaryItem,
 } from '@/entities/report'
-import { apiAutomationApi, type ApiAutomationReportDetail, type ApiAutomationReportItem, type ApiRunStepResult } from '@/entities/api-automation'
-import { webUiAutomationApi, type WebUiRunBatchSummary, type WebUiRunDetail, type WebUiRunSummary, type WebUiRunStepResult } from '@/entities/web-ui-automation'
+import { apiAutomationApi, type ApiAutomationReportDetail, type ApiAutomationReportItem } from '@/entities/api-automation'
+import { webUiAutomationApi, type WebUiRunBatchSummary, type WebUiRunDetail, type WebUiRunSummary } from '@/entities/web-ui-automation'
 import { hasWorkspacePermission, useSession } from '@/entities/session'
 import { useWorkspaceContext } from '@/entities/workspace'
 import { getRequestErrorMessage } from '@/shared/api/error'
@@ -26,93 +26,36 @@ import {
 } from '@/shared/ui/app-figma-action-column'
 import AppFigmaTable from '@/shared/ui/app-figma-table/AppFigmaTable.vue'
 import { confirmAction, confirmDelete } from '@/shared/ui'
+import {
+  formatLogSource,
+  mapReportItem,
+  formatDurationMs,
+  loadEveryReportPage,
+  mapApiReportItem,
+  mapWebReportItem,
+  mapWebBatchReportItem,
+  statusLabel,
+  passTone,
+  reportTypeBadgeWidth,
+  reportEnvBadgeWidth,
+  formatReportColumnValue,
+  reportStatusFromResult,
+  mapApiStep,
+  mapWebStep,
+  formatDetailDate,
+  formatShareDate,
+  shareExpiryLabel,
+  formatAttachmentSize,
+  type PageMode,
+  type ReportTab,
+  type SummaryCard,
+  type ReportRow,
+  type ReportStepView,
+  type ReportDetailView,
+  type ReportShareRow,
+} from './lib/reportCenterHelpers'
 import AppTableColumnSettingsDrawer from '@/shared/ui/app-table-column-settings-drawer/AppTableColumnSettingsDrawer.vue'
 import AppTableSettingsTrigger from '@/shared/ui/app-table-settings-trigger/AppTableSettingsTrigger.vue'
-
-type PageMode = 'list' | 'detail'
-type ReportTab = 'list' | 'share'
-type ReportStatus = 'success' | 'failed' | 'interrupted'
-
-interface SummaryCard {
-  label: string
-  value: string
-  tone: 'default' | 'success' | 'danger' | 'warning'
-}
-
-interface ReportRow extends Record<string, unknown> {
-  id: string
-  reportId: number
-  taskId: number
-  name: string
-  trigger: string
-  type: string
-  typeTone: 'blue' | 'cyan' | 'purple'
-  status: ReportStatus
-  passRate: number | null
-  steps: {
-    success: number
-    failed?: number
-    skipped?: number
-  } | null
-  duration: string
-  executor: string
-  env: string
-  workspaceCode: string
-  workspaceName: string
-  logSource: string
-  failureSummary: string
-  source: 'generic' | 'api' | 'web' | 'web-batch'
-  reportKey: string | null
-  webRunId: number | null
-  webBatchId: number | null
-  createdAt: string | null
-}
-
-interface ReportStepView {
-  id: string
-  seq: number
-  name: string
-  status: 'pass' | 'fail' | 'skip' | 'error'
-  duration: string
-  method?: string | null
-  url?: string | null
-  requestBody?: string | null
-  responseStatus?: number | null
-  responseBody?: string | null
-  responseDuration?: string | null
-  assertions: Array<{ label: string; actual: string; success: boolean; message?: string | null }>
-  errorMessage?: string | null
-  locator?: string | null
-  inputValue?: string | null
-  screenshotUrl?: string | null
-}
-
-interface ReportDetailView {
-  id: string
-  taskId: number | null
-  taskName: string
-  reportName: string
-  result: string
-  logSource: string
-  workspaceCode: string
-  workspaceName: string
-  failureSummary: string | null
-  logText: string | null
-  attachments: ReportDetail['attachments']
-  createdAt: string | null
-  updatedAt: string | null
-  passRate: number | null
-  totalSteps: number | null
-  successSteps: number | null
-  failedSteps: number | null
-  skippedSteps: number | null
-  duration: string
-  environment: string
-  executor: string
-  steps: ReportStepView[]
-}
-
-interface ReportShareRow extends ReportShareSummary, Record<string, unknown> {}
 
 const pageMode = ref<PageMode>('list')
 const activeTab = ref<ReportTab>('list')
@@ -163,161 +106,6 @@ let reportRequestSeq = 0
 let detailRequestSeq = 0
 let shareRequestSeq = 0
 let tableFrameObserver: ResizeObserver | null = null
-
-function formatLogSource(value: string) {
-  const labels: Record<string, string> = {
-    MANUAL: '手动',
-    API: '接口',
-    API_LOCAL_RUNNER: '本地 Runner',
-    WEB: 'Web UI',
-    APP: 'App',
-    SYSTEM: '系统',
-  }
-  return labels[String(value || '').toUpperCase()] || '未知来源'
-}
-
-function mapReportItem(item: ReportSummaryItem): ReportRow {
-  const result = String(item.result || '').toUpperCase()
-  return {
-    id: String(item.id),
-    reportId: item.id,
-    taskId: item.taskId,
-    name: item.reportName || '-',
-    trigger: formatLogSource(item.logSource),
-    type: '—',
-    typeTone: 'blue',
-    status: result === 'SUCCESS' ? 'success' : result === 'FAILED' ? 'failed' : 'interrupted',
-    passRate: null,
-    steps: null,
-    duration: '—',
-    executor: '—',
-    env: '—',
-    workspaceCode: item.workspaceCode || 'ALL',
-    workspaceName: item.workspaceName || '—',
-    logSource: item.logSource || 'MANUAL',
-    failureSummary: item.failureSummary || '—',
-    source: 'generic',
-    reportKey: null,
-    webRunId: null,
-    webBatchId: null,
-    createdAt: null,
-  }
-}
-
-function formatDurationMs(value?: number | null) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return '—'
-  const ms = Math.max(0, Number(value))
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  const seconds = ms / 1000
-  if (seconds < 60) return `${seconds.toFixed(seconds >= 10 ? 0 : 1)}s`
-  return `${Math.floor(seconds / 60)}m ${Math.round(seconds % 60)}s`
-}
-
-function reportTypeLabel(objectType?: string | null) {
-  return ({ API_CASE: '接口用例', SCENARIO: '接口场景', SUITE: '接口套件' } as Record<string, string>)[String(objectType || '').toUpperCase()] || '接口报告'
-}
-
-async function loadEveryReportPage<T>(loadPage: (pageNo: number, pageSize: number) => Promise<{ items: T[]; totalPages?: number }>) {
-  const first = await loadPage(1, 100)
-  const totalPages = Math.max(1, Number(first.totalPages || 1))
-  if (totalPages === 1) return first.items || []
-  const remaining = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => loadPage(index + 2, 100)))
-  return [ ...(first.items || []), ...remaining.flatMap(page => page.items || []) ]
-}
-
-function mapApiReportItem(item: ApiAutomationReportItem): ReportRow {
-  const total = Number(item.totalCount || 0)
-  const success = Number(item.successCount || 0)
-  const failed = Number(item.failedCount || 0)
-  const skipped = Number(item.skippedCount || 0)
-  const result = String(item.result || '').toUpperCase()
-  return {
-    id: item.reportKey,
-    reportId: item.reportId || 0,
-    taskId: item.reportId || 0,
-    name: item.reportName || item.objectName || '-',
-    trigger: item.triggerSource || item.runOn || '接口自动化',
-    type: reportTypeLabel(item.objectType),
-    typeTone: item.objectType === 'SUITE' ? 'purple' : 'blue',
-    status: result.includes('SUCCESS') || result.includes('PASS') ? 'success' : result.includes('FAIL') ? 'failed' : 'interrupted',
-    passRate: total > 0 ? Math.round(success * 1000 / total) / 10 : null,
-    steps: total > 0 ? { success, failed, skipped } : null,
-    duration: formatDurationMs(item.durationMs),
-    executor: item.operatorName || '—',
-    env: item.environmentName || '—',
-    workspaceCode: item.workspaceCode || 'ALL',
-    workspaceName: item.workspaceName || item.workspaceCode || '—',
-    logSource: 'API',
-    failureSummary: item.failureSummary || '—',
-    source: 'api',
-    reportKey: item.reportKey,
-    webRunId: null,
-    webBatchId: null,
-    createdAt: item.createdAt || null,
-  }
-}
-
-function mapWebReportItem(item: WebUiRunSummary): ReportRow {
-  const total = Number(item.totalSteps || 0)
-  const success = Number(item.passedSteps || 0)
-  const failed = Number(item.failedSteps || 0)
-  const skipped = Number(item.skippedSteps || 0)
-  const result = String(item.status || '').toUpperCase()
-  return {
-    id: `WEB_UI_RUN:${item.id}`,
-    reportId: 0,
-    taskId: 0,
-    name: item.caseName || `Web UI 运行 #${item.id}`,
-    trigger: item.executionLocation || 'Web UI',
-    type: item.batchId ? 'Web UI 套件' : 'Web UI 用例',
-    typeTone: item.batchId ? 'purple' : 'cyan',
-    status: result.includes('PASS') || result.includes('SUCCESS') ? 'success' : result.includes('FAIL') ? 'failed' : 'interrupted',
-    passRate: total > 0 ? Math.round(success * 1000 / total) / 10 : null,
-    steps: total > 0 ? { success, failed, skipped } : null,
-    duration: formatDurationMs(item.durationMs),
-    executor: item.operatorName || '—',
-    env: item.environmentName || '—',
-    workspaceCode: item.workspaceCode || 'ALL',
-    workspaceName: item.workspaceName || item.workspaceCode || '—',
-    logSource: 'WEB',
-    failureSummary: item.failureSummary || '—',
-    source: 'web',
-    reportKey: null,
-    webRunId: item.id,
-    webBatchId: null,
-    createdAt: item.createdAt || item.startedAt || null,
-  }
-}
-
-function mapWebBatchReportItem(item: WebUiRunBatchSummary): ReportRow {
-  const total = Number(item.totalCases || 0)
-  const success = Number(item.successCases || 0)
-  const failed = Number(item.failedCases || 0)
-  return {
-    id: `WEB_UI_BATCH:${item.id}`,
-    reportId: 0,
-    taskId: 0,
-    name: item.batchName || `Web UI 套件 #${item.id}`,
-    trigger: item.source || 'Web UI',
-    type: 'Web UI 套件',
-    typeTone: 'purple',
-    status: String(item.status).toUpperCase().includes('SUCCESS') ? 'success' : String(item.status).toUpperCase().includes('FAIL') ? 'failed' : 'interrupted',
-    passRate: total > 0 ? Math.round(success * 1000 / total) / 10 : null,
-    steps: total > 0 ? { success, failed } : null,
-    duration: formatDurationMs(item.durationMs),
-    executor: item.operatorName || '—',
-    env: item.environmentName || '—',
-    workspaceCode: item.workspaceCode || 'ALL',
-    workspaceName: item.workspaceName || item.workspaceCode || '—',
-    logSource: 'WEB',
-    failureSummary: item.failureSummary || '—',
-    source: 'web-batch',
-    reportKey: null,
-    webRunId: null,
-    webBatchId: item.id,
-    createdAt: item.createdAt || item.startedAt || null,
-  }
-}
 
 const allReportRows = computed(() => [
   ...reportItems.value
@@ -410,55 +198,8 @@ function getReportColumnWidth(column: AppTableColumnDefinition) {
   return reportTableColumnWidths.value[column.key] || column.width || column.minWidth || 120
 }
 
-function statusLabel(status: ReportStatus) {
-  if (status === 'success') return '成功'
-  if (status === 'failed') return '失败'
-  return '已中断'
-}
-
-function passTone(row: ReportRow) {
-  if (row.passRate === null) return 'muted'
-  if (row.status === 'success') return 'success'
-  if (row.status === 'failed') return row.passRate >= 80 ? 'warning' : 'danger'
-  return 'danger'
-}
-
-function reportTypeBadgeWidth(type: string) {
-  if (type === 'Web UI 套件') return '76.75px'
-  if (type === 'Web UI 用例') return '70.5px'
-  return '58px'
-}
-
-function reportEnvBadgeWidth(env: string) {
-  return env === '预发布' ? '40.5px' : '50.5px'
-}
-
-function formatReportColumnValue(item: ReportRow, key: string) {
-  switch (key) {
-    case 'taskId':
-      return item.taskId
-    case 'workspaceName':
-      return item.workspaceName
-    case 'workspaceCode':
-      return item.workspaceCode
-    case 'logSource':
-      return item.logSource
-    case 'failureSummary':
-      return item.failureSummary
-    default:
-      return '—'
-  }
-}
-
 function showUnsupportedCapability(message: string) {
   ElMessage.info(message)
-}
-
-function reportStatusFromResult(result?: string | null): ReportStatus {
-  const normalized = String(result || '').toUpperCase()
-  if (normalized === 'SUCCESS') return 'success'
-  if (normalized === 'FAILED') return 'failed'
-  return 'interrupted'
 }
 
 const selectedReportStatus = computed(() => reportStatusFromResult(
@@ -600,73 +341,8 @@ watch(selectedDetailView, detail => {
   failedStepsOnly.value = false
 })
 
-function mapApiStep(step: ApiRunStepResult): ReportStepView {
-  return {
-    id: String(step.id ?? step.stepOrder),
-    seq: Number(step.stepOrder || 0),
-    name: step.stepName || `步骤 ${step.stepOrder}`,
-    status: step.success ? 'pass' : 'fail',
-    duration: formatDurationMs(step.durationMs),
-    method: step.request?.method,
-    url: step.request?.url,
-    requestBody: step.request?.body,
-    responseStatus: step.response?.statusCode,
-    responseBody: step.response?.body,
-    responseDuration: formatDurationMs(step.durationMs),
-    assertions: (step.assertionResults || []).map(assertion => ({
-      label: assertion.subject || assertion.name || assertion.type || '断言',
-      actual: assertion.actualValue || assertion.expectedValue || '—',
-      success: Boolean(assertion.success),
-      message: assertion.message,
-    })),
-    errorMessage: step.errorMessage,
-  }
-}
-
-function mapWebStep(step: WebUiRunStepResult): ReportStepView {
-  return {
-    id: String(step.id),
-    seq: Number(step.sortOrder || 0),
-    name: step.stepName || `步骤 ${step.sortOrder}`,
-    status: step.status === 'PASSED' ? 'pass' : step.status === 'SKIPPED' ? 'skip' : step.status === 'FAILED' ? 'fail' : 'error',
-    duration: formatDurationMs(step.durationMs),
-    locator: step.locatorType && step.locatorValue ? `${step.locatorType}: ${step.locatorValue}` : null,
-    inputValue: step.inputValueSnapshot,
-    screenshotUrl: step.screenshotUrl,
-    assertions: [],
-    errorMessage: step.errorMessage,
-  }
-}
 const pagedReportShares = computed(() => reportShares.value as ReportShareRow[])
 const shareOperationColumnWidth = getAppFigmaActionColumnWidth(2)
-
-function formatDetailDate(value?: string | null) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function formatShareDate(value?: string | null) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function shareExpiryLabel(value?: string | null) {
-  return value ? formatShareDate(value) : '永久有效'
-}
-
-function formatAttachmentSize(value?: number | null) {
-  if (!Number.isFinite(value) || Number(value) < 0) return '—'
-  const bytes = Number(value)
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
 
 async function loadSelectedReport() {
   const row = selectedReportRow.value

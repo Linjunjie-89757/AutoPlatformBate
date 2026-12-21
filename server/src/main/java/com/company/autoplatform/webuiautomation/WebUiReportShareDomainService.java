@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.company.autoplatform.apiautomation.ApiWorkspaceScopeSupport;
 import com.company.autoplatform.auth.CurrentUserContext;
 import com.company.autoplatform.common.BadRequestException;
+import com.company.autoplatform.common.ShareTokenSupport;
 import com.company.autoplatform.common.NotFoundException;
 import com.company.autoplatform.workspace.WorkspaceEntity;
 import com.company.autoplatform.workspace.WorkspaceService;
@@ -33,7 +34,6 @@ public class WebUiReportShareDomainService {
     private final WebUiExecutionDomainService executionDomainService;
     private final WorkspaceService workspaceService;
     private final ApiWorkspaceScopeSupport workspaceScopeSupport;
-    private final SecureRandom secureRandom = new SecureRandom();
 
     public WebUiReportShareDomainService(
             WebUiReportShareMapper reportShareMapper,
@@ -47,7 +47,7 @@ public class WebUiReportShareDomainService {
         this.workspaceScopeSupport = workspaceScopeSupport;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiReportShareCreated createShare(String workspaceCode, SaveWebUiReportShareRequest request) {
         if (request == null) {
             throw new BadRequestException("Web UI report share request cannot be empty");
@@ -59,15 +59,15 @@ public class WebUiReportShareDomainService {
         Long workspaceId = requireTargetWorkspaceId(shareType, request.targetId(), workspaceCode);
         WorkspaceEntity workspace = workspaceService.requireWorkspaceById(workspaceId);
         workspaceService.requireWritableWorkspace(workspace.getWorkspaceCode());
-        String rawToken = generateRawToken();
+        String rawToken = ShareTokenSupport.generateRawToken("webui_share_");
         LocalDateTime now = LocalDateTime.now();
         WebUiReportShareEntity entity = new WebUiReportShareEntity();
         entity.setWorkspaceId(workspaceId);
         entity.setShareType(shareType);
         entity.setTargetId(request.targetId());
-        entity.setTokenHash(sha256(rawToken));
+        entity.setTokenHash(ShareTokenSupport.sha256(rawToken));
         entity.setStatus(1);
-        entity.setExpiresAt(resolveExpiresAt(request.expiresInDays(), now));
+        entity.setExpiresAt(ShareTokenSupport.resolveExpiresAt(request.expiresInDays(), now));
         entity.setCreatedBy(CurrentUserContext.require().displayName());
         entity.setAccessCount(0);
         entity.setCreatedAt(now);
@@ -92,7 +92,7 @@ public class WebUiReportShareDomainService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiReportShareSummary revokeShare(Long id, String workspaceCode) {
         WebUiReportShareEntity entity = requireWritableShare(id, workspaceCode);
         LocalDateTime now = LocalDateTime.now();
@@ -102,12 +102,12 @@ public class WebUiReportShareDomainService {
         return toSummary(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiReportShareCreated regenerateShare(Long id, String workspaceCode) {
         WebUiReportShareEntity entity = requireWritableShare(id, workspaceCode);
-        String rawToken = generateRawToken();
+        String rawToken = ShareTokenSupport.generateRawToken("webui_share_");
         LocalDateTime now = LocalDateTime.now();
-        entity.setTokenHash(sha256(rawToken));
+        entity.setTokenHash(ShareTokenSupport.sha256(rawToken));
         entity.setStatus(1);
         entity.setAccessCount(0);
         entity.setLastAccessedAt(null);
@@ -116,7 +116,7 @@ public class WebUiReportShareDomainService {
         return toCreated(entity, rawToken);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiSharedReport getSharedReport(String rawToken) {
         WebUiReportShareEntity share = requireActiveShare(rawToken);
         LocalDateTime now = LocalDateTime.now();
@@ -182,7 +182,7 @@ public class WebUiReportShareDomainService {
             throw new NotFoundException("Web UI report share not found");
         }
         WebUiReportShareEntity entity = reportShareMapper.selectOne(new LambdaQueryWrapper<WebUiReportShareEntity>()
-                .eq(WebUiReportShareEntity::getTokenHash, sha256(token))
+                .eq(WebUiReportShareEntity::getTokenHash, ShareTokenSupport.sha256(token))
                 .last("limit 1"));
         LocalDateTime now = LocalDateTime.now();
         if (entity == null || entity.getStatus() == null || entity.getStatus() != 1
@@ -204,15 +204,6 @@ public class WebUiReportShareDomainService {
         return normalized;
     }
 
-    private LocalDateTime resolveExpiresAt(Integer expiresInDays, LocalDateTime now) {
-        if (expiresInDays == null) {
-            return now.plusDays(7);
-        }
-        if (expiresInDays <= 0) {
-            return null;
-        }
-        return now.plusDays(Math.min(expiresInDays, 365));
-    }
 
     private WebUiReportShareSummary toSummary(WebUiReportShareEntity entity) {
         WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
@@ -252,18 +243,5 @@ public class WebUiReportShareDomainService {
         );
     }
 
-    private String generateRawToken() {
-        byte[] bytes = new byte[32];
-        secureRandom.nextBytes(bytes);
-        return "webui_share_" + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
 
-    private String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is not available", exception);
-        }
-    }
 }

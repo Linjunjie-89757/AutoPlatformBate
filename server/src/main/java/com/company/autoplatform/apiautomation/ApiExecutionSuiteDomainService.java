@@ -60,6 +60,7 @@ public class ApiExecutionSuiteDomainService {
     private final ApiReportShareDomainService reportShareDomainService;
     private final MockApplicationMapper mockApplicationMapper;
     private final MockReleaseMapper mockReleaseMapper;
+    private final ApiExecutionSuiteResponseMapper responseMapper;
 
     @Autowired
     public ApiExecutionSuiteDomainService(
@@ -77,7 +78,8 @@ public class ApiExecutionSuiteDomainService {
             NotificationDomainService notificationDomainService,
             ApiReportShareDomainService reportShareDomainService,
             MockApplicationMapper mockApplicationMapper,
-            MockReleaseMapper mockReleaseMapper
+            MockReleaseMapper mockReleaseMapper,
+            ApiExecutionSuiteResponseMapper responseMapper
     ) {
         this.suiteModuleMapper = suiteModuleMapper;
         this.suiteMapper = suiteMapper;
@@ -94,6 +96,7 @@ public class ApiExecutionSuiteDomainService {
         this.reportShareDomainService = reportShareDomainService;
         this.mockApplicationMapper = mockApplicationMapper;
         this.mockReleaseMapper = mockReleaseMapper;
+        this.responseMapper = responseMapper;
     }
 
     public ApiExecutionSuiteDomainService(
@@ -113,7 +116,8 @@ public class ApiExecutionSuiteDomainService {
     ) {
         this(suiteModuleMapper, suiteMapper, suiteItemMapper, suiteRunHistoryMapper, caseMapper, scenarioMapper,
                 dataFileDomainService, executionDomainServiceProvider, workspaceService, workspaceScopeSupport,
-                localRunnerService, notificationDomainService, reportShareDomainService, null, null);
+                localRunnerService, notificationDomainService, reportShareDomainService, null, null,
+                new ApiExecutionSuiteResponseMapper(workspaceService, suiteModuleMapper));
     }
 
     public List<ApiExecutionSuiteModuleItem> listSuiteModules(String workspaceCode) {
@@ -140,7 +144,7 @@ public class ApiExecutionSuiteDomainService {
                         .isNotNull(ApiExecutionSuiteEntity::getModuleId))
                 .stream()
                 .collect(Collectors.groupingBy(ApiExecutionSuiteEntity::getModuleId, Collectors.counting()));
-        return buildSuiteModuleTree(modules, counts, null);
+        return responseMapper.buildSuiteModuleTree(modules, counts, null);
     }
 
     public ApiExecutionSuiteModuleItem createSuiteModule(String headerWorkspaceCode, ApiExecutionSuiteModuleRequest request) {
@@ -161,7 +165,7 @@ public class ApiExecutionSuiteDomainService {
         entity.setCreatedAt(LocalDateTime.now());
         entity.setUpdatedAt(LocalDateTime.now());
         suiteModuleMapper.insert(entity);
-        return toSuiteModuleItem(entity, 0L, List.of());
+        return responseMapper.toSuiteModuleItem(entity, 0L, List.of());
     }
 
     public ApiExecutionSuiteModuleItem updateSuiteModule(Long id, String workspaceCode, ApiExecutionSuiteModuleRequest request) {
@@ -172,7 +176,7 @@ public class ApiExecutionSuiteDomainService {
         entity.setModuleName(request.name().trim());
         entity.setUpdatedAt(LocalDateTime.now());
         suiteModuleMapper.updateById(entity);
-        return toSuiteModuleItem(entity, countSuitesInModule(id), List.of());
+        return responseMapper.toSuiteModuleItem(entity, countSuitesInModule(id), List.of());
     }
 
     public ApiExecutionSuiteModuleItem moveSuiteModule(Long id, String workspaceCode, MoveApiExecutionSuiteModuleRequest request) {
@@ -193,7 +197,7 @@ public class ApiExecutionSuiteDomainService {
         entity.setSortOrder(request.sortOrder() == null ? nextSuiteModuleSort(entity.getWorkspaceId(), request.parentId()) : request.sortOrder());
         entity.setUpdatedAt(LocalDateTime.now());
         suiteModuleMapper.updateById(entity);
-        return toSuiteModuleItem(entity, countSuitesInModule(id), List.of());
+        return responseMapper.toSuiteModuleItem(entity, countSuitesInModule(id), List.of());
     }
 
     public void deleteSuiteModule(Long id, String workspaceCode) {
@@ -258,7 +262,7 @@ public class ApiExecutionSuiteDomainService {
                 : suiteModuleMapper.selectBatchIds(moduleIds).stream()
                 .collect(Collectors.toMap(ApiExecutionSuiteModuleEntity::getId, module -> module));
         List<ApiExecutionSuiteItem> items = pageEntities.stream()
-                .map(entity -> toSuiteItem(entity, itemCounts.getOrDefault(entity.getId(), 0L), modules))
+                .map(entity -> responseMapper.toSuiteItem(entity, itemCounts.getOrDefault(entity.getId(), 0L), modules))
                 .toList();
         return PageResponse.of(items, total, safePageNo, safePageSize);
     }
@@ -266,7 +270,7 @@ public class ApiExecutionSuiteDomainService {
     public ApiExecutionSuiteDetail getSuite(Long id, String workspaceCode) {
         ApiExecutionSuiteEntity entity = requireSuite(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot access the execution suite");
-        return toSuiteDetail(entity);
+        return responseMapper.toSuiteDetail(entity);
     }
 
     public ApiExecutionSuiteDetail createSuite(String headerWorkspaceCode, SaveApiExecutionSuiteRequest request) {
@@ -277,7 +281,7 @@ public class ApiExecutionSuiteDomainService {
         entity.setCreatedAt(LocalDateTime.now());
         entity.setUpdatedAt(LocalDateTime.now());
         suiteMapper.insert(entity);
-        return toSuiteDetail(entity);
+        return responseMapper.toSuiteDetail(entity);
     }
 
     public ApiExecutionSuiteDetail updateSuite(Long id, String headerWorkspaceCode, SaveApiExecutionSuiteRequest request) {
@@ -291,7 +295,7 @@ public class ApiExecutionSuiteDomainService {
         fillSuiteEntity(entity, workspace, request);
         entity.setUpdatedAt(LocalDateTime.now());
         suiteMapper.updateById(entity);
-        return toSuiteDetail(entity);
+        return responseMapper.toSuiteDetail(entity);
     }
 
     public void deleteSuite(Long id, String workspaceCode) {
@@ -311,7 +315,7 @@ public class ApiExecutionSuiteDomainService {
                         .orderByAsc(ApiExecutionSuiteItemEntity::getSortOrder)
                         .orderByAsc(ApiExecutionSuiteItemEntity::getId))
                 .stream()
-                .map(this::toSuiteItemDetail)
+                .map(responseMapper::toSuiteItemDetail)
                 .toList();
     }
 
@@ -332,7 +336,7 @@ public class ApiExecutionSuiteDomainService {
         entity.setCreatedAt(LocalDateTime.now());
         entity.setUpdatedAt(LocalDateTime.now());
         suiteItemMapper.insert(entity);
-        return toSuiteItemDetail(entity);
+        return responseMapper.toSuiteItemDetail(entity);
     }
 
     public List<ApiExecutionSuiteItemDetail> reorderSuiteItems(Long suiteId, String workspaceCode, ApiExecutionSuiteItemOrderRequest request) {
@@ -490,7 +494,7 @@ public class ApiExecutionSuiteDomainService {
             }
             stepResults.addAll(rowRun.stepResults());
             itemSnapshots.addAll(rowRun.itemSnapshots());
-            dataIterations.add(toDataIteration(row, rowRun));
+            dataIterations.add(responseMapper.toDataIteration(row, rowRun));
             if (!rowRun.success()) {
                 success = false;
                 if (failureSummary == null) {
@@ -695,8 +699,8 @@ public class ApiExecutionSuiteDomainService {
                 taskId = itemRun.taskId();
                 reportId = itemRun.reportId();
             }
-            stepResults.addAll(decorateSuiteStepResults(itemRun.stepResults(), item, dataRow));
-            itemSnapshots.add(toSuiteRunItemSnapshot(item, itemRun));
+            stepResults.addAll(responseMapper.decorateSuiteStepResults(itemRun.stepResults(), item, dataRow));
+            itemSnapshots.add(responseMapper.toSuiteRunItemSnapshot(item, itemRun));
             if (!"SUCCESS".equals(itemRun.result())) {
                 success = false;
                 if (failureSummary == null) {
@@ -735,7 +739,7 @@ public class ApiExecutionSuiteDomainService {
         Page<ApiExecutionSuiteRunHistoryEntity> page = suiteRunHistoryMapper.selectPage(
                 new Page<>(safePageNo, safePageSize), query);
         List<ApiExecutionSuiteRunHistoryItem> items = page.getRecords().stream()
-                .map(this::toSuiteRunHistoryItem)
+                .map(responseMapper::toSuiteRunHistoryItem)
                 .toList();
         return PageResponse.of(items, page.getTotal(), page.getCurrent(), page.getSize());
     }
@@ -743,39 +747,7 @@ public class ApiExecutionSuiteDomainService {
     public ApiExecutionSuiteRunHistoryDetail getSuiteRunHistoryDetail(Long historyId, String workspaceCode) {
         ApiExecutionSuiteRunHistoryEntity history = requireSuiteRunHistory(historyId);
         workspaceScopeSupport.validateReadable(history.getWorkspaceId(), workspaceCode, "Current workspace cannot access the execution suite run history");
-        return toSuiteRunHistoryDetail(history);
-    }
-
-    private List<ApiExecutionSuiteModuleItem> buildSuiteModuleTree(
-            List<ApiExecutionSuiteModuleEntity> modules,
-            Map<Long, Long> counts,
-            Long parentId
-    ) {
-        return modules.stream()
-                .filter(module -> parentId == null ? module.getParentId() == null : parentId.equals(module.getParentId()))
-                .map(module -> {
-                    List<ApiExecutionSuiteModuleItem> children = buildSuiteModuleTree(modules, counts, module.getId());
-                    return toSuiteModuleItem(module, counts.getOrDefault(module.getId(), 0L), children);
-                })
-                .toList();
-    }
-
-    private ApiExecutionSuiteModuleItem toSuiteModuleItem(
-            ApiExecutionSuiteModuleEntity entity,
-            Long suiteCount,
-            List<ApiExecutionSuiteModuleItem> children
-    ) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return new ApiExecutionSuiteModuleItem(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getParentId(),
-                entity.getModuleName(),
-                entity.getSortOrder(),
-                suiteCount,
-                children
-        );
+        return responseMapper.toSuiteRunHistoryDetail(history);
     }
 
     private void fillSuiteEntity(ApiExecutionSuiteEntity entity, WorkspaceEntity workspace, SaveApiExecutionSuiteRequest request) {
@@ -876,107 +848,6 @@ public class ApiExecutionSuiteDomainService {
         return expression;
     }
 
-    private ApiExecutionSuiteItem toSuiteItem(
-            ApiExecutionSuiteEntity entity,
-            Long itemCount,
-            Map<Long, ApiExecutionSuiteModuleEntity> modules
-    ) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        ApiExecutionSuiteModuleEntity module = entity.getModuleId() == null ? null : modules.get(entity.getModuleId());
-        return new ApiExecutionSuiteItem(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getModuleId(),
-                module == null ? null : module.getModuleName(),
-                entity.getSuiteName(),
-                entity.getPriority(),
-                entity.getStatus(),
-                entity.getDescription(),
-                entity.getEnvironmentId(),
-                entity.getVariableSetId(),
-                entity.getMockApplicationId(),
-                entity.getMockReleaseId(),
-                entity.getRunMode(),
-                entity.getRunOn(),
-                entity.getNotifyEnabled(),
-                entity.getContinueOnFailure(),
-                entity.getGlobalTimeoutMs(),
-                entity.getStepFailureRetryCount(),
-                entity.getDefaultStepWaitMs(),
-                entity.getScheduleEnabled(),
-                entity.getCronExpression(),
-                entity.getBranchName(),
-                entity.getTriggerSource(),
-                entity.getBranchNote(),
-                Boolean.TRUE.equals(entity.getDataDrivenEnabled()),
-                entity.getDataFileId(),
-                entity.getDataFileNameSnapshot(),
-                entity.getCaseDescColumn(),
-                entity.getDataFailureStrategy(),
-                entity.getLastRunResult(),
-                entity.getLastRunAt(),
-                entity.getUpdatedAt(),
-                itemCount
-        );
-    }
-
-    private ApiExecutionSuiteDetail toSuiteDetail(ApiExecutionSuiteEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        ApiExecutionSuiteModuleEntity module = entity.getModuleId() == null ? null : suiteModuleMapper.selectById(entity.getModuleId());
-        return new ApiExecutionSuiteDetail(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getModuleId(),
-                module == null ? null : module.getModuleName(),
-                entity.getSuiteName(),
-                entity.getPriority(),
-                entity.getStatus(),
-                entity.getDescription(),
-                entity.getEnvironmentId(),
-                entity.getVariableSetId(),
-                entity.getMockApplicationId(),
-                entity.getMockReleaseId(),
-                entity.getRunMode(),
-                entity.getRunOn(),
-                entity.getNotifyEnabled(),
-                entity.getContinueOnFailure(),
-                entity.getGlobalTimeoutMs(),
-                entity.getStepFailureRetryCount(),
-                entity.getDefaultStepWaitMs(),
-                entity.getScheduleEnabled(),
-                entity.getCronExpression(),
-                entity.getBranchName(),
-                entity.getTriggerSource(),
-                entity.getBranchNote(),
-                Boolean.TRUE.equals(entity.getDataDrivenEnabled()),
-                entity.getDataFileId(),
-                entity.getDataFileNameSnapshot(),
-                entity.getCaseDescColumn(),
-                entity.getDataFailureStrategy(),
-                entity.getLastRunResult(),
-                entity.getLastRunAt(),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt()
-        );
-    }
-
-    private ApiExecutionSuiteItemDetail toSuiteItemDetail(ApiExecutionSuiteItemEntity entity) {
-        return new ApiExecutionSuiteItemDetail(
-                entity.getId(),
-                entity.getSuiteId(),
-                entity.getItemType(),
-                entity.getItemId(),
-                entity.getItemNameSnapshot(),
-                entity.getSortOrder(),
-                entity.getEnabled(),
-                entity.getDescription(),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt()
-        );
-    }
-
     private ApiExecutionSuiteRunHistoryEntity persistSuiteRunHistory(
             ApiExecutionSuiteEntity suite,
             ApiRunRequest request,
@@ -1070,192 +941,6 @@ public class ApiExecutionSuiteDomainService {
                 reportLink == null ? "/automation/api?tab=suites&suiteId=" + suite.getId() : reportLink,
                 Map.of("historyId", history.getId())
         ));
-    }
-
-    private ApiExecutionSuiteRunHistoryItem toSuiteRunHistoryItem(ApiExecutionSuiteRunHistoryEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return new ApiExecutionSuiteRunHistoryItem(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-               workspace.getWorkspaceName(),
-               entity.getSuiteId(),
-               entity.getSuiteName(),
-               entity.getModuleId(),
-               entity.getModuleName(),
-               entity.getPriority(),
-               entity.getReportId(),
-               entity.getResult(),
-               entity.getFailureSummary(),
-               entity.getTotalCount(),
-               entity.getSuccessCount(),
-                entity.getFailedCount(),
-                entity.getSkippedCount(),
-               entity.getDurationMs(),
-               entity.getEnvironmentId(),
-               entity.getVariableSetId(),
-               entity.getRunMode(),
-               entity.getRunOn(),
-               entity.getContinueOnFailure(),
-               entity.getGlobalTimeoutMs(),
-               entity.getStepFailureRetryCount(),
-               entity.getDefaultStepWaitMs(),
-               entity.getDataDrivenEnabled(),
-               entity.getDataFileId(),
-               entity.getDataFileName(),
-               entity.getDataRowCount(),
-               entity.getBranchName(),
-               entity.getTriggerSource(),
-               entity.getOperatorId(),
-               entity.getOperatorName(),
-               entity.getCreatedAt()
-       );
-    }
-
-    private ApiExecutionSuiteRunHistoryDetail toSuiteRunHistoryDetail(ApiExecutionSuiteRunHistoryEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        List<ApiRunStepResultResponse> stepResults = ApiAutomationJsonSupport.readList(
-                entity.getDetailJson(),
-                new com.fasterxml.jackson.core.type.TypeReference<>() {
-                },
-                List.of()
-        );
-        List<ApiExecutionSuiteRunItemSnapshot> itemSnapshots = ApiAutomationJsonSupport.readList(
-                entity.getItemSnapshotJson(),
-                new com.fasterxml.jackson.core.type.TypeReference<>() {
-                },
-                List.of()
-        );
-        return new ApiExecutionSuiteRunHistoryDetail(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getSuiteId(),
-                entity.getSuiteName(),
-                entity.getModuleId(),
-                entity.getModuleName(),
-                entity.getPriority(),
-                entity.getReportId(),
-                entity.getResult(),
-                entity.getFailureSummary(),
-                entity.getTotalCount(),
-                entity.getSuccessCount(),
-                entity.getFailedCount(),
-                entity.getSkippedCount(),
-                entity.getDurationMs(),
-                entity.getEnvironmentId(),
-                entity.getVariableSetId(),
-                entity.getRunMode(),
-                entity.getRunOn(),
-                entity.getContinueOnFailure(),
-               entity.getGlobalTimeoutMs(),
-               entity.getStepFailureRetryCount(),
-               entity.getDefaultStepWaitMs(),
-                entity.getDataDrivenEnabled(),
-                entity.getDataFileId(),
-                entity.getDataFileName(),
-                entity.getDataRowCount(),
-                entity.getBranchName(),
-                entity.getTriggerSource(),
-                entity.getOperatorId(),
-                entity.getOperatorName(),
-                entity.getCreatedAt(),
-                entity.getContextSnapshotJson(),
-                readSuiteDataIterations(entity.getDataIterationJson()),
-                itemSnapshots,
-                stepResults
-        );
-    }
-
-    private ApiExecutionSuiteRunItemSnapshot toSuiteRunItemSnapshot(ApiExecutionSuiteItemEntity item, ApiRunResponse itemRun) {
-        List<ApiRunStepResultResponse> steps = itemRun.stepResults() == null ? List.of() : itemRun.stepResults();
-        long durationMs = steps.stream()
-                .map(ApiRunStepResultResponse::durationMs)
-                .filter(Objects::nonNull)
-                .mapToLong(Long::longValue)
-                .sum();
-        return new ApiExecutionSuiteRunItemSnapshot(
-                item.getId(),
-                item.getItemId(),
-                item.getItemType(),
-                item.getItemNameSnapshot(),
-                item.getSortOrder(),
-                item.getEnabled(),
-                itemRun.result(),
-                steps.size(),
-                durationMs,
-                itemRun.failureSummary()
-        );
-    }
-
-    private List<ApiRunStepResultResponse> decorateSuiteStepResults(
-            List<ApiRunStepResultResponse> responses,
-            ApiExecutionSuiteItemEntity item,
-            ApiDataFileDomainService.ApiDataFileRuntimeRow dataRow
-    ) {
-        if (responses == null || responses.isEmpty()) {
-            return List.of();
-        }
-        String prefix = dataRow == null ? "" : "[Row " + dataRow.rowIndex()
-                + (blankToNull(dataRow.caseDesc()) == null ? "" : " " + dataRow.caseDesc())
-                + "] ";
-        List<ApiRunStepResultResponse> next = new ArrayList<>();
-        for (ApiRunStepResultResponse response : responses) {
-            next.add(new ApiRunStepResultResponse(
-                    response.id(),
-                    response.reportId(),
-                    response.stepOrder(),
-                    prefix + response.stepName(),
-                    response.stepKind(),
-                    response.stepKey(),
-                    response.parentStepKey(),
-                    response.depth(),
-                    response.definitionId(),
-                    item.getId(),
-                    item.getSortOrder(),
-                    response.success(),
-                    response.durationMs(),
-                    response.request(),
-                    response.response(),
-                    response.assertionResults(),
-                    response.extractionResults(),
-                    response.processorResults(),
-                    response.errorMessage(),
-                    response.createdAt()
-            ));
-        }
-        return next;
-    }
-
-    private ApiExecutionSuiteDataIteration toDataIteration(
-            ApiDataFileDomainService.ApiDataFileRuntimeRow row,
-            SuiteRunAggregate rowRun
-    ) {
-        long durationMs = rowRun.stepResults().stream()
-                .map(ApiRunStepResultResponse::durationMs)
-                .filter(Objects::nonNull)
-                .mapToLong(Long::longValue)
-                .sum();
-        return new ApiExecutionSuiteDataIteration(
-                1,
-                row.rowIndex(),
-                row.caseDesc(),
-                row.values(),
-                rowRun.success() ? "SUCCESS" : "FAILED",
-                rowRun.stepResults().stream()
-                        .filter(item -> !Boolean.TRUE.equals(item.success()))
-                        .map(ApiRunStepResultResponse::stepName)
-                        .filter(Objects::nonNull)
-                        .findFirst()
-                        .orElse(null),
-                rowRun.stepResults().size(),
-                durationMs,
-                rowRun.failureSummary()
-        );
-    }
-
-    private List<ApiExecutionSuiteDataIteration> readSuiteDataIterations(String json) {
-        return ApiAutomationJsonSupport.readList(json, new com.fasterxml.jackson.core.type.TypeReference<>() {
-        }, List.of());
     }
 
     private CurrentUserPrincipal currentUserOrNull() {
@@ -1555,17 +1240,6 @@ public class ApiExecutionSuiteDomainService {
                 collectSuiteModuleDescendantIds(modules, module.getId(), ids);
             }
         }
-    }
-
-    private record SuiteRunAggregate(
-            Long taskId,
-            Long reportId,
-            boolean success,
-            String failureSummary,
-            List<ApiRunStepResultResponse> stepResults,
-            List<ApiExecutionSuiteRunItemSnapshot> itemSnapshots,
-            List<ApiExecutionSuiteDataIteration> dataIterations
-    ) {
     }
 
     private ApiExecutionSuiteModuleEntity requireSuiteModule(Long id) {

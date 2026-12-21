@@ -16,7 +16,7 @@ public class AiGenerationTaskEventService {
         this.eventMapper = eventMapper;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public synchronized AiGenerationTaskEventResponse append(
             String taskId,
             String eventType,

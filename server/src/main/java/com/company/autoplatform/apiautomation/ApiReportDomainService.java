@@ -41,6 +41,7 @@ public class ApiReportDomainService {
     private final ReportMapper reportMapper;
     private final WorkspaceService workspaceService;
     private final ApiWorkspaceScopeSupport workspaceScopeSupport;
+    private final ApiReportResponseMapper responseMapper;
 
     public ApiReportDomainService(
             ApiDefinitionCaseRunHistoryMapper caseRunHistoryMapper,
@@ -49,7 +50,8 @@ public class ApiReportDomainService {
             ApiRunStepResultMapper runStepResultMapper,
             ReportMapper reportMapper,
             WorkspaceService workspaceService,
-            ApiWorkspaceScopeSupport workspaceScopeSupport
+            ApiWorkspaceScopeSupport workspaceScopeSupport,
+            ApiReportResponseMapper responseMapper
     ) {
         this.caseRunHistoryMapper = caseRunHistoryMapper;
         this.scenarioRunHistoryMapper = scenarioRunHistoryMapper;
@@ -58,6 +60,7 @@ public class ApiReportDomainService {
         this.reportMapper = reportMapper;
         this.workspaceService = workspaceService;
         this.workspaceScopeSupport = workspaceScopeSupport;
+        this.responseMapper = responseMapper;
     }
 
     public PageResponse<ApiAutomationReportItem> listReports(
@@ -170,17 +173,17 @@ public class ApiReportDomainService {
         if (reportKey.startsWith(CASE_KEY_PREFIX)) {
             ApiDefinitionCaseRunHistoryEntity history = requireCaseHistory(parseHistoryId(reportKey, CASE_KEY_PREFIX));
             workspaceScopeSupport.validateReadable(history.getWorkspaceId(), workspaceCode, "Current workspace cannot access the report");
-            return toCaseReportDetail(history);
+            return responseMapper.toCaseReportDetail(history);
         }
         if (reportKey.startsWith(SCENARIO_KEY_PREFIX)) {
             ApiScenarioRunHistoryEntity history = requireScenarioHistory(parseHistoryId(reportKey, SCENARIO_KEY_PREFIX));
             workspaceScopeSupport.validateReadable(history.getWorkspaceId(), workspaceCode, "Current workspace cannot access the report");
-            return toScenarioReportDetail(history);
+            return responseMapper.toScenarioReportDetail(history);
         }
         if (reportKey.startsWith(SUITE_KEY_PREFIX)) {
             ApiExecutionSuiteRunHistoryEntity history = requireSuiteHistory(parseHistoryId(reportKey, SUITE_KEY_PREFIX));
             workspaceScopeSupport.validateReadable(history.getWorkspaceId(), workspaceCode, "Current workspace cannot access the report");
-            return toSuiteReportDetail(history);
+            return responseMapper.toSuiteReportDetail(history);
         }
         throw new BadRequestException("Unsupported report key");
     }
@@ -298,15 +301,15 @@ public class ApiReportDomainService {
         Map<Long, Boolean> archivedByReportId = loadArchivedByReportId(reportIds);
         List<ApiAutomationReportItem> items = new ArrayList<>();
         items.addAll(caseEntities.stream()
-                .map(entity -> toCaseReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
+                .map(entity -> responseMapper.toCaseReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
                         archivedByReportId.getOrDefault(entity.getReportId(), false)))
                 .toList());
         items.addAll(scenarioEntities.stream()
-                .map(entity -> toScenarioReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
+                .map(entity -> responseMapper.toScenarioReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
                         archivedByReportId.getOrDefault(entity.getReportId(), false)))
                 .toList());
         items.addAll(suiteEntities.stream()
-                .map(entity -> toSuiteReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
+                .map(entity -> responseMapper.toSuiteReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
                         archivedByReportId.getOrDefault(entity.getReportId(), false)))
                 .toList());
         items = items.stream()
@@ -402,349 +405,6 @@ public class ApiReportDomainService {
         }
     }
 
-    private ApiAutomationReportItem toCaseReportItem(ApiDefinitionCaseRunHistoryEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return toCaseReportItem(entity, workspace, isArchived(entity.getReportId()));
-    }
-
-    private ApiAutomationReportItem toCaseReportItem(
-            ApiDefinitionCaseRunHistoryEntity entity,
-            WorkspaceEntity workspace,
-            boolean archived
-    ) {
-        return new ApiAutomationReportItem(
-                CASE_KEY_PREFIX + entity.getId(),
-                OBJECT_TYPE_CASE,
-                entity.getId(),
-                entity.getReportId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getCaseId(),
-                entity.getCaseName(),
-                entity.getCaseName(),
-                entity.getRunResult(),
-                entity.getFailureSummary(),
-                1,
-                isSuccessLike(entity.getRunResult()) ? 1 : 0,
-                isSuccessLike(entity.getRunResult()) ? 0 : 1,
-                0,
-                entity.getStatusCode(),
-                entity.getDurationMs(),
-                entity.getResponseSize(),
-                entity.getEnvironmentId(),
-                entity.getEnvironmentName(),
-                entity.getVariableSetId(),
-                entity.getVariableSetName(),
-                null,
-                null,
-                null,
-                null,
-                false,
-                null,
-                null,
-                0,
-                entity.getOperatorName(),
-                entity.getCreatedAt(),
-                archived
-        );
-    }
-
-    private ApiAutomationReportItem toSuiteReportItem(ApiExecutionSuiteRunHistoryEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return toSuiteReportItem(entity, workspace, isArchived(entity.getReportId()));
-    }
-
-    private ApiAutomationReportItem toSuiteReportItem(
-            ApiExecutionSuiteRunHistoryEntity entity,
-            WorkspaceEntity workspace,
-            boolean archived
-    ) {
-        return new ApiAutomationReportItem(
-                SUITE_KEY_PREFIX + entity.getId(),
-                OBJECT_TYPE_SUITE,
-                entity.getId(),
-                entity.getReportId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getSuiteId(),
-                entity.getSuiteName(),
-                entity.getSuiteName(),
-                entity.getResult(),
-                entity.getFailureSummary(),
-                entity.getTotalCount(),
-                entity.getSuccessCount(),
-                entity.getFailedCount(),
-                entity.getSkippedCount(),
-                null,
-                entity.getDurationMs(),
-                null,
-                entity.getEnvironmentId(),
-                null,
-                entity.getVariableSetId(),
-                null,
-                entity.getRunMode(),
-                entity.getRunOn(),
-                entity.getBranchName(),
-                entity.getTriggerSource(),
-                entity.getDataDrivenEnabled(),
-                entity.getDataFileId(),
-                entity.getDataFileName(),
-                entity.getDataRowCount(),
-                entity.getOperatorName(),
-                entity.getCreatedAt(),
-                archived
-        );
-    }
-
-    private ApiAutomationReportItem toScenarioReportItem(ApiScenarioRunHistoryEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return toScenarioReportItem(entity, workspace, isArchived(entity.getReportId()));
-    }
-
-    private ApiAutomationReportItem toScenarioReportItem(
-            ApiScenarioRunHistoryEntity entity,
-            WorkspaceEntity workspace,
-            boolean archived
-    ) {
-        return new ApiAutomationReportItem(
-                SCENARIO_KEY_PREFIX + entity.getId(),
-                OBJECT_TYPE_SCENARIO,
-                entity.getId(),
-                entity.getReportId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getScenarioId(),
-                entity.getScenarioName(),
-                entity.getScenarioName(),
-                entity.getResult(),
-                entity.getFailureSummary(),
-                entity.getTotalCount(),
-                entity.getSuccessCount(),
-                entity.getFailedCount(),
-                entity.getSkippedCount(),
-                null,
-                entity.getDurationMs(),
-                null,
-                entity.getEnvironmentId(),
-                null,
-                entity.getVariableSetId(),
-                null,
-                null,
-                null,
-                null,
-                null,
-                entity.getTestDatasetId() != null,
-                entity.getTestDatasetId(),
-                entity.getTestDatasetName(),
-                entity.getDataIterationJson() == null ? 0 : readDataIterations(entity.getDataIterationJson()).size(),
-                entity.getOperatorName(),
-                entity.getCreatedAt(),
-                archived
-        );
-    }
-
-    private ApiAutomationReportDetail toCaseReportDetail(ApiDefinitionCaseRunHistoryEntity entity) {
-        ApiAutomationReportItem item = toCaseReportItem(entity);
-        return new ApiAutomationReportDetail(
-                item.reportKey(),
-                item.objectType(),
-                item.historyId(),
-                item.reportId(),
-                item.workspaceCode(),
-                item.workspaceName(),
-                item.objectId(),
-                item.objectName(),
-                item.reportName(),
-                item.result(),
-                item.failureSummary(),
-                item.totalCount(),
-                item.successCount(),
-                item.failedCount(),
-                item.skippedCount(),
-                item.statusCode(),
-                item.durationMs(),
-                item.responseSize(),
-                item.environmentId(),
-                item.environmentName(),
-                item.variableSetId(),
-                item.variableSetName(),
-                item.runMode(),
-                item.runOn(),
-                null,
-                null,
-                null,
-                null,
-                item.branchName(),
-                item.triggerSource(),
-                item.dataDrivenEnabled(),
-                item.dataFileId(),
-                item.dataFileName(),
-                item.dataRowCount(),
-                item.operatorName(),
-                item.createdAt(),
-                item.archived(),
-                entity.getContextSnapshotJson(),
-                List.of(),
-                List.of(),
-                listRunStepResponses(entity.getReportId())
-        );
-    }
-
-    private ApiAutomationReportDetail toSuiteReportDetail(ApiExecutionSuiteRunHistoryEntity entity) {
-        ApiAutomationReportItem item = toSuiteReportItem(entity);
-        return new ApiAutomationReportDetail(
-                item.reportKey(),
-                item.objectType(),
-                item.historyId(),
-                item.reportId(),
-                item.workspaceCode(),
-                item.workspaceName(),
-                item.objectId(),
-                item.objectName(),
-                item.reportName(),
-                item.result(),
-                item.failureSummary(),
-                item.totalCount(),
-                item.successCount(),
-                item.failedCount(),
-                item.skippedCount(),
-                item.statusCode(),
-                item.durationMs(),
-                item.responseSize(),
-                item.environmentId(),
-                item.environmentName(),
-                item.variableSetId(),
-                item.variableSetName(),
-                item.runMode(),
-                item.runOn(),
-                entity.getContinueOnFailure(),
-                entity.getGlobalTimeoutMs(),
-                entity.getStepFailureRetryCount(),
-                entity.getDefaultStepWaitMs(),
-                item.branchName(),
-                item.triggerSource(),
-                item.dataDrivenEnabled(),
-                item.dataFileId(),
-                item.dataFileName(),
-                item.dataRowCount(),
-                item.operatorName(),
-                item.createdAt(),
-                item.archived(),
-                entity.getContextSnapshotJson(),
-                readSuiteDataIterations(entity.getDataIterationJson()),
-                readSuiteItemSnapshots(entity.getItemSnapshotJson()),
-                readSuiteStepResults(entity)
-        );
-    }
-
-    private ApiAutomationReportDetail toScenarioReportDetail(ApiScenarioRunHistoryEntity entity) {
-        ApiAutomationReportItem item = toScenarioReportItem(entity);
-        return new ApiAutomationReportDetail(
-                item.reportKey(),
-                item.objectType(),
-                item.historyId(),
-                item.reportId(),
-                item.workspaceCode(),
-                item.workspaceName(),
-                item.objectId(),
-                item.objectName(),
-                item.reportName(),
-                item.result(),
-                item.failureSummary(),
-                item.totalCount(),
-                item.successCount(),
-                item.failedCount(),
-                item.skippedCount(),
-                item.statusCode(),
-                item.durationMs(),
-                item.responseSize(),
-                item.environmentId(),
-                item.environmentName(),
-                item.variableSetId(),
-                item.variableSetName(),
-                item.runMode(),
-                item.runOn(),
-                null,
-                null,
-                null,
-                null,
-                item.branchName(),
-                item.triggerSource(),
-                item.dataDrivenEnabled(),
-                item.dataFileId(),
-                item.dataFileName(),
-                item.dataRowCount(),
-                item.operatorName(),
-                item.createdAt(),
-                item.archived(),
-                entity.getContextSnapshotJson(),
-                readDataIterations(entity.getDataIterationJson()),
-                List.of(),
-                readStepResults(entity.getDetailJson(), entity.getReportId())
-        );
-    }
-
-    private List<ApiRunStepResultResponse> listRunStepResponses(Long reportId) {
-        if (reportId == null) {
-            return List.of();
-        }
-        return runStepResultMapper.selectList(new LambdaQueryWrapper<ApiRunStepResultEntity>()
-                        .eq(ApiRunStepResultEntity::getReportId, reportId)
-                        .orderByAsc(ApiRunStepResultEntity::getStepOrder))
-                .stream()
-                .map(this::toRunStepResponse)
-                .toList();
-    }
-
-    private ApiRunStepResultResponse toRunStepResponse(ApiRunStepResultEntity entity) {
-        return new ApiRunStepResultResponse(
-                entity.getId(),
-                entity.getReportId(),
-                entity.getStepOrder(),
-                entity.getStepName(),
-                entity.getDefinitionId(),
-                Boolean.TRUE.equals(entity.getSuccess()),
-                entity.getDurationMs(),
-                ApiAutomationJsonSupport.read(entity.getRequestSnapshotJson(), ApiRequestSnapshot.class, null),
-                ApiAutomationJsonSupport.read(entity.getResponseSnapshotJson(), ApiResponseSnapshot.class, null),
-                ApiAutomationJsonSupport.readList(entity.getAssertionResultsJson(), new TypeReference<>() {
-                }, List.of()),
-                ApiAutomationJsonSupport.readList(entity.getExtractionResultsJson(), new TypeReference<>() {
-                }, List.of()),
-                ApiAutomationJsonSupport.readList(entity.getProcessorResultsJson(), new TypeReference<>() {
-                }, List.of()),
-                entity.getErrorMessage(),
-                entity.getCreatedAt()
-        );
-    }
-
-    private List<ApiExecutionSuiteRunItemSnapshot> readSuiteItemSnapshots(String json) {
-        return ApiAutomationJsonSupport.readList(json, new TypeReference<>() {
-        }, List.of());
-    }
-
-    private List<ApiExecutionSuiteDataIteration> readSuiteDataIterations(String json) {
-        return readDataIterations(json);
-    }
-
-    private List<ApiRunStepResultResponse> readSuiteStepResults(ApiExecutionSuiteRunHistoryEntity entity) {
-        return readStepResults(entity.getDetailJson(), entity.getReportId());
-    }
-
-    private List<ApiExecutionSuiteDataIteration> readDataIterations(String json) {
-        return ApiAutomationJsonSupport.readList(json, new TypeReference<>() {
-        }, List.of());
-    }
-
-    private List<ApiRunStepResultResponse> readStepResults(String json, Long reportId) {
-        List<ApiRunStepResultResponse> storedSteps = ApiAutomationJsonSupport.readList(json, new TypeReference<>() {
-        }, List.of());
-        if (!storedSteps.isEmpty()) {
-            return storedSteps;
-        }
-        return listRunStepResponses(reportId);
-    }
-
     private ApiDefinitionCaseRunHistoryEntity requireCaseHistory(Long id) {
         ApiDefinitionCaseRunHistoryEntity entity = caseRunHistoryMapper.selectById(id);
         if (entity == null) {
@@ -830,15 +490,15 @@ public class ApiReportDomainService {
                 : reportMapper.selectBatchIds(distinctReportIds).stream()
                 .collect(Collectors.toMap(ReportEntity::getId, report -> Boolean.TRUE.equals(report.getArchived())));
         items.addAll(caseEntities.stream()
-                .map(entity -> toCaseReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
+                .map(entity -> responseMapper.toCaseReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
                         archivedByReportId.getOrDefault(entity.getReportId(), false)))
                 .toList());
         items.addAll(scenarioEntities.stream()
-                .map(entity -> toScenarioReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
+                .map(entity -> responseMapper.toScenarioReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
                         archivedByReportId.getOrDefault(entity.getReportId(), false)))
                 .toList());
         items.addAll(suiteEntities.stream()
-                .map(entity -> toSuiteReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
+                .map(entity -> responseMapper.toSuiteReportItem(entity, resolveWorkspace(workspaces, entity.getWorkspaceId()),
                         archivedByReportId.getOrDefault(entity.getReportId(), false)))
                 .toList());
         String normalizedResult = blankToNull(query.result());

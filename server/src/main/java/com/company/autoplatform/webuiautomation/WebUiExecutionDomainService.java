@@ -65,9 +65,6 @@ public class WebUiExecutionDomainService {
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String EXECUTION_LOCATION_SERVER = "SERVER";
     private static final String EXECUTION_LOCATION_LOCAL_RUNNER = "LOCAL_RUNNER";
-    private static final String GLOBAL_VARIABLE_SET_TYPE = "GLOBAL";
-    private static final String BUSINESS_VARIABLE_SET_TYPE = "BUSINESS";
-    private static final String PAYMENT_CHANNEL_VARIABLE_SET_TYPE = "PAYMENT_CHANNEL";
 
     private final WebUiRunBatchMapper runBatchMapper;
     private final WebUiCiTokenMapper ciTokenMapper;
@@ -77,10 +74,6 @@ public class WebUiExecutionDomainService {
     private final WebUiCaseMapper caseMapper;
     private final WebUiCaseStepMapper caseStepMapper;
     private final WebUiEnvironmentResolver environmentResolver;
-    private final ParamSetMapper paramSetMapper;
-    private final MockApplicationMapper mockApplicationMapper;
-    private final MockReleaseMapper mockReleaseMapper;
-    private final MockExecutionCredentialService executionCredentialService;
     private final WorkspaceService workspaceService;
     private final ApiWorkspaceScopeSupport workspaceScopeSupport;
     private final ObjectProvider<WebUiBrowserRunner> browserRunnerProvider;
@@ -90,7 +83,10 @@ public class WebUiExecutionDomainService {
     private final WebUiLocatorContextSupport locatorContextSupport;
     private final WebUiUploadArtifactBindingSupport uploadArtifactBindingSupport;
     private final WebUiExecutionNotificationPublisher notificationPublisher;
-    private final String mockPublicBaseUrl;
+    private final WebUiExecutionProfileResolver profileResolver;
+    private final WebUiExecutionResponseMapper responseMapper;
+    private final WebUiLocalRunnerPayloadSupport payloadSupport;
+    private final WebUiCiBatchSupport ciBatchSupport;
 
     public WebUiExecutionDomainService(
             WebUiRunBatchMapper runBatchMapper,
@@ -101,10 +97,6 @@ public class WebUiExecutionDomainService {
             WebUiCaseMapper caseMapper,
             WebUiCaseStepMapper caseStepMapper,
             WebUiEnvironmentResolver environmentResolver,
-            ParamSetMapper paramSetMapper,
-            MockApplicationMapper mockApplicationMapper,
-            MockReleaseMapper mockReleaseMapper,
-            MockExecutionCredentialService executionCredentialService,
             WorkspaceService workspaceService,
             ApiWorkspaceScopeSupport workspaceScopeSupport,
             ObjectProvider<WebUiBrowserRunner> browserRunnerProvider,
@@ -114,6 +106,10 @@ public class WebUiExecutionDomainService {
             WebUiLocatorContextSupport locatorContextSupport,
             WebUiUploadArtifactBindingSupport uploadArtifactBindingSupport,
             WebUiExecutionNotificationPublisher notificationPublisher,
+            WebUiExecutionProfileResolver profileResolver,
+            WebUiExecutionResponseMapper responseMapper,
+            WebUiLocalRunnerPayloadSupport payloadSupport,
+            WebUiCiBatchSupport ciBatchSupport,
             @Value("${autoplatform.mock.public-base-url:http://localhost:${server.port:8080}/api/mock}") String mockPublicBaseUrl
     ) {
         this.runBatchMapper = runBatchMapper;
@@ -124,10 +120,6 @@ public class WebUiExecutionDomainService {
         this.caseMapper = caseMapper;
         this.caseStepMapper = caseStepMapper;
         this.environmentResolver = environmentResolver;
-        this.paramSetMapper = paramSetMapper;
-        this.mockApplicationMapper = mockApplicationMapper;
-        this.mockReleaseMapper = mockReleaseMapper;
-        this.executionCredentialService = executionCredentialService;
         this.workspaceService = workspaceService;
         this.workspaceScopeSupport = workspaceScopeSupport;
         this.browserRunnerProvider = browserRunnerProvider;
@@ -137,10 +129,13 @@ public class WebUiExecutionDomainService {
         this.locatorContextSupport = locatorContextSupport;
         this.uploadArtifactBindingSupport = uploadArtifactBindingSupport;
         this.notificationPublisher = notificationPublisher;
-        this.mockPublicBaseUrl = trimTrailingSlash(mockPublicBaseUrl);
+        this.profileResolver = profileResolver;
+        this.responseMapper = responseMapper;
+        this.payloadSupport = payloadSupport;
+        this.ciBatchSupport = ciBatchSupport;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiRunResponse runCase(Long id, String workspaceCode, WebUiRunRequest request) {
         WebUiCaseEntity webCase = requireCase(id);
         workspaceScopeSupport.validateReadable(webCase.getWorkspaceId(), workspaceCode, "Current workspace cannot run the web UI case");
@@ -150,7 +145,7 @@ public class WebUiExecutionDomainService {
             throw new BadRequestException("Web UI case has no enabled steps");
         }
         EnvironmentResolution environment = environmentResolver.resolve(request == null ? null : request.environmentId(), webCase.getWorkspaceId());
-        RunProfile profile = resolveRunProfile(
+        RunProfile profile = profileResolver.resolveRunProfile(
                 webCase,
                 environment,
                 request == null ? null : request.headless(),
@@ -163,7 +158,7 @@ public class WebUiExecutionDomainService {
         return execute(webCase, enabledSteps, profile, true, null, null, CurrentUserContext.require().displayName());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiLocalRunnerRunResponse createLocalRunnerRun(Long id, String workspaceCode, WebUiRunRequest request) {
         WebUiCaseEntity webCase = requireCase(id);
         workspaceScopeSupport.validateReadable(webCase.getWorkspaceId(), workspaceCode, "Current workspace cannot run the web UI case");
@@ -174,7 +169,7 @@ public class WebUiExecutionDomainService {
             throw new BadRequestException("Web UI case has no enabled steps");
         }
         EnvironmentResolution environment = environmentResolver.resolve(request == null ? null : request.environmentId(), webCase.getWorkspaceId());
-        RunProfile profile = resolveRunProfile(
+        RunProfile profile = profileResolver.resolveRunProfile(
                 webCase,
                 environment,
                 request == null ? null : request.headless(),
@@ -188,7 +183,7 @@ public class WebUiExecutionDomainService {
         WebUiRunEntity run = createRun(webCase, profile, runtimeSteps.size(), null, null, CurrentUserContext.require().displayName());
         run.setContextSnapshotJson(profile.contextSnapshotJson());
         runMapper.updateById(run);
-        List<Map<String, Object>> artifactRefs = buildLocalRunnerArtifactRefs(
+        List<Map<String, Object>> artifactRefs = payloadSupport.buildLocalRunnerArtifactRefs(
                 runtimeSteps,
                 request == null ? null : request.artifactRefs()
         );
@@ -205,8 +200,8 @@ public class WebUiExecutionDomainService {
                 MANUAL,
                 5,
                 null,
-                buildLocalRunnerEnvironmentSnapshot(profile),
-                buildLocalRunnerVariableSnapshot(profile),
+                payloadSupport.buildLocalRunnerEnvironmentSnapshot(profile),
+                payloadSupport.buildLocalRunnerVariableSnapshot(profile),
                 Map.of(),
                 Map.of(),
                 artifactRefs,
@@ -218,7 +213,7 @@ public class WebUiExecutionDomainService {
                         "quality", 75
                 ),
                 Map.of(
-                        "caseSnapshot", buildLocalRunnerCaseSnapshot(run, webCase, profile, runtimeSteps),
+                        "caseSnapshot", payloadSupport.buildLocalRunnerCaseSnapshot(run, webCase, profile, runtimeSteps),
                         "runOptions", Map.of(
                                 "debugMode", false,
                                 "formalReport", true
@@ -261,9 +256,9 @@ public class WebUiExecutionDomainService {
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiBatchRunResponse runBatch(String workspaceCode, WebUiBatchRunRequest request) {
-        List<Long> caseIds = normalizeBatchCaseIds(request == null ? null : request.caseIds());
+        List<Long> caseIds = ciBatchSupport.normalizeBatchCaseIds(request == null ? null : request.caseIds());
 
         WebUiCaseEntity firstCase = requireCase(caseIds.getFirst());
         workspaceScopeSupport.validateReadable(firstCase.getWorkspaceId(), workspaceCode, "Current workspace cannot run the web UI case");
@@ -288,9 +283,9 @@ public class WebUiExecutionDomainService {
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCiBatchRunResponse runCiBatch(String authorization, WebUiCiBatchRunRequest request) {
-        WebUiCiTokenEntity token = requireCiToken(authorization);
+        WebUiCiTokenEntity token = ciBatchSupport.requireCiToken(authorization);
         if (request == null) {
             throw new BadRequestException("Web UI CI batch run request cannot be empty");
         }
@@ -300,7 +295,7 @@ public class WebUiExecutionDomainService {
         }
         WebUiBatchRunResponse response = executeBatch(
                 workspace,
-                normalizeBatchCaseIds(request.caseIds()),
+                ciBatchSupport.normalizeBatchCaseIds(request.caseIds()),
                 request.batchName(),
                 request.environmentId(),
                 request.headless(),
@@ -333,13 +328,13 @@ public class WebUiExecutionDomainService {
                 response.failureSummary(),
                 blankToNull(request.externalBuildId()),
                 reportUrl,
-                buildCiSummaryText(response),
-                buildCiFailedRuns(response.runs()),
+                ciBatchSupport.buildCiSummaryText(response),
+                ciBatchSupport.buildCiFailedRuns(response.runs()),
                 response.runs()
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiRunResponse debugRunCase(String headerWorkspaceCode, DebugRunWebUiCaseRequest request) {
         WorkspaceEntity workspace = workspaceService.requireWritableWorkspace(
                 workspaceService.resolveTargetWorkspace(headerWorkspaceCode, request.workspaceCode()));
@@ -359,7 +354,7 @@ public class WebUiExecutionDomainService {
         debugCase.setHeadless(request.headless() == null || request.headless());
         debugCase.setDefaultTimeoutMs(normalizeCaseTimeout(request.defaultTimeoutMs()));
         debugCase.setStatus(normalizeStatus(request.status()));
-        RunProfile profile = resolveRunProfile(debugCase, environment, request.headless(), request.variableSetId(), request.mockApplicationId(), request.mockReleaseId(), request.mockEnabled(), request.runtimeVariables());
+        RunProfile profile = profileResolver.resolveRunProfile(debugCase, environment, request.headless(), request.variableSetId(), request.mockApplicationId(), request.mockReleaseId(), request.mockEnabled(), request.runtimeVariables());
         return execute(debugCase, enabledSteps, profile, false, null, null, CurrentUserContext.require().displayName());
     }
 
@@ -387,7 +382,7 @@ public class WebUiExecutionDomainService {
                 query.orderByDesc(WebUiRunBatchEntity::getCreatedAt)
                         .orderByDesc(WebUiRunBatchEntity::getId));
         List<WebUiRunBatchSummary> items = page.getRecords().stream()
-                .map(this::toBatchSummary)
+                .map(responseMapper::toBatchSummary)
                 .toList();
         return PageResponse.of(items, page.getTotal(), page.getCurrent(), page.getSize());
     }
@@ -395,7 +390,7 @@ public class WebUiExecutionDomainService {
     public WebUiRunBatchDetail getBatch(Long id, String workspaceCode) {
         WebUiRunBatchEntity batch = requireBatch(id);
         workspaceScopeSupport.validateReadable(batch.getWorkspaceId(), workspaceCode, "Current workspace cannot access the web UI batch");
-        return buildBatchDetail(batch);
+        return responseMapper.buildBatchDetail(batch);
     }
 
     WebUiRunBatchDetail getSharedBatch(Long id, Long workspaceId) {
@@ -403,18 +398,7 @@ public class WebUiExecutionDomainService {
         if (!workspaceId.equals(batch.getWorkspaceId())) {
             throw new NotFoundException("Web UI run batch not found");
         }
-        return buildBatchDetail(batch);
-    }
-
-    private WebUiRunBatchDetail buildBatchDetail(WebUiRunBatchEntity batch) {
-        List<WebUiRunSummary> runs = runMapper.selectList(new LambdaQueryWrapper<WebUiRunEntity>()
-                        .eq(WebUiRunEntity::getBatchId, batch.getId())
-                        .orderByAsc(WebUiRunEntity::getBatchSortOrder)
-                        .orderByAsc(WebUiRunEntity::getId))
-                .stream()
-                .map(this::toRunSummary)
-                .toList();
-        return new WebUiRunBatchDetail(toBatchSummary(batch), runs);
+        return responseMapper.buildBatchDetail(batch);
     }
 
     public PageResponse<WebUiRunSummary> listRuns(
@@ -445,7 +429,7 @@ public class WebUiExecutionDomainService {
                 query.orderByDesc(WebUiRunEntity::getCreatedAt)
                         .orderByDesc(WebUiRunEntity::getId));
         List<WebUiRunSummary> items = page.getRecords().stream()
-                .map(this::toRunSummary)
+                .map(responseMapper::toRunSummary)
                 .toList();
         return PageResponse.of(items, page.getTotal(), page.getCurrent(), page.getSize());
     }
@@ -453,7 +437,7 @@ public class WebUiExecutionDomainService {
     public WebUiRunDetail getRun(Long id, String workspaceCode) {
         WebUiRunEntity entity = requireRun(id);
         workspaceScopeSupport.validateReadable(entity.getWorkspaceId(), workspaceCode, "Current workspace cannot access the web UI run");
-        return buildRunDetail(entity, false, null);
+        return responseMapper.buildRunDetail(entity, false, null);
     }
 
     WebUiRunDetail getSharedRun(Long id, Long workspaceId, String token) {
@@ -461,18 +445,7 @@ public class WebUiExecutionDomainService {
         if (!workspaceId.equals(entity.getWorkspaceId())) {
             throw new NotFoundException("Web UI run not found");
         }
-        return buildRunDetail(entity, true, token);
-    }
-
-    private WebUiRunDetail buildRunDetail(WebUiRunEntity entity, boolean publicArtifactUrls, String token) {
-        List<WebUiRunStepResult> steps = listRunStepResults(entity.getId());
-        return new WebUiRunDetail(
-                toRunSummary(entity),
-                executionContextSupport.readExecutionContextSnapshot(entity.getContextSnapshotJson()),
-                publicArtifactUrls ? steps.stream()
-                        .map(step -> withPublicArtifactUrl(step, entity.getId(), token))
-                        .toList() : steps
-        );
+        return responseMapper.buildRunDetail(entity, true, token);
     }
 
     private WebUiRunResponse execute(
@@ -604,157 +577,6 @@ public class WebUiExecutionDomainService {
         return run;
     }
 
-    private Map<String, Object> buildLocalRunnerCaseSnapshot(
-            WebUiRunEntity run,
-            WebUiCaseEntity webCase,
-            RunProfile profile,
-            List<WebUiCaseStepEntity> runtimeSteps
-    ) {
-        return Map.of(
-                "formalRunId", run.getId(),
-                "caseId", webCase.getId(),
-                "caseName", webCase.getCaseName(),
-                "baseUrl", profile.baseUrl() == null ? "" : profile.baseUrl(),
-                "browserType", profile.browserType(),
-                "headless", profile.headless(),
-                "defaultTimeoutMs", profile.defaultTimeoutMs(),
-                "steps", runtimeSteps.stream()
-                        .map(step -> {
-                            Map<String, Object> item = new LinkedHashMap<>();
-                            item.put("id", step.getId());
-                            item.put("stepId", String.valueOf(step.getId() == null ? step.getSortOrder() : step.getId()));
-                            item.put("stepName", step.getStepName());
-                            item.put("stepType", step.getStepType());
-                            item.put("locatorType", step.getLocatorType());
-                            item.put("locatorValue", step.getLocatorValue());
-                            item.put("framePath", locatorContextSupport.framePath(step.getLocatorContextJson()));
-                            item.put("shadowPath", locatorContextSupport.shadowPath(step.getLocatorContextJson()));
-                            item.put("inputValue", step.getInputValue());
-                            item.put("timeoutMs", step.getTimeoutMs());
-                            item.put("continueOnFailure", Boolean.TRUE.equals(step.getContinueOnFailure()));
-                            item.put("screenshotPolicy", step.getScreenshotPolicy());
-                            item.put("enabled", true);
-                            item.put("sortOrder", step.getSortOrder());
-                            return item;
-                        })
-                        .toList()
-        );
-    }
-
-    private List<Map<String, Object>> buildLocalRunnerArtifactRefs(
-            List<WebUiCaseStepEntity> runtimeSteps,
-            List<Map<String, Object>> requestArtifactRefs
-    ) {
-        Map<String, Map<String, Object>> refsById = new LinkedHashMap<>();
-        for (WebUiCaseStepEntity step : runtimeSteps) {
-            Map<String, Object> artifactRef = buildArtifactRefFromUploadBinding(step);
-            String fileId = artifactRefFileId(artifactRef);
-            if (fileId != null) {
-                refsById.put(fileId, artifactRef);
-            }
-        }
-        if (requestArtifactRefs != null) {
-            for (Map<String, Object> artifactRef : requestArtifactRefs) {
-                String fileId = artifactRefFileId(artifactRef);
-                if (fileId != null) {
-                    refsById.put(fileId, new LinkedHashMap<>(artifactRef));
-                }
-            }
-        }
-        Map<String, Map<String, Object>> referencedRefs = new LinkedHashMap<>();
-        for (WebUiCaseStepEntity step : runtimeSteps) {
-            if (step == null || !isFileUploadStep(step)) {
-                continue;
-            }
-            String fileId = artifactReferenceFileId(step.getInputValue());
-            if (fileId == null) {
-                continue;
-            }
-            Map<String, Object> artifactRef = refsById.get(fileId);
-            if (artifactRef != null) {
-                referencedRefs.putIfAbsent(fileId, artifactRef);
-            } else {
-                throw new BadRequestException("File upload artifact is missing: " + fileId);
-            }
-        }
-        return List.copyOf(referencedRefs.values());
-    }
-
-    private Map<String, Object> buildArtifactRefFromUploadBinding(WebUiCaseStepEntity step) {
-        if (step == null || !isFileUploadStep(step)) {
-            return null;
-        }
-        WebUiUploadArtifactBinding binding = uploadArtifactBindingSupport.read(step.getUploadArtifactJson());
-        if (binding == null) {
-            return null;
-        }
-        LinkedHashMap<String, Object> artifactRef = new LinkedHashMap<>();
-        artifactRef.put("fileId", binding.fileId());
-        artifactRef.put("artifactId", binding.fileId());
-        artifactRef.put("fileName", binding.fileName());
-        artifactRef.put("contentType", binding.contentType());
-        artifactRef.put("contentBase64", binding.contentBase64());
-        artifactRef.put("size", binding.size());
-        return artifactRef;
-    }
-
-    private boolean isFileUploadStep(WebUiCaseStepEntity step) {
-        return step != null
-                && ("FILE_UPLOAD".equalsIgnoreCase(step.getStepType())
-                || "FILE_PICKER".equalsIgnoreCase(step.getStepType()));
-    }
-
-    private String artifactRefFileId(Map<String, Object> artifactRef) {
-        if (artifactRef == null) {
-            return null;
-        }
-        String fileId = stringValue(artifactRef.get("fileId"));
-        if (fileId != null) {
-            return fileId;
-        }
-        fileId = stringValue(artifactRef.get("artifactId"));
-        if (fileId != null) {
-            return fileId;
-        }
-        return stringValue(artifactRef.get("id"));
-    }
-
-    private String artifactReferenceFileId(String inputValue) {
-        String value = blankToNull(inputValue);
-        if (value == null || !value.regionMatches(true, 0, "artifact:", 0, "artifact:".length())) {
-            return null;
-        }
-        return blankToNull(value.substring("artifact:".length()));
-    }
-
-    private Map<String, Object> buildLocalRunnerEnvironmentSnapshot(RunProfile profile) {
-        LinkedHashMap<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("environmentId", profile.environmentId());
-        snapshot.put("environmentName", profile.environmentName());
-        snapshot.put("baseUrl", profile.baseUrl());
-        snapshot.put("browserType", profile.browserType());
-        snapshot.put("headless", profile.headless());
-        snapshot.put("defaultTimeoutMs", profile.defaultTimeoutMs());
-        WebUiExecutionContextSupport.ExecutionContextSnapshot contextSnapshot =
-                executionContextSupport.readExecutionContextSnapshot(profile.contextSnapshotJson());
-        WebUiExecutionContextSupport.MockSnapshot mock = contextSnapshot == null ? null : contextSnapshot.mock();
-        snapshot.put("mockApplicationId", mock == null ? null : mock.id());
-        snapshot.put("mockApplicationCode", mock == null ? null : mock.appCode());
-        snapshot.put("mockBaseUrl", mock == null ? null : mock.baseUrl());
-        snapshot.put("mockReleaseId", mock == null ? null : mock.releaseId());
-        snapshot.put("mockReleaseVersion", mock == null ? null : mock.releaseVersion());
-        snapshot.put("mockExecutionToken", profile.mockExecutionToken());
-        return snapshot;
-    }
-
-    private Map<String, Object> buildLocalRunnerVariableSnapshot(RunProfile profile) {
-        LinkedHashMap<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("variableSetId", profile.variableSetId());
-        snapshot.put("variableSetName", profile.variableSetName());
-        snapshot.put("variables", executionContextSupport.maskVariables(profile.variables()));
-        return snapshot;
-    }
-
     private WebUiRunBatchEntity createBatch(
             WorkspaceEntity workspace,
             String batchName,
@@ -827,16 +649,16 @@ public class WebUiExecutionDomainService {
             if (enabledSteps.isEmpty()) {
                 throw new BadRequestException("Web UI case has no enabled steps: " + webCase.getCaseName());
             }
-            RunProfile profile = resolveRunProfile(webCase, environment, headless, variableSetId, mockApplicationId, mockReleaseId, mockEnabled, runtimeVariables);
+            RunProfile profile = profileResolver.resolveRunProfile(webCase, environment, headless, variableSetId, mockApplicationId, mockReleaseId, mockEnabled, runtimeVariables);
             WebUiRunResponse runResponse = execute(webCase, enabledSteps, profile, true, batch.getId(), sortOrder, operatorName);
-            runSummaries.add(toRunSummary(requireRun(runResponse.runId())));
+            runSummaries.add(responseMapper.toRunSummary(requireRun(runResponse.runId())));
             sortOrder++;
             if (stopOnFailure && FAILED.equals(runResponse.status())) {
                 break;
             }
         }
 
-        WebUiRunBatchEntity finishedBatch = finishBatch(batch, runSummaries);
+        WebUiRunBatchEntity finishedBatch = ciBatchSupport.finishBatch(batch, runSummaries);
         return new WebUiBatchRunResponse(
                 finishedBatch.getId(),
                 finishedBatch.getBatchName(),
@@ -850,98 +672,6 @@ public class WebUiExecutionDomainService {
         );
     }
 
-    private List<Long> normalizeBatchCaseIds(List<Long> caseIds) {
-        if (caseIds == null || caseIds.isEmpty()) {
-            throw new BadRequestException("Web UI batch run requires at least one case");
-        }
-        List<Long> normalized = caseIds.stream()
-                .filter(id -> id != null)
-                .distinct()
-                .toList();
-        if (normalized.isEmpty()) {
-            throw new BadRequestException("Web UI batch run requires at least one case");
-        }
-        return normalized;
-    }
-
-    private WebUiCiTokenEntity requireCiToken(String authorization) {
-        String rawToken = extractBearerToken(authorization);
-        WebUiCiTokenEntity token = ciTokenMapper.selectOne(new LambdaQueryWrapper<WebUiCiTokenEntity>()
-                .eq(WebUiCiTokenEntity::getTokenHash, sha256(rawToken))
-                .eq(WebUiCiTokenEntity::getStatus, 1));
-        if (token == null) {
-            throw new BadRequestException("Invalid Web UI CI token");
-        }
-        return token;
-    }
-
-    private String extractBearerToken(String authorization) {
-        String trimmed = blankToNull(authorization);
-        if (trimmed == null || !trimmed.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
-            throw new BadRequestException("Web UI CI trigger requires Bearer token");
-        }
-        String token = blankToNull(trimmed.substring(BEARER_PREFIX.length()));
-        if (token == null) {
-            throw new BadRequestException("Web UI CI trigger requires Bearer token");
-        }
-        return token;
-    }
-
-    private String sha256(String value) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is not available", exception);
-        }
-    }
-
-    private String buildCiSummaryText(WebUiBatchRunResponse response) {
-        if (SUCCESS.equals(response.status())) {
-            return "Web UI 批次通过：" + response.successCases() + "/" + response.totalCases() + " 通过";
-        }
-        String summary = "Web UI 批次失败：" + response.failedCases() + "/" + response.totalCases() + " 失败";
-        String firstFailure = blankToNull(response.failureSummary());
-        return firstFailure == null ? summary : summary + "，首个失败：" + firstFailure;
-    }
-
-    private List<WebUiCiFailedRunSummary> buildCiFailedRuns(List<WebUiRunSummary> runs) {
-        return defaultList(runs).stream()
-                .filter(run -> FAILED.equals(run.status()))
-                .map(run -> new WebUiCiFailedRunSummary(
-                        run.id(),
-                        run.caseId(),
-                        run.caseName(),
-                        run.status(),
-                        run.failureSummary(),
-                        "/automation/web?tab=runs&runId=" + run.id()
-                ))
-                .toList();
-    }
-
-    private WebUiRunBatchEntity finishBatch(WebUiRunBatchEntity batch, List<WebUiRunSummary> runs) {
-        LocalDateTime finishedAt = LocalDateTime.now();
-        int successCases = (int) runs.stream().filter(run -> SUCCESS.equals(run.status())).count();
-        int failedCases = (int) runs.stream().filter(run -> FAILED.equals(run.status())).count();
-        String status = failedCases > 0 ? FAILED : SUCCESS;
-        String failureSummary = runs.stream()
-                .filter(run -> FAILED.equals(run.status()))
-                .map(WebUiRunSummary::failureSummary)
-                .filter(summary -> summary != null && !summary.isBlank())
-                .findFirst()
-                .orElse(null);
-        batch.setStatus(status);
-        batch.setSuccessCases(successCases);
-        batch.setFailedCases(failedCases);
-        batch.setDurationMs(Math.max(0L, Duration.between(batch.getStartedAt(), finishedAt).toMillis()));
-        batch.setFailureSummary(failureSummary);
-        batch.setFinishedAt(finishedAt);
-        batch.setUpdatedAt(finishedAt);
-        runBatchMapper.updateById(batch);
-        notificationPublisher.publishBatch(batch);
-        return batch;
-    }
-
     public WebUiArtifactFileDownload downloadArtifact(Long runId, Long artifactId, String workspaceCode) {
         WebUiRunEntity run = requireRun(runId);
         workspaceScopeSupport.validateReadable(run.getWorkspaceId(), workspaceCode, "Current workspace cannot access the web UI artifact");
@@ -949,7 +679,7 @@ public class WebUiExecutionDomainService {
     }
 
     @EventListener
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void handleLocalRunnerTaskFinalResult(LocalRunnerTaskFinalResultEvent event) {
         if (!"WEB_CASE_RUN".equals(event.taskType())) {
             return;
@@ -1061,7 +791,7 @@ public class WebUiExecutionDomainService {
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         runStepMapper.insert(entity);
-        return toRunStepResult(entity);
+        return responseMapper.toRunStepResult(entity);
     }
 
     private WebUiRunStepResult persistLocalRunnerStep(
@@ -1094,7 +824,7 @@ public class WebUiExecutionDomainService {
         entity.setCreatedAt(finishedAt);
         entity.setUpdatedAt(finishedAt);
         runStepMapper.insert(entity);
-        return toRunStepResult(entity);
+        return responseMapper.toRunStepResult(entity);
     }
 
     private List<Map<String, Object>> buildFailedLocalRunnerStepResults(
@@ -1202,7 +932,7 @@ public class WebUiExecutionDomainService {
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         runStepMapper.insert(entity);
-        return toRunStepResult(entity);
+        return responseMapper.toRunStepResult(entity);
     }
 
     private WebUiBrowserRunner.StepExecutionResult findResult(
@@ -1330,289 +1060,6 @@ public class WebUiExecutionDomainService {
         return number == null ? null : number.intValue();
     }
 
-    private RunProfile resolveRunProfile(
-            WebUiCaseEntity webCase,
-            EnvironmentResolution environment,
-            Boolean requestHeadless,
-            Long requestVariableSetId,
-            Long requestMockApplicationId,
-            Boolean mockEnabled,
-            Map<String, String> runtimeVariables
-    ) {
-        return resolveRunProfile(webCase, environment, requestHeadless, requestVariableSetId,
-                requestMockApplicationId, null, mockEnabled, runtimeVariables);
-    }
-
-    private RunProfile resolveRunProfile(
-            WebUiCaseEntity webCase,
-            EnvironmentResolution environment,
-            Boolean requestHeadless,
-            Long requestVariableSetId,
-            Long requestMockApplicationId,
-            Long requestMockReleaseId,
-            Boolean mockEnabled,
-            Map<String, String> runtimeVariables
-    ) {
-        String browserType = environment == null ? webCase.getBrowserType() : environment.browserType();
-        Boolean headless = requestHeadless != null ? requestHeadless : (environment == null ? webCase.getHeadless() : environment.headless());
-        String baseUrl = environment == null ? webCase.getBaseUrl() : environment.baseUrl();
-        Integer timeoutMs = environment == null ? webCase.getDefaultTimeoutMs() : environment.defaultTimeoutMs();
-        List<VariableSetResolution> environmentVariableSets = resolveVariableSets(
-                environment == null ? List.of() : environment.variableSetIds(),
-                environment == null ? List.of() : environment.disabledVariableSetIds(),
-                environment == null ? null : environment.defaultVariableSetId(),
-                webCase.getWorkspaceId()
-        );
-        VariableSetResolution defaultVariableSet = environmentVariableSets.stream()
-                .filter(item -> environment != null && environment.defaultVariableSetId() != null
-                        && environment.defaultVariableSetId().equals(item.id()))
-                .findFirst()
-                .orElse(null);
-        VariableSetResolution runtimeVariableSet = requestVariableSetId == null
-                || defaultVariableSet != null && requestVariableSetId.equals(defaultVariableSet.id())
-                ? null
-                : resolveVariableSet(requestVariableSetId, webCase.getWorkspaceId());
-        VariableSetResolution effectiveVariableSet = runtimeVariableSet == null ? defaultVariableSet : runtimeVariableSet;
-        MockResolution mock = resolveMockApplication(
-                Boolean.FALSE.equals(mockEnabled) ? null : (requestMockApplicationId == null && environment != null ? environment.mockApplicationId() : requestMockApplicationId),
-                Boolean.FALSE.equals(mockEnabled) ? null : (requestMockReleaseId == null && environment != null ? environment.mockReleaseId() : requestMockReleaseId),
-                webCase.getWorkspaceId()
-        );
-        if (mock != null) {
-            baseUrl = mock.baseUrl();
-        }
-        List<WebUiExecutionContextSupport.VariableSetSnapshot> variableSetSnapshots = new ArrayList<>();
-        Map<String, WebUiExecutionContextSupport.RuntimeVariable> variables = executionContextSupport.mergeVariables(
-                executionContextSupport.builtInVariables(),
-                List.of(),
-                List.of(),
-                null
-        );
-        applyVariableSets(variables, listGlobalVariableSets(webCase.getWorkspaceId()), variableSetSnapshots);
-        for (int index = environmentVariableSets.size() - 1; index >= 0; index--) {
-            applyVariableSet(variables, environmentVariableSets.get(index), variableSetSnapshots);
-        }
-        putServiceRuntimeVariables(variables, environment);
-        putMockRuntimeVariables(variables, mock);
-        executionContextSupport.putVariableItems(variables, environment == null ? List.of() : environment.variables());
-        applyVariableSet(variables, runtimeVariableSet, variableSetSnapshots);
-        putRuntimeVariables(variables, runtimeVariables);
-        String normalizedBrowserType = normalizeBrowserType(browserType);
-        boolean normalizedHeadless = headless == null || headless;
-        String resolvedBaseUrl = executionContextSupport.replaceVariables(blankToNull(baseUrl), variables);
-        int normalizedTimeoutMs = normalizeCaseTimeout(timeoutMs);
-        return new RunProfile(
-                environment == null ? null : environment.bridgeId(),
-                environment == null ? null : environment.name(),
-                normalizedBrowserType,
-                normalizedHeadless,
-                resolvedBaseUrl,
-                normalizedTimeoutMs,
-                effectiveVariableSet == null ? null : effectiveVariableSet.id(),
-                effectiveVariableSet == null ? null : effectiveVariableSet.name(),
-                variables,
-                mock == null ? null : mock.executionToken(executionCredentialService),
-                executionContextSupport.toJson(new WebUiExecutionContextSupport.ExecutionContextSnapshot(
-                        environment == null ? null : new WebUiExecutionContextSupport.EnvironmentSnapshot(
-                                environment.bridgeId(),
-                                environment.name(),
-                                resolvedBaseUrl,
-                                normalizedBrowserType,
-                                normalizedHeadless,
-                                normalizedTimeoutMs,
-                                environment.defaultServiceKey(),
-                                environment.services()
-                        ),
-                        effectiveVariableSet == null ? null : effectiveVariableSet.id(),
-                        effectiveVariableSet == null ? null : effectiveVariableSet.name(),
-                        variableSetSnapshots,
-                        mock == null ? null : new WebUiExecutionContextSupport.MockSnapshot(
-                        mock.id(),
-                        mock.appName(),
-                        mock.appCode(),
-                        mock.baseUrl(),
-                                mock.releaseId(),
-                                mock.releaseVersion()
-                        ),
-                        executionContextSupport.maskVariables(variables),
-                        null,
-                        null
-                ), "Failed to serialize Web UI execution context snapshot")
-        );
-    }
-
-    private MockResolution resolveMockApplication(Long mockApplicationId, Long mockReleaseId, Long workspaceId) {
-        if (mockApplicationId == null) {
-            return null;
-        }
-        MockApplicationEntity application = mockApplicationMapper.selectById(mockApplicationId);
-        if (application == null || !workspaceId.equals(application.getWorkspaceId())) {
-            throw new BadRequestException("Mock application must belong to the same workspace");
-        }
-        if (application.getStatus() != null && application.getStatus() == 0) {
-            throw new BadRequestException("Mock application is disabled");
-        }
-        return new MockResolution(
-                application.getId(),
-                application.getAppName(),
-                application.getAppCode(),
-                mockPublicBaseUrl + "/" + application.getAppCode(),
-                resolveMockRelease(application.getId(), workspaceId, mockReleaseId),
-                workspaceService.requireWorkspaceById(workspaceId).getWorkspaceCode()
-        );
-    }
-
-    private MockReleaseEntity activeMockRelease(Long mockApplicationId, Long workspaceId) {
-        if (mockApplicationId == null) {
-            return null;
-        }
-        return mockReleaseMapper.selectOne(new LambdaQueryWrapper<MockReleaseEntity>()
-                .eq(MockReleaseEntity::getAppId, mockApplicationId)
-                .eq(workspaceId != null, MockReleaseEntity::getWorkspaceId, workspaceId)
-                .eq(MockReleaseEntity::getActive, 1)
-                .orderByDesc(MockReleaseEntity::getVersionNo)
-                .last("LIMIT 1"));
-    }
-
-    private MockReleaseEntity resolveMockRelease(Long mockApplicationId, Long workspaceId, Long requestedReleaseId) {
-        if (requestedReleaseId == null) {
-            return activeMockRelease(mockApplicationId, workspaceId);
-        }
-        MockReleaseEntity release = mockReleaseMapper.selectOne(new LambdaQueryWrapper<MockReleaseEntity>()
-                .eq(MockReleaseEntity::getId, requestedReleaseId)
-                .eq(MockReleaseEntity::getAppId, mockApplicationId)
-                .eq(workspaceId != null, MockReleaseEntity::getWorkspaceId, workspaceId));
-        if (release == null) {
-            throw new BadRequestException("Mock release must belong to the selected Mock application and workspace");
-        }
-        return release;
-    }
-
-    private void putServiceRuntimeVariables(Map<String, WebUiExecutionContextSupport.RuntimeVariable> variables, EnvironmentResolution environment) {
-        if (variables == null || environment == null) {
-            return;
-        }
-        variables.put("BASE_URL", new WebUiExecutionContextSupport.RuntimeVariable(environment.baseUrl() == null ? "" : environment.baseUrl(), false));
-        variables.put("DEFAULT_SERVICE_URL", new WebUiExecutionContextSupport.RuntimeVariable(environment.baseUrl() == null ? "" : environment.baseUrl(), false));
-        variables.put("DEFAULT_SERVICE_KEY", new WebUiExecutionContextSupport.RuntimeVariable(environment.defaultServiceKey() == null ? "" : environment.defaultServiceKey(), false));
-        for (WebUiExecutionContextSupport.ServiceEndpoint service : defaultList(environment.services())) {
-            variables.put(service.key(), new WebUiExecutionContextSupport.RuntimeVariable(service.baseUrl() == null ? "" : service.baseUrl(), false));
-        }
-    }
-
-    private void putMockRuntimeVariables(Map<String, WebUiExecutionContextSupport.RuntimeVariable> variables, MockResolution mock) {
-        if (variables == null || mock == null) {
-            return;
-        }
-        variables.put("MOCK_BASE_URL", new WebUiExecutionContextSupport.RuntimeVariable(mock.baseUrl(), false));
-        variables.put("MOCK_APP_CODE", new WebUiExecutionContextSupport.RuntimeVariable(mock.appCode(), false));
-        variables.put("MOCK_APP_NAME", new WebUiExecutionContextSupport.RuntimeVariable(mock.appName(), false));
-    }
-
-    private void putRuntimeVariables(Map<String, WebUiExecutionContextSupport.RuntimeVariable> variables, Map<String, String> runtimeVariables) {
-        if (variables == null || runtimeVariables == null) {
-            return;
-        }
-        runtimeVariables.forEach((name, value) -> {
-            if (name != null && !name.isBlank()) {
-                variables.put(name.trim(), new WebUiExecutionContextSupport.RuntimeVariable(value == null ? "" : value, false));
-            }
-        });
-    }
-
-    private List<ParamSetEntity> listGlobalVariableSets(Long workspaceId) {
-        if (workspaceId == null) {
-            return List.of();
-        }
-        return paramSetMapper.selectList(new LambdaQueryWrapper<ParamSetEntity>()
-                .eq(ParamSetEntity::getWorkspaceId, workspaceId)
-                .eq(ParamSetEntity::getParamType, GLOBAL_VARIABLE_SET_TYPE)
-                .eq(ParamSetEntity::getStatus, 1)
-                .orderByAsc(ParamSetEntity::getId));
-    }
-
-    private void applyVariableSets(
-            Map<String, WebUiExecutionContextSupport.RuntimeVariable> variables,
-            List<ParamSetEntity> variableSets,
-            List<WebUiExecutionContextSupport.VariableSetSnapshot> snapshots
-    ) {
-        for (ParamSetEntity variableSet : defaultList(variableSets)) {
-            applyVariableSet(
-                    variables,
-                    new VariableSetResolution(variableSet.getId(), variableSet.getParamName(), executionContextSupport.readVariables(variableSet.getContentJson())),
-                    snapshots
-            );
-        }
-    }
-
-    private void applyVariableSet(
-            Map<String, WebUiExecutionContextSupport.RuntimeVariable> variables,
-            VariableSetResolution variableSet,
-            List<WebUiExecutionContextSupport.VariableSetSnapshot> snapshots
-    ) {
-        if (variableSet == null) {
-            return;
-        }
-        executionContextSupport.putVariableItems(variables, variableSet.variables());
-        snapshots.add(new WebUiExecutionContextSupport.VariableSetSnapshot(variableSet.id(), variableSet.name()));
-    }
-
-    private VariableSetResolution resolveVariableSet(Long variableSetId, Long workspaceId) {
-        if (variableSetId == null) {
-            return null;
-        }
-        ParamSetEntity variableSet = paramSetMapper.selectById(variableSetId);
-        if (variableSet == null || !isWebUiRuntimeVariableSet(variableSet.getParamType())) {
-            throw new NotFoundException("Web UI variable set not found");
-        }
-        if (!workspaceId.equals(variableSet.getWorkspaceId())) {
-            throw new BadRequestException("Web UI variable set must belong to the same workspace");
-        }
-        if (variableSet.getStatus() != null && variableSet.getStatus() == 0) {
-            throw new BadRequestException("Web UI variable set is disabled");
-        }
-        return new VariableSetResolution(
-                variableSet.getId(),
-                variableSet.getParamName(),
-                executionContextSupport.readVariables(variableSet.getContentJson())
-        );
-    }
-
-    private List<VariableSetResolution> resolveVariableSets(
-            List<Long> variableSetIds,
-            List<Long> disabledVariableSetIds,
-            Long defaultVariableSetId,
-            Long workspaceId
-    ) {
-        List<Long> orderedIds = new ArrayList<>(defaultList(variableSetIds));
-        if (orderedIds.isEmpty() && defaultVariableSetId != null) {
-            orderedIds.add(defaultVariableSetId);
-        }
-        List<Long> disabledIds = defaultList(disabledVariableSetIds);
-        List<VariableSetResolution> result = new ArrayList<>();
-        for (Long id : orderedIds) {
-            if (id == null || disabledIds.contains(id) || result.stream().anyMatch(item -> id.equals(item.id()))) {
-                continue;
-            }
-            result.add(resolveVariableSet(id, workspaceId));
-        }
-        return result;
-    }
-
-    private boolean isWebUiRuntimeVariableSet(String paramType) {
-        return WebUiExecutionContextSupport.WEB_UI_VARIABLE_SET_TYPE.equals(paramType)
-                || BUSINESS_VARIABLE_SET_TYPE.equals(paramType)
-                || PAYMENT_CHANNEL_VARIABLE_SET_TYPE.equals(paramType);
-    }
-
-    private String trimTrailingSlash(String value) {
-        String normalized = value == null || value.isBlank() ? "http://localhost:8080/api/mock" : value.trim();
-        while (normalized.endsWith("/")) {
-            normalized = normalized.substring(0, normalized.length() - 1);
-        }
-        return normalized;
-    }
-
     private List<WebUiCaseStepEntity> resolveRuntimeSteps(
             List<WebUiCaseStepEntity> steps,
             Map<String, WebUiExecutionContextSupport.RuntimeVariable> variables
@@ -1708,166 +1155,4 @@ public class WebUiExecutionDomainService {
         return steps;
     }
 
-    private List<WebUiRunStepResult> listRunStepResults(Long runId) {
-        return runStepMapper.selectList(new LambdaQueryWrapper<WebUiRunStepEntity>()
-                        .eq(WebUiRunStepEntity::getRunId, runId)
-                        .orderByAsc(WebUiRunStepEntity::getSortOrder)
-                        .orderByAsc(WebUiRunStepEntity::getId))
-                .stream()
-                .map(this::toRunStepResult)
-                .toList();
-    }
-
-    private WebUiRunSummary toRunSummary(WebUiRunEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        WebUiExecutionContextSupport.ExecutionContextSnapshot contextSnapshot =
-                executionContextSupport.readExecutionContextSnapshot(entity.getContextSnapshotJson());
-        String executionLocation = contextSnapshot == null || contextSnapshot.executionLocation() == null
-                ? EXECUTION_LOCATION_SERVER
-                : contextSnapshot.executionLocation();
-        return new WebUiRunSummary(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getBatchId(),
-                entity.getBatchSortOrder(),
-                entity.getCaseId(),
-                entity.getCaseName(),
-                entity.getEnvironmentId(),
-                entity.getEnvironmentName(),
-                entity.getStatus(),
-                entity.getBrowserType(),
-                entity.getHeadless(),
-                entity.getBaseUrl(),
-                entity.getDurationMs(),
-                entity.getFailureSummary(),
-                entity.getTotalSteps(),
-                entity.getPassedSteps(),
-                entity.getFailedSteps(),
-                entity.getSkippedSteps(),
-                entity.getOperatorName(),
-                executionLocation,
-                contextSnapshot == null ? null : contextSnapshot.localRunnerRunId(),
-                entity.getStartedAt(),
-                entity.getFinishedAt(),
-                entity.getCreatedAt()
-        );
-    }
-
-    private WebUiRunBatchSummary toBatchSummary(WebUiRunBatchEntity entity) {
-        WorkspaceEntity workspace = workspaceService.requireWorkspaceById(entity.getWorkspaceId());
-        return new WebUiRunBatchSummary(
-                entity.getId(),
-                workspace.getWorkspaceCode(),
-                workspace.getWorkspaceName(),
-                entity.getBatchName(),
-                entity.getSource(),
-                entity.getEnvironmentId(),
-                entity.getEnvironmentName(),
-                entity.getStatus(),
-                entity.getTotalCases(),
-                entity.getSuccessCases(),
-                entity.getFailedCases(),
-                entity.getDurationMs(),
-                entity.getFailureSummary(),
-                entity.getOperatorName(),
-                entity.getCiTokenId(),
-                entity.getExternalBuildId(),
-                entity.getStartedAt(),
-                entity.getFinishedAt(),
-                entity.getCreatedAt()
-        );
-    }
-
-    private WebUiRunStepResult toRunStepResult(WebUiRunStepEntity entity) {
-        String screenshotUrl = entity.getScreenshotArtifactId() == null
-                ? null
-                : "/api/automation/web/runs/" + entity.getRunId()
-                + "/artifacts/" + entity.getScreenshotArtifactId() + "/download";
-        return new WebUiRunStepResult(
-                entity.getId(),
-                entity.getCaseStepId(),
-                entity.getStepName(),
-                entity.getStepType(),
-                entity.getStatus(),
-                entity.getLocatorType(),
-                entity.getLocatorValue(),
-                entity.getInputValueSnapshot(),
-                entity.getDurationMs(),
-                entity.getErrorMessage(),
-                entity.getScreenshotArtifactId(),
-                screenshotUrl,
-                entity.getSortOrder(),
-                entity.getStartedAt(),
-                entity.getFinishedAt()
-        );
-    }
-
-    private WebUiRunStepResult withPublicArtifactUrl(WebUiRunStepResult step, Long runId, String token) {
-        if (step.screenshotArtifactId() == null) {
-            return step;
-        }
-        return new WebUiRunStepResult(
-                step.id(),
-                step.caseStepId(),
-                step.stepName(),
-                step.stepType(),
-                step.status(),
-                step.locatorType(),
-                step.locatorValue(),
-                step.inputValueSnapshot(),
-                step.durationMs(),
-                step.errorMessage(),
-                step.screenshotArtifactId(),
-                "/api/public/automation/web/report-shares/" + token
-                        + "/runs/" + runId
-                        + "/artifacts/" + step.screenshotArtifactId() + "/download",
-                step.sortOrder(),
-                step.startedAt(),
-                step.finishedAt()
-        );
-    }
-
-    private record RunProfile(
-            Long environmentId,
-            String environmentName,
-            String browserType,
-            boolean headless,
-            String baseUrl,
-            int defaultTimeoutMs,
-            Long variableSetId,
-            String variableSetName,
-            Map<String, WebUiExecutionContextSupport.RuntimeVariable> variables,
-            String mockExecutionToken,
-            String contextSnapshotJson
-    ) {
-    }
-
-    private record VariableSetResolution(
-            Long id,
-            String name,
-            List<WebUiExecutionContextSupport.VariableItem> variables
-    ) {
-    }
-
-    private record MockResolution(
-            Long id,
-            String appName,
-            String appCode,
-            String baseUrl,
-            MockReleaseEntity release,
-            String workspaceCode
-    ) {
-        Long releaseId() {
-            return release == null ? null : release.getId();
-        }
-
-        Integer releaseVersion() {
-            return release == null ? null : release.getVersionNo();
-        }
-
-        String executionToken(MockExecutionCredentialService credentialService) {
-            return release == null ? null : credentialService.issue(workspaceCode, appCode, release.getId());
-        }
-    }
 }

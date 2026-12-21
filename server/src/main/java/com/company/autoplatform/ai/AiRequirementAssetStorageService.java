@@ -1,5 +1,6 @@
 package com.company.autoplatform.ai;
 
+import com.company.autoplatform.common.AbstractLocalFileStorage;
 import com.company.autoplatform.common.BadRequestException;
 import com.company.autoplatform.common.StoragePathSupport;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,15 +22,13 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class AiRequirementAssetStorageService {
+public class AiRequirementAssetStorageService extends AbstractLocalFileStorage {
 
     private static final long MAX_FILE_SIZE = 5 * 1024 * 1024L;
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of("png", "jpg", "jpeg", "webp");
 
-    private final Path storageRoot;
-
     public AiRequirementAssetStorageService(@Value("${app.ai.asset-storage-root:./data/ai-assets}") String storageRoot) {
-        this.storageRoot = Paths.get(storageRoot).toAbsolutePath().normalize();
+        super(storageRoot);
     }
 
     public StoredAiRequirementFile storeUploaded(Long userId, MultipartFile file) {
@@ -85,28 +84,11 @@ public class AiRequirementAssetStorageService {
     }
 
     public Resource loadResource(AiRequirementAssetEntity asset) {
-        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, asset.getStoredPath());
-        try {
-            Resource resource = new UrlResource(target.toUri());
-            if (!resource.exists()) {
-                throw new BadRequestException("需求图片不存在或已被清理");
-            }
-            return resource;
-        } catch (MalformedURLException exception) {
-            throw new BadRequestException("需求图片路径无效");
-        }
+        return requireExistingResource(asset.getStoredPath(), "需求图片不存在或已被清理", "需求图片路径无效");
     }
 
     public void delete(String storedPath) {
-        if (storedPath == null || storedPath.isBlank()) {
-            return;
-        }
-        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storedPath);
-        try {
-            Files.deleteIfExists(target);
-            deleteEmptyParents(target.getParent());
-        } catch (IOException ignored) {
-        }
+        deleteStoredFile(storedPath, true);
     }
 
     public List<StoredAiRequirementFile> storeUploadedAll(Long userId, List<MultipartFile> files) {
@@ -138,36 +120,7 @@ public class AiRequirementAssetStorageService {
         }
     }
 
-    private String cleanFileName(String fileName) {
-        return StringUtils.cleanPath(fileName);
-    }
-
     private String resolveExtension(String fileName) {
-        int dotIndex = fileName.lastIndexOf('.');
-        if (dotIndex < 0 || dotIndex == fileName.length() - 1) {
-            throw new BadRequestException("图片文件名缺少扩展名");
-        }
-        return fileName.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
-    }
-
-    private void deleteEmptyParents(Path directory) throws IOException {
-        Path current = directory;
-        while (current != null && current.startsWith(storageRoot) && !current.equals(storageRoot)) {
-            if (!Files.exists(current)) {
-                current = current.getParent();
-                continue;
-            }
-            try (var stream = Files.list(current)) {
-                if (stream.findAny().isPresent()) {
-                    return;
-                }
-            }
-            Files.deleteIfExists(current);
-            current = current.getParent();
-        }
-    }
-
-    private String normalizeContentType(String contentType) {
-        return (contentType == null || contentType.isBlank()) ? "application/octet-stream" : contentType;
+        return resolveExtension(fileName, "图片文件名缺少扩展名");
     }
 }

@@ -69,7 +69,7 @@ public class PlatformNotificationSettingsService {
         return toItem(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public SettingsItem saveSettings(SaveSettingsRequest request) {
         requireSuperAdmin();
         PlatformNotificationSettingsEntity entity = findSettings();

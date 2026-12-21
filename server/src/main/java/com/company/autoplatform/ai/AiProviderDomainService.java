@@ -101,7 +101,7 @@ public class AiProviderDomainService {
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteProvider(Long id, String headerWorkspaceCode) {
         requireProviderConnection(id);
         aiCaseConfigMapper.update(null, new LambdaUpdateWrapper<AiCaseConfigEntity>()
@@ -239,7 +239,7 @@ public class AiProviderDomainService {
         return toModelItem(modelEntity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteProviderModel(Long connectionId, Long modelId, String headerWorkspaceCode) {
         AiProviderConnectionEntity connection = requireProviderConnection(connectionId);
         AiProviderModelEntity modelEntity = requireProviderModel(connectionId, modelId);

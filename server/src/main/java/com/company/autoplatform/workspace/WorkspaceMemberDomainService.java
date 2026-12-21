@@ -142,7 +142,7 @@ public class WorkspaceMemberDomainService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceMemberItem createMember(String workspaceCode, CreateWorkspaceMemberRequest request) {
         WorkspaceEntity workspace = workspaceAccessSupport.requireWorkspaceAdmin(workspaceCode);
         return upsertMember(
@@ -154,7 +154,7 @@ public class WorkspaceMemberDomainService {
         );
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     WorkspaceMemberItem addApprovedMember(WorkspaceEntity workspace, Long userId) {
         return upsertMember(workspace, userId, ROLE_MEMBER, null, null);
     }
@@ -195,7 +195,7 @@ public class WorkspaceMemberDomainService {
         return toMemberItem(entity, workspace);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public List<WorkspaceMemberItem> createMembers(String workspaceCode, BatchWorkspaceMemberRequest request) {
         var distinctUserIds = new java.util.LinkedHashSet<>(request.userIds());
         if (distinctUserIds.contains(null)) {
@@ -216,7 +216,7 @@ public class WorkspaceMemberDomainService {
         return result;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceMemberItem updateMember(String workspaceCode, Long memberId, UpdateWorkspaceMemberRequest request) {
         WorkspaceEntity workspace = workspaceAccessSupport.requireWorkspaceAdmin(workspaceCode);
         WorkspaceMemberEntity entity = requireMember(memberId);
@@ -240,7 +240,7 @@ public class WorkspaceMemberDomainService {
         return toMemberItem(entity, workspace);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteMember(String workspaceCode, Long memberId) {
         workspaceAccessSupport.requireWorkspaceAdmin(workspaceCode);
         if (memberId < 0) {

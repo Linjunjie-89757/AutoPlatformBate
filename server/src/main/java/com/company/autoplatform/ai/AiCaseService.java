@@ -374,7 +374,7 @@ public class AiCaseService {
         return aiProviderDomainService.previewProviderModels(headerWorkspaceCode, request);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteProvider(Long id, String headerWorkspaceCode) {
         aiProviderDomainService.deleteProvider(id, headerWorkspaceCode);
     }
@@ -404,7 +404,7 @@ public class AiCaseService {
         return aiProviderDomainService.updateProviderModelStatus(connectionId, modelId, headerWorkspaceCode, selectable);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteProviderModel(Long connectionId, Long modelId, String headerWorkspaceCode) {
         aiProviderDomainService.deleteProviderModel(connectionId, modelId, headerWorkspaceCode);
     }

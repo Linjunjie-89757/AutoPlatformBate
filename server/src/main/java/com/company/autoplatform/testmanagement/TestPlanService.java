@@ -73,6 +73,7 @@ public class TestPlanService {
     private final WorkspaceAccessSupport workspaceAccessSupport;
     private final TestActivityLogService activityLogService;
     private final TestPlanPdfReportService pdfReportService;
+    private final TestPlanResponseAssembler responseAssembler;
 
     public TestPlanService(
             TestPlanMapper planMapper,
@@ -96,7 +97,8 @@ public class TestPlanService {
             TestManagementWorkspaceSupport workspaceSupport,
             WorkspaceAccessSupport workspaceAccessSupport,
             TestActivityLogService activityLogService,
-            TestPlanPdfReportService pdfReportService
+            TestPlanPdfReportService pdfReportService,
+            TestPlanResponseAssembler responseAssembler
     ) {
         this.planMapper = planMapper;
         this.planRequirementMapper = planRequirementMapper;
@@ -120,6 +122,7 @@ public class TestPlanService {
         this.workspaceAccessSupport = workspaceAccessSupport;
         this.activityLogService = activityLogService;
         this.pdfReportService = pdfReportService;
+        this.responseAssembler = responseAssembler;
     }
 
     public PageResponse<TestPlanResponse> list(
@@ -154,16 +157,16 @@ public class TestPlanService {
                 new Page<>(safePageNo, safePageSize),
                 query.orderByDesc(TestPlanEntity::getUpdatedAt).orderByDesc(TestPlanEntity::getId)
         );
-        return PageResponse.of(assemble(page.getRecords(), scope.workspaces()), page.getTotal(), page.getCurrent(), page.getSize());
+        return PageResponse.of(responseAssembler.assemble(page.getRecords(), scope.workspaces()), page.getTotal(), page.getCurrent(), page.getSize());
     }
 
     public TestPlanResponse get(Long id, String workspaceCode) {
         TestPlanEntity entity = requireReadable(id, workspaceCode);
         WorkspaceEntity workspace = workspaceSupport.requireReadableEntityWorkspace(workspaceCode, entity.getWorkspaceId());
-        return assemble(List.of(entity), Map.of(workspace.getId(), workspace)).getFirst();
+        return responseAssembler.assemble(List.of(entity), Map.of(workspace.getId(), workspace)).getFirst();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse create(String workspaceCode, CreateTestPlanRequest request) {
         WorkspaceEntity workspace = workspaceSupport.requireWritableWorkspace(workspaceCode);
         validatePurpose(request.purpose(), request.versionId(), workspace.getId(), request.requirementIds(), request.draft());
@@ -212,7 +215,7 @@ public class TestPlanService {
         return get(plan.getId(), workspace.getWorkspaceCode());
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse createAndStart(String workspaceCode, CreateTestPlanRequest request) {
         workspaceAccessSupport.requirePermission(workspaceCode, "test_management.execute");
         if (request.draft()) {
@@ -222,7 +225,7 @@ public class TestPlanService {
         return start(created.id(), workspaceCode, new TestPlanActionRequest(created.lockVersion(), false, null));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse update(Long id, String workspaceCode, UpdateTestPlanRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireEditable(plan);
@@ -262,7 +265,7 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse copy(Long id, String workspaceCode, CopyTestPlanRequest request) {
         TestPlanEntity source = requireReadable(id, workspaceCode);
         workspaceSupport.requireWritableEntityWorkspace(workspaceCode, source.getWorkspaceId());
@@ -329,7 +332,7 @@ public class TestPlanService {
         return get(target.getId(), workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void delete(Long id, String workspaceCode, Integer expectedVersion) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireExpectedVersion(plan.getLockVersion(), expectedVersion, "测试计划");
@@ -348,7 +351,7 @@ public class TestPlanService {
         activityLogService.record(plan.getWorkspaceId(), ActivityEntityType.PLAN, id, "PLAN_DELETED", "删除测试计划", null);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse replaceRequirements(Long id, String workspaceCode, ReplaceTestPlanRequirementsRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireEditable(plan);
@@ -360,7 +363,7 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse replaceCases(Long id, String workspaceCode, ReplaceTestPlanCasesRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireEditable(plan);
@@ -371,7 +374,7 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse addCases(Long id, String workspaceCode, AddTestPlanCasesRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireNotTerminal(plan);
@@ -385,7 +388,7 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse removeCase(Long id, Long planCaseId, String workspaceCode, Integer expectedVersion, String reason) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireNotTerminal(plan);
@@ -406,7 +409,7 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse assignCase(Long id, Long planCaseId, String workspaceCode, AssignTestPlanCaseRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireNotTerminal(plan);
@@ -424,7 +427,7 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse updateCaseSnapshot(Long id, Long planCaseId, String workspaceCode, UpdateTestPlanCaseSnapshotRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         if (plan.getStatus() != PlanStatus.DRAFT && plan.getStatus() != PlanStatus.PENDING) {
@@ -449,7 +452,7 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse recordResult(Long id, Long planCaseId, String workspaceCode, RecordTestPlanCaseResultRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         if (plan.getStatus() != PlanStatus.RUNNING) throw TestManagementException.invalidTransition("测试计划执行", plan.getStatus(), "RESULT");
@@ -503,7 +506,7 @@ public class TestPlanService {
         )).toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse start(Long id, String workspaceCode, TestPlanActionRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireExpectedVersion(plan.getLockVersion(), request.expectedVersion(), "测试计划");
@@ -520,17 +523,17 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse block(Long id, String workspaceCode, TestPlanActionRequest request) {
         return transitionSimple(id, workspaceCode, request, PlanStatus.BLOCKED, "PLAN_BLOCKED", "阻塞测试计划", true);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse resume(Long id, String workspaceCode, TestPlanActionRequest request) {
         return transitionSimple(id, workspaceCode, request, PlanStatus.RUNNING, "PLAN_RESUMED", "恢复测试计划", false);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse complete(Long id, String workspaceCode, TestPlanActionRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireExpectedVersion(plan.getLockVersion(), request.expectedVersion(), "测试计划");
@@ -549,7 +552,7 @@ public class TestPlanService {
         return get(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanResponse cancel(Long id, String workspaceCode, TestPlanActionRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         requireExpectedVersion(plan.getLockVersion(), request.expectedVersion(), "测试计划");
@@ -687,7 +690,7 @@ public class TestPlanService {
         return defects;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public List<BugEntity> linkDefect(Long id, Long planCaseId, String workspaceCode, LinkTestPlanDefectRequest request) {
         workspaceAccessSupport.requirePermission(workspaceCode, "test_management.execute");
         TestPlanEntity plan = requireWritable(id, workspaceCode);
@@ -703,7 +706,7 @@ public class TestPlanService {
         return listDefects(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public List<BugEntity> unlinkDefect(Long id, Long planCaseId, Long defectId, String workspaceCode) {
         workspaceAccessSupport.requirePermission(workspaceCode, "test_management.execute");
         TestPlanEntity plan = requireWritable(id, workspaceCode);
@@ -721,7 +724,7 @@ public class TestPlanService {
         return listDefects(id, workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public Object createDefect(Long id, Long planCaseId, String workspaceCode, CreateBugRequest request) {
         workspaceAccessSupport.requirePermission(workspaceCode, "bugs.create");
         TestPlanEntity plan = requireWritable(id, workspaceCode);
@@ -750,7 +753,7 @@ public class TestPlanService {
         return bugService.getBug(detail.id(), workspaceCode);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public List<TestPlanExecutionAttachmentResponse> uploadExecutionEvidence(Long id, Long planCaseId, String workspaceCode, List<MultipartFile> files) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         if (plan.getStatus() != PlanStatus.RUNNING) throw TestManagementException.invalidTransition("上传执行证据", plan.getStatus(), "EVIDENCE");
@@ -771,7 +774,7 @@ public class TestPlanService {
             stored.forEach(item -> executionAttachmentStorageService.delete(item.storedPath()));
             throw exception;
         }
-        return created.stream().map(this::toExecutionAttachmentResponse).toList();
+        return created.stream().map(responseAssembler::toExecutionAttachmentResponse).toList();
     }
 
     public List<TestPlanExecutionAttachmentResponse> listExecutionEvidence(Long id, Long planCaseId, String workspaceCode) {
@@ -780,10 +783,10 @@ public class TestPlanService {
                         .eq(TestPlanExecutionAttachmentEntity::getPlanId, id)
                         .eq(TestPlanExecutionAttachmentEntity::getPlanCaseId, planCaseId)
                         .orderByAsc(TestPlanExecutionAttachmentEntity::getId))
-                .stream().map(this::toExecutionAttachmentResponse).toList();
+                .stream().map(responseAssembler::toExecutionAttachmentResponse).toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteExecutionEvidence(Long id, Long planCaseId, Long attachmentId, String workspaceCode) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         if (plan.getStatus() != PlanStatus.RUNNING) throw TestManagementException.invalidTransition("删除执行证据", plan.getStatus(), "EVIDENCE");
@@ -804,7 +807,7 @@ public class TestPlanService {
         TestPlanEntity plan = requireReadable(id, workspaceCode);
         TestPlanReportEntity report = reportMapper.selectOne(new LambdaQueryWrapper<TestPlanReportEntity>().eq(TestPlanReportEntity::getPlanId, id));
         if (report == null) throw TestManagementException.notFound("测试报告", id);
-        return toReportResponse(report);
+        return responseAssembler.toReportResponse(report);
     }
 
     public GeneratedTestPlanPdf exportReportPdf(Long id, String workspaceCode) {
@@ -814,19 +817,19 @@ public class TestPlanService {
         List<BugEntity> defects = bugMapper.selectList(new LambdaQueryWrapper<BugEntity>()
                 .eq(BugEntity::getTestPlanId, id)
                 .orderByAsc(BugEntity::getId));
-        return pdfReportService.render(plan, toReportResponse(report), defects);
+        return pdfReportService.render(plan, responseAssembler.toReportResponse(report), defects);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanReportResponse generateReport(Long id, String workspaceCode) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         if (plan.getStatus() != PlanStatus.COMPLETED) throw TestManagementException.invalidTransition("测试报告生成", plan.getStatus(), "GENERATED");
         TestPlanReportEntity report = generateReportInternal(plan);
         activityLogService.record(plan.getWorkspaceId(), ActivityEntityType.PLAN, id, "PLAN_REPORT_GENERATED", "生成测试报告", null);
-        return toReportResponse(report);
+        return responseAssembler.toReportResponse(report);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanReportResponse signReport(Long id, String workspaceCode, TestPlanActionRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         TestPlanReportEntity report = requireReport(id);
@@ -838,10 +841,10 @@ public class TestPlanService {
         report.setUpdatedAt(LocalDateTime.now());
         reportMapper.updateById(report);
         activityLogService.record(plan.getWorkspaceId(), ActivityEntityType.PLAN, id, "PLAN_REPORT_SIGNED", "签署测试报告", null);
-        return toReportResponse(report);
+        return responseAssembler.toReportResponse(report);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestPlanReportResponse revokeReportSignature(Long id, String workspaceCode, TestPlanActionRequest request) {
         TestPlanEntity plan = requireWritable(id, workspaceCode);
         TestPlanReportEntity report = requireReport(id);
@@ -853,7 +856,7 @@ public class TestPlanService {
         report.setUpdatedAt(LocalDateTime.now());
         reportMapper.updateById(report);
         activityLogService.record(plan.getWorkspaceId(), ActivityEntityType.PLAN, id, "PLAN_REPORT_SIGNATURE_REVOKED", "撤回测试报告签署", Map.of("reason", request.reason() == null ? "" : request.reason()));
-        return toReportResponse(report);
+        return responseAssembler.toReportResponse(report);
     }
 
     public PageResponse<TestActivityItem> listActivities(Long id, String workspaceCode, Integer pageNo, Integer pageSize) {
@@ -1136,121 +1139,11 @@ public class TestPlanService {
         }
     }
 
-    private List<TestRequirementEntity> requirementsByIds(Collection<Long> ids) {
-        List<Long> distinct = distinct(ids);
-        if (distinct.isEmpty()) return List.of();
-        return requirementMapper.selectBatchIds(distinct);
-    }
-
     private void validateCases(Collection<Long> ids, Long workspaceId) {
         List<Long> distinct = distinct(ids);
         if (distinct.isEmpty()) return;
         List<CaseEntity> cases = caseMapper.selectBatchIds(distinct);
         if (cases.size() != distinct.size() || cases.stream().anyMatch(item -> !workspaceId.equals(item.getWorkspaceId()))) throw TestManagementException.validation("只能选择当前工作区内的用例");
-    }
-
-    private Map<Long, CaseEntity> loadCases(Collection<Long> ids) {
-        List<Long> distinct = distinct(ids); if (distinct.isEmpty()) return Map.of();
-        return caseMapper.selectBatchIds(distinct).stream().collect(Collectors.toMap(CaseEntity::getId, Function.identity()));
-    }
-
-    private List<TestPlanResponse> assemble(List<TestPlanEntity> plans, Map<Long, WorkspaceEntity> workspaceMap) {
-        if (plans.isEmpty()) return List.of();
-        List<Long> planIds = plans.stream().map(TestPlanEntity::getId).toList();
-        List<Long> versionIds = plans.stream().map(TestPlanEntity::getVersionId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, TestVersionEntity> versions = versionIds.isEmpty() ? Map.of() : versionMapper.selectBatchIds(versionIds).stream().collect(Collectors.toMap(TestVersionEntity::getId, Function.identity()));
-        Map<Long, UserEntity> users = loadUsers(plans.stream().map(TestPlanEntity::getOwnerId).filter(Objects::nonNull).toList());
-        List<TestPlanRequirementEntity> planRequirements = planRequirementMapper.selectList(new LambdaQueryWrapper<TestPlanRequirementEntity>().in(TestPlanRequirementEntity::getPlanId, planIds));
-        Map<Long, List<TestPlanRequirementEntity>> requirementsByPlan = planRequirements.stream().collect(Collectors.groupingBy(TestPlanRequirementEntity::getPlanId));
-        List<Long> requirementIds = planRequirements.stream().map(TestPlanRequirementEntity::getRequirementId).filter(Objects::nonNull).distinct().toList();
-        Map<Long, TestRequirementEntity> requirements = requirementsByIds(requirementIds).stream().collect(Collectors.toMap(TestRequirementEntity::getId, Function.identity()));
-        Map<Long, RequirementReviewStatus> requirementReviewStatuses = loadRequirementReviewStatuses(requirementIds);
-        List<TestPlanCaseEntity> cases = planCaseMapper.selectList(new LambdaQueryWrapper<TestPlanCaseEntity>().in(TestPlanCaseEntity::getPlanId, planIds));
-        Map<Long, List<TestPlanCaseEntity>> casesByPlan = cases.stream().collect(Collectors.groupingBy(TestPlanCaseEntity::getPlanId));
-        List<TestPlanCaseRequirementEntity> caseRequirementLinks = cases.isEmpty() ? List.of() : planCaseRequirementMapper.selectList(new LambdaQueryWrapper<TestPlanCaseRequirementEntity>().in(TestPlanCaseRequirementEntity::getPlanCaseId, cases.stream().map(TestPlanCaseEntity::getId).toList()));
-        Map<Long, List<TestPlanCaseRequirementEntity>> caseRequirements = caseRequirementLinks.stream().collect(Collectors.groupingBy(TestPlanCaseRequirementEntity::getPlanCaseId));
-        Map<Long, Long> passedCasesByRequirement = countPassedCasesByRequirement(caseRequirementLinks, cases);
-        Map<Long, CaseEntity> sourceCases = loadCases(cases.stream().map(TestPlanCaseEntity::getSourceCaseId).toList());
-        List<BugEntity> planDefects = bugMapper.selectList(new LambdaQueryWrapper<BugEntity>().in(BugEntity::getTestPlanId, planIds));
-        Map<Long, Long> defectCounts = planDefects.stream().filter(item -> item.getTestPlanCaseId() != null).collect(Collectors.groupingBy(BugEntity::getTestPlanCaseId, Collectors.counting()));
-        Map<Long, Long> planDefectCounts = planDefects.stream().filter(item -> item.getTestPlanId() != null).collect(Collectors.groupingBy(BugEntity::getTestPlanId, Collectors.counting()));
-        Map<Long, Long> p0DefectCounts = planDefects.stream().filter(item -> item.getTestPlanId() != null && "P0".equals(item.getPriority()) && !List.of("CLOSED", "REJECTED").contains(item.getStatus())).collect(Collectors.groupingBy(BugEntity::getTestPlanId, Collectors.counting()));
-        Map<Long, Long> p1DefectCounts = planDefects.stream().filter(item -> item.getTestPlanId() != null && "P1".equals(item.getPriority()) && !List.of("CLOSED", "REJECTED").contains(item.getStatus())).collect(Collectors.groupingBy(BugEntity::getTestPlanId, Collectors.counting()));
-        List<Long> caseUserIds = cases.stream().flatMap(item -> java.util.stream.Stream.of(item.getAssigneeId(), item.getExecutedBy())).filter(Objects::nonNull).toList();
-        users.putAll(loadUsers(caseUserIds));
-        Map<Long, TestPlanReportEntity> reports = reportMapper.selectList(new LambdaQueryWrapper<TestPlanReportEntity>().in(TestPlanReportEntity::getPlanId, planIds)).stream().collect(Collectors.toMap(TestPlanReportEntity::getPlanId, Function.identity()));
-        return plans.stream().map(plan -> {
-            List<TestPlanCaseEntity> planCases = casesByPlan.getOrDefault(plan.getId(), List.of());
-            long executed = planCases.stream().filter(item -> item.getExecutionStatus() != PlanCaseExecutionStatus.PENDING).count();
-            long passed = planCases.stream().filter(item -> item.getExecutionStatus() == PlanCaseExecutionStatus.PASSED).count();
-            WorkspaceEntity workspace = workspaceMap.get(plan.getWorkspaceId());
-            UserEntity owner = users.get(plan.getOwnerId());
-            List<TestPlanRequirementItem> reqItems = requirementsByPlan.getOrDefault(plan.getId(), List.of()).stream().map(link -> {
-                TestRequirementEntity req = requirements.get(link.getRequirementId());
-                long passedCases = passedCasesByRequirement.getOrDefault(link.getRequirementId(), 0L);
-                return new TestPlanRequirementItem(link.getRequirementId(), req == null ? null : req.getRequirementNo(), req == null ? null : req.getTitle(), req == null ? null : req.getPriority(), requirementReviewStatuses.getOrDefault(link.getRequirementId(), RequirementReviewStatus.PENDING), passedCases);
-            }).toList();
-            List<TestPlanCaseItem> caseItems = planCases.stream().sorted(Comparator.comparing(TestPlanCaseEntity::getSortOrder, Comparator.nullsLast(Integer::compareTo))).map(item -> {
-                CaseEntity source = sourceCases.get(item.getSourceCaseId()); UserEntity assignee = users.get(item.getAssigneeId()); UserEntity executor = users.get(item.getExecutedBy());
-                return new TestPlanCaseItem(item.getId(), item.getSourceCaseId(), item.getOriginType(), item.getSnapshotCaseNo(), item.getSnapshotTitle(), item.getSnapshotModule(), item.getSnapshotPriority(), item.getSnapshotPrecondition(), item.getSnapshotSteps(), item.getSnapshotExpectedResult(), Boolean.TRUE.equals(item.getAddedAfterStart()), item.getAssigneeId(), assignee == null ? null : assignee.getDisplayName(), item.getExecutionStatus(), item.getExecutionNote(), item.getExecutedBy(), executor == null ? null : executor.getDisplayName(), item.getExecutedAt(), caseRequirements.getOrDefault(item.getId(), List.of()).stream().map(TestPlanCaseRequirementEntity::getRequirementId).toList(), defectCounts.getOrDefault(item.getId(), 0L), item.getLockVersion());
-            }).toList();
-            return new TestPlanResponse(plan.getId(), plan.getPlanNo(), plan.getPurpose(), plan.getPlanType(), plan.getStatus(), plan.getVersionId(), plan.getVersionId() == null ? null : versions.get(plan.getVersionId()) == null ? null : versions.get(plan.getVersionId()).getName(), plan.getName(), plan.getOwnerId(), owner == null ? null : owner.getDisplayName(), plan.getStartDate(), plan.getEndDate(), plan.getGoal(), plan.getMinExecuteRate(), plan.getMinPassRate(), Boolean.TRUE.equals(plan.getAllowP0()), plan.getMaxP1(), Boolean.TRUE.equals(plan.getAutoReport()), Boolean.TRUE.equals(plan.getOwnerConfirmRequired()), requirementsByPlan.getOrDefault(plan.getId(), List.of()).size(), planCases.size(), executed, passed, rate(executed, planCases.size()), rate(passed, executed), planDefectCounts.getOrDefault(plan.getId(), 0L), p0DefectCounts.getOrDefault(plan.getId(), 0L), p1DefectCounts.getOrDefault(plan.getId(), 0L), plan.getLockVersion(), workspace == null ? null : workspace.getWorkspaceCode(), workspace == null ? null : workspace.getWorkspaceName(), plan.getSnapshotFrozenAt(), plan.getStartedAt(), plan.getCompletedAt(), plan.getCancelledAt(), plan.getCancelReason(), reqItems, caseItems, reports.containsKey(plan.getId()) ? toReportResponse(reports.get(plan.getId())) : null, plan.getCreatedAt(), plan.getUpdatedAt());
-        }).toList();
-    }
-
-    private Map<Long, RequirementReviewStatus> loadRequirementReviewStatuses(Collection<Long> requirementIds) {
-        if (requirementIds.isEmpty()) return Map.of();
-        List<TestRequirementCaseEntity> relations = requirementCaseMapper.selectList(new LambdaQueryWrapper<TestRequirementCaseEntity>()
-                .in(TestRequirementCaseEntity::getRequirementId, requirementIds));
-        Map<Long, List<TestRequirementCaseEntity>> relationsByRequirement = relations.stream()
-                .collect(Collectors.groupingBy(TestRequirementCaseEntity::getRequirementId));
-        if (relations.isEmpty()) {
-            return requirementIds.stream().collect(Collectors.toMap(Function.identity(), id -> RequirementReviewStatus.PENDING));
-        }
-        List<Long> caseIds = relations.stream()
-                        .map(TestRequirementCaseEntity::getCaseId)
-                        .filter(Objects::nonNull)
-                        .distinct()
-                        .toList();
-        Map<Long, CaseEntity> cases = caseIds.isEmpty() ? Map.of() : caseMapper.selectBatchIds(caseIds).stream()
-                .collect(Collectors.toMap(CaseEntity::getId, Function.identity()));
-        Map<Long, RequirementReviewStatus> statuses = new HashMap<>();
-        requirementIds.forEach(id -> {
-            List<TestRequirementCaseEntity> requirementRelations = relationsByRequirement.getOrDefault(id, List.of());
-            RequirementReviewStatus status = requirementRelations.isEmpty()
-                    ? RequirementReviewStatus.PENDING
-                    : requirementRelations.stream().anyMatch(relation -> caseReviewStatus(cases.get(relation.getCaseId())) == RequirementReviewStatus.REJECTED)
-                            ? RequirementReviewStatus.REJECTED
-                            : requirementRelations.stream().anyMatch(relation -> caseReviewStatus(cases.get(relation.getCaseId())) != RequirementReviewStatus.PASSED)
-                                    ? RequirementReviewStatus.REVIEWING
-                                    : RequirementReviewStatus.PASSED;
-            statuses.put(id, status);
-        });
-        return statuses;
-    }
-
-    private Map<Long, Long> countPassedCasesByRequirement(
-            List<TestPlanCaseRequirementEntity> links,
-            List<TestPlanCaseEntity> cases
-    ) {
-        if (links.isEmpty() || cases.isEmpty()) return Map.of();
-        Set<Long> passedPlanCaseIds = cases.stream()
-                .filter(item -> item.getExecutionStatus() == PlanCaseExecutionStatus.PASSED)
-                .map(TestPlanCaseEntity::getId)
-                .collect(Collectors.toSet());
-        return links.stream()
-                .filter(link -> link.getRequirementId() != null && passedPlanCaseIds.contains(link.getPlanCaseId()))
-                .collect(Collectors.groupingBy(TestPlanCaseRequirementEntity::getRequirementId, Collectors.counting()));
-    }
-
-    private RequirementReviewStatus caseReviewStatus(CaseEntity testCase) {
-        if (testCase == null || testCase.getReviewStatus() == null) return RequirementReviewStatus.PENDING;
-        return switch (testCase.getReviewStatus().trim().toUpperCase(Locale.ROOT)) {
-            case "PASSED", "APPROVED" -> RequirementReviewStatus.PASSED;
-            case "REJECTED", "NOT_RECOMMENDED" -> RequirementReviewStatus.REJECTED;
-            case "REVIEWING", "RUNNING" -> RequirementReviewStatus.REVIEWING;
-            default -> RequirementReviewStatus.PENDING;
-        };
     }
 
     private TestPlanReportEntity generateReportInternal(TestPlanEntity plan) {
@@ -1276,11 +1169,6 @@ public class TestPlanService {
         return report;
     }
 
-    private TestPlanReportResponse toReportResponse(TestPlanReportEntity report) {
-        UserEntity signer = report.getSignedBy() == null ? null : userMapper.selectById(report.getSignedBy());
-        return new TestPlanReportResponse(report.getId(), report.getPlanId(), report.getStatus(), report.getContentSnapshotJson(), report.getGeneratedAt(), report.getSignedBy(), signer == null ? null : signer.getDisplayName(), report.getSignedAt(), report.getLockVersion());
-    }
-
     private void requireEditable(TestPlanEntity plan) {
         if (plan.getStatus() != PlanStatus.DRAFT && plan.getStatus() != PlanStatus.PENDING) throw TestManagementException.snapshotLocked("当前状态不允许编辑测试计划");
     }
@@ -1304,13 +1192,6 @@ public class TestPlanService {
                 .last("limit 1"));
     }
 
-    private TestPlanExecutionAttachmentResponse toExecutionAttachmentResponse(TestPlanExecutionAttachmentEntity attachment) {
-        return new TestPlanExecutionAttachmentResponse(
-                attachment.getId(), attachment.getFileName(), attachment.getContentType(), attachment.getFileSize(),
-                "/api/test-management/plans/" + attachment.getPlanId() + "/cases/" + attachment.getPlanCaseId() + "/evidence/" + attachment.getId() + "/download",
-                attachment.getCreatedAt());
-    }
-
     private void requireActiveUser(Long userId) {
         if (userService.findActiveUser(userId) == null) throw TestManagementException.validation("负责人不存在或已停用", Map.of("userId", userId));
     }
@@ -1331,11 +1212,24 @@ public class TestPlanService {
     }
 
     private Map<String, Object> check(String key, Object target, Object actual) { return Map.of("key", key, "target", target, "actual", actual); }
-    private BigDecimal rate(long numerator, long denominator) { return denominator <= 0 ? BigDecimal.ZERO : BigDecimal.valueOf(numerator).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(denominator), 2, RoundingMode.HALF_UP); }
     private BigDecimal defaultValue(BigDecimal value, BigDecimal fallback) { return value == null ? fallback : value; }
     private void validateDates(LocalDate start, LocalDate end) { if (start != null && end != null && end.isBefore(start)) throw TestManagementException.validation("结束日期不能早于开始日期"); }
     private String blankToNull(String value) { return value == null || value.isBlank() ? null : value.trim(); }
-    private List<Long> distinct(Collection<Long> ids) { return ids == null ? List.of() : ids.stream().filter(Objects::nonNull).distinct().toList(); }
-    private Map<Long, UserEntity> loadUsers(Collection<Long> ids) { List<Long> distinct = distinct(ids); if (distinct.isEmpty()) return new HashMap<>(); return userMapper.selectBatchIds(distinct).stream().collect(Collectors.toMap(UserEntity::getId, Function.identity())); }
     private <E extends Enum<E>> E parseEnum(String value, Class<E> type, String field) { String normalized = blankToNull(value); if (normalized == null || "ALL".equalsIgnoreCase(normalized)) return null; try { return Enum.valueOf(type, normalized.toUpperCase(Locale.ROOT).replace('-', '_')); } catch (IllegalArgumentException exception) { throw TestManagementException.validation(field + "不合法: " + value); } }
+    private BigDecimal rate(long numerator, long denominator) { return denominator <= 0 ? BigDecimal.ZERO : BigDecimal.valueOf(numerator).multiply(BigDecimal.valueOf(100)).divide(BigDecimal.valueOf(denominator), 2, RoundingMode.HALF_UP); }
+
+    private List<Long> distinct(Collection<Long> ids) { return ids == null ? List.of() : ids.stream().filter(Objects::nonNull).distinct().toList(); }
+
+    private Map<Long, UserEntity> loadUsers(Collection<Long> ids) { List<Long> distinct = distinct(ids); if (distinct.isEmpty()) return new HashMap<>(); return userMapper.selectBatchIds(distinct).stream().collect(Collectors.toMap(UserEntity::getId, Function.identity())); }
+
+    private List<TestRequirementEntity> requirementsByIds(Collection<Long> ids) {
+        List<Long> distinct = distinct(ids);
+        if (distinct.isEmpty()) return List.of();
+        return requirementMapper.selectBatchIds(distinct);
+    }
+
+    private Map<Long, CaseEntity> loadCases(Collection<Long> ids) {
+        List<Long> distinct = distinct(ids); if (distinct.isEmpty()) return Map.of();
+        return caseMapper.selectBatchIds(distinct).stream().collect(Collectors.toMap(CaseEntity::getId, Function.identity()));
+    }
 }

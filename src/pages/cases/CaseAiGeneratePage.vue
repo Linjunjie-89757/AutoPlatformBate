@@ -26,36 +26,34 @@ import { caseApi, type CaseDirectoryNode, type CaseDirectoryWorkspace } from '@/
 import { useWorkspaceContext, workspaceApi, type WorkspaceItem } from '@/entities/workspace'
 import { getRequestErrorMessage } from '@/shared/api/error'
 import { confirmAction } from '@/shared/ui'
-
-type OutputMode = 'STREAM' | 'COMPLETE'
-type DirectoryPickerMode = 'manual' | 'document'
-
-interface DirectoryOption {
-  value: string
-  label: string
-  directoryId: number | null
-}
-
-interface DirectoryPickerNode {
-  key: string
-  name: string
-  fullPath: string
-  selectable: boolean
-  children: DirectoryPickerNode[]
-}
-
-interface AiConfigSummary {
-  providerConnectionId: number | null
-  providerConnectionName: string | null
-  model: string | null
-  promptTemplate: string | null
-  supportsImageInput: boolean
-  status: number | null
-}
+import {
+  getEventTone,
+  formatProcessEventMessage,
+  sortTasksByRecent,
+  describeAiRoleConfigIssue,
+  normalizeDirectorySegments,
+  normalizeDirectoryPath,
+  formatDirectoryDisplayPath,
+  buildDirectoryPath,
+  flattenDirectories,
+  formatFileSize,
+  formatTaskTime,
+  formatEventTime,
+  getTaskStatusTone,
+  getTaskDetailActionLabel,
+  isRunningTask,
+  mergeTaskEvents,
+  mergeTaskRecord,
+  shouldRefreshForEvent,
+  type OutputMode,
+  type DirectoryPickerMode,
+  type DirectoryOption,
+  type DirectoryPickerNode,
+  type AiConfigSummary,
+} from './lib/caseAiGenerateHelpers'
 
 const router = useRouter()
 const { selectedWorkspaceCode } = useWorkspaceContext()
-
 const loadingWorkspaces = ref(false)
 const loadingConfig = ref(false)
 const loadingDirectories = ref(false)
@@ -272,70 +270,6 @@ const activeProcessTitle = computed(() => {
   return '生成任务进行中'
 })
 
-function getEventTone(event: AiGenerationTaskEventItem) {
-  const level = String(event.level || '').toUpperCase()
-  if (level === 'ERROR') return 'error'
-  if (level === 'WARN' || level === 'WARNING') return 'warn'
-  if (level === 'SUCCESS') return 'success'
-  if (event.eventType === 'CASE_REVIEWED' && event.payloadJson) {
-    try {
-      const status = String(JSON.parse(event.payloadJson).status || '').toUpperCase()
-      if (['APPROVED', 'SUPPLEMENTED'].includes(status)) return 'success'
-      if (['OPTIMIZED', 'CONFIRM_REQUIRED'].includes(status)) return 'warn'
-      if (['NOT_RECOMMENDED', 'REJECTED'].includes(status)) return 'error'
-    } catch {
-      // Fall back to the event type when historical payload is invalid.
-    }
-  }
-  if (['CASE_GENERATED', 'CASE_SUPPLEMENTED', 'GENERATION_COMPLETED', 'REVIEW_COMPLETED', 'FINAL_CASES_READY', 'TASK_COMPLETED', 'IMAGE_ASSETS_ACCEPTED'].includes(event.eventType)) {
-    return 'success'
-  }
-  if (['OPTIMIZED', 'CONFIRM_REQUIRED'].some(status => event.message.includes(status))) return 'warn'
-  if (['NOT_RECOMMENDED', 'REJECTED'].some(status => event.message.includes(status))) return 'error'
-  return 'info'
-}
-
-function getReviewStatusLabel(status: string | null | undefined) {
-  const labels: Record<string, string> = {
-    APPROVED: '通过',
-    OPTIMIZED: '已优化',
-    SUPPLEMENTED: '已补充',
-    CONFIRM_REQUIRED: '建议确认',
-    NOT_RECOMMENDED: '不推荐',
-    REJECTED: '需重生成',
-  }
-  return labels[String(status || '').toUpperCase()] || '建议优化'
-}
-
-function formatProcessEventMessage(event: AiGenerationTaskEventItem) {
-  const index = event.itemIndex == null ? null : event.itemIndex + 1
-  if (event.eventType === 'CASE_GENERATED') {
-    return `生成用例 #${index ?? '-'}：${event.itemTitle || '用例'}`
-  }
-  if (event.eventType === 'CASE_SUPPLEMENTED') {
-    return `评审补充用例 #${index ?? '-'}：${event.itemTitle || '用例'}`
-  }
-  if (event.eventType === 'CASE_REVIEWED') {
-    let status: string | null = null
-    if (event.payloadJson) {
-      try {
-        status = JSON.parse(event.payloadJson).status || null
-      } catch {
-        // Keep the generic review label when historical payload is invalid.
-      }
-    }
-    return `评审用例 #${index ?? '-'}：${event.itemTitle || '用例'} ${getReviewStatusLabel(status)}`
-  }
-  return event.message
-}
-function getTaskSortTimestamp(task: AiGenerationTaskItem) {
-  return new Date(task.updatedAt || task.createdAt || 0).getTime()
-}
-
-function sortTasksByRecent(tasks: AiGenerationTaskItem[]) {
-  return [...tasks].sort((left, right) => getTaskSortTimestamp(right) - getTaskSortTimestamp(left))
-}
-
 const recentTaskRecords = computed(() => {
   const sortedTasks = sortTasksByRecent(taskRecords.value)
   const selectedTaskIds = new Set<string>()
@@ -393,49 +327,6 @@ const filteredDirectoryPickerTree = computed<DirectoryPickerNode[]>(() => {
   return filterNodes(directoryPickerTree.value)
 })
 
-function describeAiRoleConfigIssue(config: AiConfigSummary | null, roleLabel: string) {
-  if (!config) return `${roleLabel}未配置`
-  if (!config.providerConnectionId && !config.providerConnectionName?.trim()) return `${roleLabel}缺少连接`
-  if (!config.model?.trim()) return `${roleLabel}缺少模型`
-  if (!config.promptTemplate?.trim()) return `${roleLabel}缺少提示词`
-  if (config.status !== 1) return `${roleLabel}未启用`
-  return ''
-}
-
-function normalizeDirectorySegments(path: string) {
-  return path
-    .split(/[\\/]+/)
-    .map(segment => segment.trim())
-    .filter(Boolean)
-}
-
-function normalizeDirectoryPath(path: string) {
-  return normalizeDirectorySegments(path).join('/')
-}
-
-function formatDirectoryDisplayPath(path: string) {
-  return normalizeDirectorySegments(path).join(' / ')
-}
-
-function buildDirectoryPath(basePath: string, title: string) {
-  const normalizedBasePath = normalizeDirectoryPath(basePath)
-  const normalizedTitle = title.trim()
-  if (!normalizedBasePath) {
-    return normalizedTitle
-  }
-  return normalizedTitle ? `${normalizedBasePath}/${normalizedTitle}` : normalizedBasePath
-}
-
-function flattenDirectories(nodes: CaseDirectoryNode[], prefix = ''): DirectoryOption[] {
-  return nodes.flatMap((node) => {
-    const label = prefix ? `${prefix}/${node.name}` : node.name
-    return [
-      { value: label, label, directoryId: node.id },
-      ...flattenDirectories(node.children ?? [], label),
-    ]
-  })
-}
-
 function findDirectoryBasePath(path: string) {
   const normalizedPath = normalizeDirectoryPath(path)
   if (!normalizedPath) {
@@ -445,56 +336,6 @@ function findDirectoryBasePath(path: string) {
     .sort((left, right) => right.value.length - left.value.length)
     .find(item => normalizedPath === item.value || normalizedPath.startsWith(`${item.value}/`))
   return matchedOption?.value ?? ''
-}
-
-function formatFileSize(size: number) {
-  if (size < 1024) {
-    return `${size} B`
-  }
-  if (size < 1024 * 1024) {
-    return `${(size / 1024).toFixed(2)} KB`
-  }
-  return `${(size / (1024 * 1024)).toFixed(2)} MB`
-}
-
-function formatTaskTime(value?: string | null) {
-  if (!value) {
-    return '-'
-  }
-  const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) {
-    return '-'
-  }
-  const pad = (part: number) => String(part).padStart(2, '0')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function formatEventTime(value?: string | null) {
-  if (!value) {
-    return '--:--:--'
-  }
-  const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) {
-    return '--:--:--'
-  }
-  return date.toLocaleTimeString('zh-CN', {
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  })
-}
-
-function getTaskStatusTone(status: string) {
-  const toneMap: Record<string, string> = {
-    PENDING: 'status-info',
-    GENERATING: 'status-info',
-    REVIEWING: 'status-warning',
-    COMPLETED: 'status-success',
-    FAILED: 'status-danger',
-    CANCELED: 'status-neutral',
-  }
-  return toneMap[status] ?? 'status-info'
 }
 
 function pickLatestTaskRecord(records: AiGenerationTaskItem[]) {
@@ -509,19 +350,6 @@ function getCurrentProcessRecord() {
     return taskRecords.value.find(item => item.taskId === activeProcessTaskId.value) ?? latestTaskRecord.value
   }
   return latestTaskRecord.value
-}
-
-function getTaskDetailActionLabel(task: AiGenerationTaskItem) {
-  if (task.status === 'COMPLETED') {
-    return '查看结果'
-  }
-  if (task.status === 'FAILED') {
-    return '重试'
-  }
-  if (isRunningTask(task)) {
-    return '恢复查看'
-  }
-  return '查看详情'
 }
 
 function stopTaskPolling() {
@@ -546,34 +374,6 @@ function startTaskPolling() {
   }, 2500)
 }
 
-function isRunningTask(record: AiGenerationTaskItem | null | undefined) {
-  return Boolean(record && ['PENDING', 'GENERATING', 'REVIEWING'].includes(record.status))
-}
-
-function mergeTaskEvents(
-  incomingEvents: AiGenerationTaskEventItem[] | null | undefined,
-  existingEvents: AiGenerationTaskEventItem[] | null | undefined,
-) {
-  const eventMap = new Map<number, AiGenerationTaskEventItem>()
-  for (const event of existingEvents ?? []) {
-    eventMap.set(event.seq, event)
-  }
-  for (const event of incomingEvents ?? []) {
-    eventMap.set(event.seq, event)
-  }
-  return [...eventMap.values()].sort((left, right) => (left.seq ?? 0) - (right.seq ?? 0))
-}
-
-function mergeTaskRecord(incoming: AiGenerationTaskItem, existing?: AiGenerationTaskItem | null) {
-  if (!existing || existing.taskId !== incoming.taskId) {
-    return incoming
-  }
-  return {
-    ...incoming,
-    events: mergeTaskEvents(incoming.events, existing.events),
-  }
-}
-
 function updateTaskRecordSnapshot(record: AiGenerationTaskItem) {
   const previousRecord = latestTaskRecord.value?.taskId === record.taskId ? latestTaskRecord.value : null
   const nextRecord = mergeTaskRecord(record, latestTaskRecord.value)
@@ -592,19 +392,6 @@ function updateTaskRecordSnapshot(record: AiGenerationTaskItem) {
     stopEventStream()
     void nextTick(() => openTaskResult(nextRecord.taskId))
   }
-}
-
-function shouldRefreshForEvent(event: AiGenerationTaskEventItem) {
-  return [
-    'CASE_GENERATED',
-    'CASE_REVIEWED',
-    'CASE_SUPPLEMENTED',
-    'GENERATION_COMPLETED',
-    'REVIEW_COMPLETED',
-    'TASK_COMPLETED',
-    'TASK_FAILED',
-    'TASK_CANCELED',
-  ].includes(event.eventType)
 }
 
 function mergeTaskEvent(event: AiGenerationTaskEventItem) {

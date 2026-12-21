@@ -57,7 +57,7 @@ public class WebUiCiTokenDomainService {
         return PageResponse.of(items.subList(fromIndex, toIndex), items.size(), safePageNo, safePageSize);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCiTokenCreated createToken(String headerWorkspaceCode, SaveWebUiCiTokenRequest request) {
         if (request == null || blankToNull(request.tokenName()) == null) {
             throw new BadRequestException("Web UI CI token name cannot be blank");
@@ -78,7 +78,7 @@ public class WebUiCiTokenDomainService {
         return toCreated(entity, rawToken);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCiTokenSummary disableToken(Long id, String workspaceCode) {
         WebUiCiTokenEntity entity = requireWritableToken(id, workspaceCode);
         LocalDateTime now = LocalDateTime.now();
@@ -88,7 +88,7 @@ public class WebUiCiTokenDomainService {
         return toSummary(entity);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WebUiCiTokenCreated rotateToken(Long id, String workspaceCode) {
         WebUiCiTokenEntity entity = requireWritableToken(id, workspaceCode);
         String rawToken = generateRawToken();
@@ -100,7 +100,7 @@ public class WebUiCiTokenDomainService {
         return toCreated(entity, rawToken);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteToken(Long id, String workspaceCode) {
         WebUiCiTokenEntity entity = requireWritableToken(id, workspaceCode);
         ciTokenMapper.deleteById(entity.getId());

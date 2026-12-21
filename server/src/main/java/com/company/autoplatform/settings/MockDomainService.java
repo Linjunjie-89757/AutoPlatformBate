@@ -51,6 +51,7 @@ public class MockDomainService {
     private final WorkspaceService workspaceService;
     private final ConfigReferenceDomainService referenceDomainService;
     private final boolean requireExecutionToken;
+    private final MockRequestMatcher matcher;
 
     public MockDomainService(
             MockApplicationMapper applicationMapper,
@@ -63,7 +64,8 @@ public class MockDomainService {
             MockExecutionCredentialService executionCredentialService,
             WorkspaceService workspaceService,
             ConfigReferenceDomainService referenceDomainService,
-            @org.springframework.beans.factory.annotation.Value("${autoplatform.mock.require-execution-token:false}") boolean requireExecutionToken
+            @org.springframework.beans.factory.annotation.Value("${autoplatform.mock.require-execution-token:false}") boolean requireExecutionToken,
+            MockRequestMatcher matcher
     ) {
         this.applicationMapper = applicationMapper;
         this.endpointMapper = endpointMapper;
@@ -76,6 +78,7 @@ public class MockDomainService {
         this.workspaceService = workspaceService;
         this.referenceDomainService = referenceDomainService;
         this.requireExecutionToken = requireExecutionToken;
+        this.matcher = matcher;
     }
 
     public PageResponse<MockApplicationItem> listApplications(String workspaceCode, String keyword, Integer status) {
@@ -368,7 +371,7 @@ public class MockDomainService {
                 workspace.getWorkspaceCode(), application.getAppCode(), release == null ? null : release.getId()));
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public MockReleaseItem publishRelease(Long appId, String headerWorkspaceCode, MockReleaseRequest request) {
         MockApplicationEntity application = requireApplication(appId);
         validateReadable(application.getWorkspaceId(), headerWorkspaceCode, "当前空间上下文不可发布该 Mock 应用");
@@ -440,7 +443,7 @@ public class MockDomainService {
         return toReleaseItem(release);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public MockReleaseItem activateRelease(Long appId, Long releaseId, String workspaceCode) {
         MockApplicationEntity application = requireApplication(appId);
         validateReadable(application.getWorkspaceId(), workspaceCode, "当前空间上下文不可启用该 Mock 发布版本");
@@ -510,8 +513,8 @@ public class MockDomainService {
                         .map(this::toEndpointEntity)
                         .toList();
         MockEndpointEntity endpoint = endpoints.stream()
-                .filter(item -> methodMatches(item.getHttpMethod(), method))
-                .filter(item -> pathMatches(item.getPathPattern(), mockPath))
+                .filter(item -> matcher.methodMatches(item.getHttpMethod(), method))
+                .filter(item -> matcher.pathMatches(item.getPathPattern(), mockPath))
                 .findFirst()
                 .orElse(null);
         if (endpoint == null) {
@@ -534,7 +537,7 @@ public class MockDomainService {
                         .map(this::toScenarioEntity)
                         .toList();
         MockScenarioEntity scenario = scenarios.stream()
-                .filter(item -> matchScenario(item.getMatchJson(), request, body))
+                .filter(item -> matcher.matchScenario(item.getMatchJson(), request, body))
                 .findFirst()
                 .orElse(null);
         if (scenario == null) {
@@ -548,9 +551,9 @@ public class MockDomainService {
                 Thread.currentThread().interrupt();
             }
         }
-        Map<String, String> responseHeaders = readStringMap(scenario.getResponseHeadersJson());
-        Map<String, String> templateVariables = buildTemplateVariables(scenario, request, body);
-        String responseBody = renderTemplate(Optional.ofNullable(scenario.getResponseBody()).orElse(""), templateVariables);
+        Map<String, String> responseHeaders = matcher.readStringMap(scenario.getResponseHeadersJson());
+        Map<String, String> templateVariables = matcher.buildTemplateVariables(scenario, request, body);
+        String responseBody = matcher.renderTemplate(Optional.ofNullable(scenario.getResponseBody()).orElse(""), templateVariables);
         saveLog(application, endpoint, scenario, method, mockPath, request, body, scenario.getResponseStatus(), responseHeaders, responseBody, true, "MATCHED", release);
         HttpHeaders headers = new HttpHeaders();
         responseHeaders.forEach(headers::add);
@@ -685,8 +688,8 @@ public class MockDomainService {
         entity.setWorkspaceId(application.getWorkspaceId());
         entity.setAppId(application.getId());
         entity.setEndpointName(request.endpointName().trim());
-        entity.setHttpMethod(normalizeMethod(request.httpMethod()));
-        entity.setPathPattern(normalizePath(request.pathPattern()));
+        entity.setHttpMethod(matcher.normalizeMethod(request.httpMethod()));
+        entity.setPathPattern(matcher.normalizePath(request.pathPattern()));
         entity.setDescription(blankToNull(request.description()));
         entity.setStatus(request.status() == null ? 1 : normalizeStatus(request.status()));
     }
@@ -697,12 +700,12 @@ public class MockDomainService {
         entity.setEndpointId(endpoint.getId());
         entity.setScenarioName(request.scenarioName().trim());
         entity.setPriority(request.priority() == null ? 100 : Math.max(0, request.priority()));
-        entity.setMatchJson(blankToDefaultJson(request.matchJson(), "{}"));
+        entity.setMatchJson(matcher.blankToDefaultJson(request.matchJson(), "{}"));
         entity.setResponseStatus(safeResponseStatus(request.responseStatus()));
-        entity.setResponseHeadersJson(blankToDefaultJson(request.responseHeadersJson(), "{}"));
+        entity.setResponseHeadersJson(matcher.blankToDefaultJson(request.responseHeadersJson(), "{}"));
         entity.setResponseBody(Optional.ofNullable(request.responseBody()).orElse(""));
         entity.setResponseDelayMs(request.responseDelayMs() == null ? 0 : Math.max(0, request.responseDelayMs()));
-        entity.setVariablesJson(blankToDefaultJson(request.variablesJson(), "{}"));
+        entity.setVariablesJson(matcher.blankToDefaultJson(request.variablesJson(), "{}"));
         entity.setStatus(request.status() == null ? 1 : normalizeStatus(request.status()));
     }
 
@@ -711,7 +714,7 @@ public class MockDomainService {
         entity.setAppId(application.getId());
         entity.setScenarioName(request.scenarioName().trim());
         entity.setDescription(blankToNull(request.description()));
-        entity.setVariablesJson(blankToDefaultJson(request.variablesJson(), "{}"));
+        entity.setVariablesJson(matcher.blankToDefaultJson(request.variablesJson(), "{}"));
         entity.setStatus(request.status() == null ? 1 : normalizeStatus(request.status()));
     }
 
@@ -745,33 +748,6 @@ public class MockDomainService {
         }
     }
 
-    private boolean matchScenario(String matchJson, HttpServletRequest request, String body) {
-        Map<String, String> rules = readStringMap(matchJson);
-        String queryContains = rules.get("queryContains");
-        if (queryContains != null && !Optional.ofNullable(request.getQueryString()).orElse("").contains(queryContains)) {
-            return false;
-        }
-        String bodyContains = rules.get("bodyContains");
-        if (bodyContains != null && !Optional.ofNullable(body).orElse("").contains(bodyContains)) {
-            return false;
-        }
-        String headerName = rules.get("headerName");
-        String headerValue = rules.get("headerValue");
-        if (headerName != null && headerValue != null && !headerValue.equals(request.getHeader(headerName))) {
-            return false;
-        }
-        if (!matchKeyValueRules(matchJson, "query", readQueryParams(request))) {
-            return false;
-        }
-        if (!matchKeyValueRules(matchJson, "headers", readHeaders(request))) {
-            return false;
-        }
-        if (!matchJsonPathRule(matchJson, body)) {
-            return false;
-        }
-        return true;
-    }
-
     private void saveLog(MockApplicationEntity application, MockEndpointEntity endpoint, MockScenarioEntity scenario, String method, String path, HttpServletRequest request, String body, Integer responseStatus, Map<String, String> responseHeaders, String responseBody, boolean matched, String status) {
         saveLog(application, endpoint, scenario, method, path, request, body, responseStatus, responseHeaders, responseBody, matched, status, null);
     }
@@ -787,10 +763,10 @@ public class MockDomainService {
         log.setReleaseVersion(release == null ? null : release.getVersionNo());
         log.setHttpMethod(method);
         log.setRequestPath(path);
-        log.setRequestHeadersJson(toJson(redactSensitiveHeaders(readHeaders(request))));
+        log.setRequestHeadersJson(matcher.toJson(matcher.redactSensitiveHeaders(matcher.readHeaders(request))));
         log.setRequestBody(Optional.ofNullable(body).orElse(""));
         log.setResponseStatus(responseStatus);
-        log.setResponseHeadersJson(toJson(responseHeaders == null ? Map.of() : responseHeaders));
+        log.setResponseHeadersJson(matcher.toJson(responseHeaders == null ? Map.of() : responseHeaders));
         log.setResponseBody(Optional.ofNullable(responseBody).orElse(""));
         log.setMatched(matched ? 1 : 0);
         log.setStatus(status);
@@ -809,163 +785,6 @@ public class MockDomainService {
         } catch (NumberFormatException exception) {
             return null;
         }
-    }
-
-    private Map<String, String> readQueryParams(HttpServletRequest request) {
-        LinkedHashMap<String, String> params = new LinkedHashMap<>();
-        String queryString = request.getQueryString();
-        if (queryString == null || queryString.isBlank()) {
-            return params;
-        }
-        for (String part : queryString.split("&")) {
-            if (part.isBlank()) {
-                continue;
-            }
-            String[] pair = part.split("=", 2);
-            String key = URLDecoder.decode(pair[0], StandardCharsets.UTF_8);
-            String value = pair.length > 1 ? URLDecoder.decode(pair[1], StandardCharsets.UTF_8) : "";
-            params.put(key, value);
-        }
-        return params;
-    }
-
-    private Map<String, String> readHeaders(HttpServletRequest request) {
-        LinkedHashMap<String, String> headers = new LinkedHashMap<>();
-        Enumeration<String> names = request.getHeaderNames();
-        while (names != null && names.hasMoreElements()) {
-            String name = names.nextElement();
-            headers.put(name, request.getHeader(name));
-        }
-        return headers;
-    }
-
-    private Map<String, String> redactSensitiveHeaders(Map<String, String> headers) {
-        LinkedHashMap<String, String> sanitized = new LinkedHashMap<>();
-        headers.forEach((name, value) -> {
-            String normalizedName = name.toLowerCase(Locale.ROOT);
-            boolean sensitive = normalizedName.contains("authorization")
-                    || normalizedName.contains("cookie")
-                    || normalizedName.contains("token")
-                    || normalizedName.contains("secret")
-                    || normalizedName.contains("password")
-                    || normalizedName.contains("api-key")
-                    || normalizedName.contains("api_key");
-            sanitized.put(name, sensitive ? "[REDACTED]" : value);
-        });
-        return sanitized;
-    }
-
-    private boolean methodMatches(String configured, String method) {
-        String normalized = normalizeMethod(configured);
-        return "ANY".equals(normalized) || normalized.equals(method);
-    }
-
-    private boolean pathMatches(String pattern, String path) {
-        String normalizedPattern = normalizePath(pattern);
-        String normalizedPath = normalizePath(path);
-        if (normalizedPattern.endsWith("/**")) {
-            return normalizedPath.startsWith(normalizedPattern.substring(0, normalizedPattern.length() - 3));
-        }
-        return normalizedPattern.equals(normalizedPath);
-    }
-
-    private boolean matchKeyValueRules(String matchJson, String fieldName, Map<String, String> actualValues) {
-        JsonNode node = readJsonNode(matchJson);
-        JsonNode expected = node == null ? null : node.get(fieldName);
-        if (expected == null || expected.isNull() || expected.isMissingNode()) {
-            return true;
-        }
-        if (!expected.isObject()) {
-            return true;
-        }
-        var fields = expected.fields();
-        while (fields.hasNext()) {
-            Map.Entry<String, JsonNode> entry = fields.next();
-            String actual = actualValues.get(entry.getKey());
-            String expectedValue = entry.getValue().isTextual() ? entry.getValue().asText() : entry.getValue().toString();
-            if (!expectedValue.equals(actual)) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private boolean matchJsonPathRule(String matchJson, String body) {
-        JsonNode ruleRoot = readJsonNode(matchJson);
-        if (ruleRoot == null) {
-            return true;
-        }
-        String expression = textValue(ruleRoot, "bodyJsonPath");
-        String expectedValue = textValue(ruleRoot, "bodyJsonValue");
-        JsonNode jsonPathRules = ruleRoot.get("jsonPath");
-        if (jsonPathRules != null && jsonPathRules.isObject()) {
-            expression = textValue(jsonPathRules, "path");
-            expectedValue = textValue(jsonPathRules, "value");
-        }
-        if (expression == null || expression.isBlank()) {
-            return true;
-        }
-        JsonNode bodyRoot = readJsonNode(body);
-        if (bodyRoot == null) {
-            return false;
-        }
-        JsonNode actualNode = resolveSimpleJsonPath(bodyRoot, expression);
-        if (actualNode == null || actualNode.isMissingNode() || actualNode.isNull()) {
-            return false;
-        }
-        if (expectedValue == null) {
-            return true;
-        }
-        String actualValue = actualNode.isTextual() ? actualNode.asText() : actualNode.toString();
-        return expectedValue.equals(actualValue);
-    }
-
-    private JsonNode resolveSimpleJsonPath(JsonNode root, String expression) {
-        String normalized = expression.trim();
-        if (normalized.startsWith("$.")) {
-            normalized = normalized.substring(2);
-        } else if (normalized.startsWith("$")) {
-            normalized = normalized.substring(1);
-        }
-        if (normalized.startsWith(".")) {
-            normalized = normalized.substring(1);
-        }
-        JsonNode current = root;
-        for (String segment : normalized.split("\\.")) {
-            if (segment.isBlank()) {
-                continue;
-            }
-            current = current == null ? null : current.get(segment);
-        }
-        return current;
-    }
-
-    private Map<String, String> buildTemplateVariables(MockScenarioEntity scenario, HttpServletRequest request, String body) {
-        LinkedHashMap<String, String> variables = new LinkedHashMap<>();
-        variables.putAll(readStringMap(scenario.getVariablesJson()));
-        variables.putAll(readQueryParams(request));
-        JsonNode bodyRoot = readJsonNode(body);
-        if (bodyRoot != null && bodyRoot.isObject()) {
-            bodyRoot.fields().forEachRemaining(entry -> {
-                JsonNode value = entry.getValue();
-                variables.putIfAbsent(entry.getKey(), value.isTextual() ? value.asText() : value.toString());
-            });
-        }
-        return variables;
-    }
-
-    private String renderTemplate(String template, Map<String, String> variables) {
-        if (template == null || template.isBlank() || variables == null || variables.isEmpty()) {
-            return Optional.ofNullable(template).orElse("");
-        }
-        Matcher matcher = TEMPLATE_VARIABLE.matcher(template);
-        StringBuffer buffer = new StringBuffer();
-        while (matcher.find()) {
-            String key = matcher.group(1) == null ? matcher.group(2) : matcher.group(1);
-            matcher.appendReplacement(buffer, Matcher.quoteReplacement(Optional.ofNullable(variables.get(key)).orElse("")));
-        }
-        matcher.appendTail(buffer);
-        return buffer.toString();
     }
 
     private LambdaQueryWrapper<MockApplicationEntity> scopedApplicationQuery(String workspaceCode) {
@@ -1187,22 +1006,6 @@ public class MockDomainService {
         return code;
     }
 
-    private String normalizeMethod(String value) {
-        String method = Optional.ofNullable(value).orElse("ANY").trim().toUpperCase(Locale.ROOT);
-        if (!List.of("ANY", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS").contains(method)) {
-            throw new BadRequestException("不支持的请求方法: " + method);
-        }
-        return method;
-    }
-
-    private String normalizePath(String value) {
-        String path = Optional.ofNullable(value).orElse("").trim();
-        if (path.isEmpty()) {
-            return "/";
-        }
-        return path.startsWith("/") ? path : "/" + path;
-    }
-
     private Integer normalizeStatus(Integer status) {
         if (status == null || (status != 0 && status != 1)) {
             throw new BadRequestException("状态只能是 0 或 1");
@@ -1217,49 +1020,5 @@ public class MockDomainService {
 
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
-    }
-
-    private String blankToDefaultJson(String value, String fallback) {
-        String text = blankToNull(value);
-        return text == null ? fallback : text;
-    }
-
-    private Map<String, String> readStringMap(String json) {
-        if (json == null || json.isBlank()) {
-            return Map.of();
-        }
-        try {
-            return OBJECT_MAPPER.readValue(json, new TypeReference<>() {
-            });
-        } catch (JsonProcessingException exception) {
-            return Map.of();
-        }
-    }
-
-    private JsonNode readJsonNode(String json) {
-        if (json == null || json.isBlank()) {
-            return null;
-        }
-        try {
-            return OBJECT_MAPPER.readTree(json);
-        } catch (JsonProcessingException exception) {
-            return null;
-        }
-    }
-
-    private String textValue(JsonNode node, String fieldName) {
-        JsonNode value = node == null ? null : node.get(fieldName);
-        if (value == null || value.isNull()) {
-            return null;
-        }
-        return value.isTextual() ? value.asText() : value.toString();
-    }
-
-    private String toJson(Object value) {
-        try {
-            return OBJECT_MAPPER.writeValueAsString(value);
-        } catch (JsonProcessingException exception) {
-            return "{}";
-        }
     }
 }

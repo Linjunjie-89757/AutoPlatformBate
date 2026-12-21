@@ -1,5 +1,6 @@
 package com.company.autoplatform.casecenter;
 
+import com.company.autoplatform.common.AbstractLocalFileStorage;
 import com.company.autoplatform.common.BadRequestException;
 import com.company.autoplatform.common.StoragePathSupport;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,7 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class CaseExecutionAttachmentStorageService {
+public class CaseExecutionAttachmentStorageService extends AbstractLocalFileStorage {
 
     private static final long MAX_FILE_SIZE = 20 * 1024 * 1024L;
     private static final Set<String> ALLOWED_EXTENSIONS = Set.of(
@@ -29,10 +30,8 @@ public class CaseExecutionAttachmentStorageService {
             "doc", "docx", "xls", "xlsx", "ppt", "pptx"
     );
 
-    private final Path storageRoot;
-
     public CaseExecutionAttachmentStorageService(@Value("${app.case-execution.storage-root:./data/case-execution-files}") String storageRoot) {
-        this.storageRoot = Paths.get(storageRoot).toAbsolutePath().normalize();
+        super(storageRoot);
     }
 
     public List<StoredCaseExecutionFile> storeAll(Long workspaceId, Long caseId, List<MultipartFile> files) {
@@ -55,33 +54,18 @@ public class CaseExecutionAttachmentStorageService {
     }
 
     public void delete(String storedPath) {
-        if (storedPath == null || storedPath.isBlank()) {
-            return;
-        }
-        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, storedPath);
-        try {
-            Files.deleteIfExists(target);
-            deleteEmptyParents(target.getParent());
-        } catch (IOException ignored) {
-        }
+        deleteStoredFile(storedPath, true);
     }
 
     public CaseExecutionFileDownload load(CaseExecutionAttachmentEntity attachment) {
-        Path target = StoragePathSupport.resolveUnderRoot(storageRoot, attachment.getStoredPath());
-        try {
-            Resource resource = new UrlResource(target.toUri());
-            if (!resource.exists()) {
-                throw new BadRequestException("执行附件不存在或已被清理");
-            }
-            return new CaseExecutionFileDownload(
-                    resource,
-                    attachment.getFileName(),
-                    normalizeContentType(attachment.getContentType()),
-                    attachment.getFileSize() == null ? 0L : attachment.getFileSize()
-            );
-        } catch (MalformedURLException exception) {
-            throw new BadRequestException("执行附件下载路径无效");
-        }
+        Resource resource = requireExistingResource(
+                attachment.getStoredPath(), "执行附件不存在或已被清理", "执行附件下载路径无效");
+        return new CaseExecutionFileDownload(
+                resource,
+                attachment.getFileName(),
+                normalizeContentType(attachment.getContentType()),
+                attachment.getFileSize() == null ? 0L : attachment.getFileSize()
+        );
     }
 
     private StoredCaseExecutionFile storeSingle(Long workspaceId, Long caseId, MultipartFile file) {
@@ -113,35 +97,10 @@ public class CaseExecutionAttachmentStorageService {
     }
 
     private String cleanFileName(MultipartFile file) {
-        return StringUtils.cleanPath(file.getOriginalFilename() == null ? "attachment" : file.getOriginalFilename());
-    }
-
-    private void deleteEmptyParents(Path directory) throws IOException {
-        Path current = directory;
-        while (current != null && current.startsWith(storageRoot) && !current.equals(storageRoot)) {
-            if (!Files.exists(current)) {
-                current = current.getParent();
-                continue;
-            }
-            try (var stream = Files.list(current)) {
-                if (stream.findAny().isPresent()) {
-                    return;
-                }
-            }
-            Files.deleteIfExists(current);
-            current = current.getParent();
-        }
+        return cleanFileName(file, "attachment");
     }
 
     private String resolveExtension(String fileName) {
-        int dotIndex = fileName.lastIndexOf('.');
-        if (dotIndex < 0 || dotIndex == fileName.length() - 1) {
-            throw new BadRequestException("附件文件名缺少扩展名");
-        }
-        return fileName.substring(dotIndex + 1).toLowerCase(Locale.ROOT);
-    }
-
-    private String normalizeContentType(String contentType) {
-        return (contentType == null || contentType.isBlank()) ? "application/octet-stream" : contentType;
+        return resolveExtension(fileName, "附件文件名缺少扩展名");
     }
 }

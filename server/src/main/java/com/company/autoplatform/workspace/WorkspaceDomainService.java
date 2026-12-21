@@ -86,7 +86,7 @@ public class WorkspaceDomainService {
         return workspace;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public WorkspaceItem createWorkspace(CreateWorkspaceRequest request) {
         boolean platformAdmin = isPlatformAdmin();
         CurrentUserPrincipal currentUser = CurrentUserContext.require();
@@ -129,7 +129,7 @@ public class WorkspaceDomainService {
         deleteWorkspaceInternal(workspace);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void deleteWorkspaceForPlatformAdmin(String workspaceCode) {
         requirePlatformAdmin();
         WorkspaceEntity workspace = workspaceMapper.selectOne(new LambdaQueryWrapper<WorkspaceEntity>()

@@ -84,7 +84,7 @@ public class ApiLocalRunnerReportService {
     }
 
     @EventListener
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public void handleLocalRunnerTaskFinalResult(LocalRunnerTaskFinalResultEvent event) {
         if (TASK_TYPE_API_CASE_RUN.equals(event.taskType())) {
             persistCaseResult(event);

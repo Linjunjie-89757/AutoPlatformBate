@@ -30,7 +30,7 @@ public class TestActivityLogService {
         this.userMapper = userMapper;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public TestActivityLogEntity record(
             Long workspaceId,
             ActivityEntityType entityType,

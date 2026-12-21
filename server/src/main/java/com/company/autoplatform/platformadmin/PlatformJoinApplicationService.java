@@ -66,7 +66,7 @@ public class PlatformJoinApplicationService {
         return applicationMapper.selectList(query).stream().map(this::toItem).toList();
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformJoinApplicationItem approveApplication(Long applicationId) {
         requireSuperAdmin();
         WorkspaceJoinApplicationEntity application = requireApplication(applicationId);
@@ -83,7 +83,7 @@ public class PlatformJoinApplicationService {
         return item;
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public PlatformJoinApplicationItem rejectApplication(Long applicationId, String reason) {
         requireSuperAdmin();
         WorkspaceJoinApplicationEntity application = requireApplication(applicationId);
