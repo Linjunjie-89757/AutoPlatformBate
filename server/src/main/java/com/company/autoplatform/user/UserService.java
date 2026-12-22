@@ -146,6 +146,10 @@ public class UserService {
         return userDomainService.requireAnyUser(userId);
     }
 
+    public UserEntity findAnyUser(Long userId) {
+        return userDomainService.findAnyUser(userId);
+    }
+
     public UserEntity findAnyUserByAccount(String account) {
         return userDomainService.findAnyUserByAccount(account);
     }

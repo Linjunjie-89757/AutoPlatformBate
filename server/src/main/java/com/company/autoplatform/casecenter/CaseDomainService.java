@@ -346,13 +346,13 @@ public class CaseDomainService {
     }
 
     private CaseDetailResponse toCaseDetail(CaseEntity item) {
-        UserEntity owner = item.getOwnerId() == null ? null : userService.requireUser(item.getOwnerId());
+        UserEntity owner = item.getOwnerId() == null ? null : userService.findAnyUser(item.getOwnerId());
         WorkspaceEntity workspace = workspaceService.requireWorkspaceById(item.getWorkspaceId());
         CaseDirectoryEntity directory = item.getCaseDirectoryId() == null ? null : requireDirectory(item.getCaseDirectoryId());
-        UserEntity reviewer = item.getReviewedBy() == null ? null : userService.requireUser(item.getReviewedBy());
-        UserEntity executor = item.getExecutorId() == null ? null : userService.requireUser(item.getExecutorId());
-        UserEntity creator = item.getCreatedBy() == null ? null : userService.requireUser(item.getCreatedBy());
-        UserEntity updater = item.getUpdatedBy() == null ? null : userService.requireUser(item.getUpdatedBy());
+        UserEntity reviewer = item.getReviewedBy() == null ? null : userService.findAnyUser(item.getReviewedBy());
+        UserEntity executor = item.getExecutorId() == null ? null : userService.findAnyUser(item.getExecutorId());
+        UserEntity creator = item.getCreatedBy() == null ? null : userService.findAnyUser(item.getCreatedBy());
+        UserEntity updater = item.getUpdatedBy() == null ? null : userService.findAnyUser(item.getUpdatedBy());
         List<CaseExecutionAttachmentResponse> attachments = caseExecutionAttachmentMapper.selectList(new LambdaQueryWrapper<CaseExecutionAttachmentEntity>()
                         .eq(CaseExecutionAttachmentEntity::getCaseId, item.getId())
                 .orderByAsc(CaseExecutionAttachmentEntity::getId))
@@ -412,7 +412,8 @@ public class CaseDomainService {
             return Map.of();
         }
         return userIds.stream()
-                .map(userService::requireUser)
+                .map(userService::findAnyUser)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toMap(UserEntity::getId, Function.identity()));
     }
 

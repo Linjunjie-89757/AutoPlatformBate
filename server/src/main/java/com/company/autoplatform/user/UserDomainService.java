@@ -146,6 +146,10 @@ public class UserDomainService {
         return user;
     }
 
+    public UserEntity findAnyUser(Long userId) {
+        return userMapper.selectById(userId);
+    }
+
     public UserEntity findAnyUserByAccount(String account) {
         if (account == null || account.isBlank()) {
             return null;

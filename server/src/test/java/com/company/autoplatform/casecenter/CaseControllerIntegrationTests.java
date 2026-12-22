@@ -3,6 +3,8 @@ package com.company.autoplatform.casecenter;
 import com.company.autoplatform.IntegrationTestSupport;
 import com.company.autoplatform.ai.AiProviderClient;
 import com.company.autoplatform.ai.AiReviewResult;
+import com.company.autoplatform.user.UserEntity;
+import com.company.autoplatform.user.UserMapper;
 import com.company.autoplatform.workspace.WorkspaceScope;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,6 +44,12 @@ class CaseControllerIntegrationTests extends IntegrationTestSupport {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserMapper userMapper;
+
+    @Autowired
+    private CaseMapper caseMapper;
 
     @MockitoBean
     private AiProviderClient aiProviderClient;
@@ -110,6 +118,53 @@ class CaseControllerIntegrationTests extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.data.items.length()").value(2))
                 .andExpect(jsonPath("$.data.items[*].id", containsInAnyOrder(first, second)))
                 .andExpect(jsonPath("$.data.items[*].priority", containsInAnyOrder("P1", "P1")));
+    }
+
+    @Test
+    void listCasesStillLoadsWhenReferencedUserIsDisabled() throws Exception {
+        String unique = uniquePrefix("disabled-owner");
+        Integer caseId = createCase(unique + "-case", "P1", null);
+        CaseEntity testCase = caseMapper.selectById(caseId);
+        testCase.setOwnerId(12L);
+        caseMapper.updateById(testCase);
+
+        UserEntity owner = userMapper.selectById(12L);
+        Integer previousStatus = owner.getStatus();
+        owner.setStatus(0);
+        userMapper.updateById(owner);
+        try {
+            mockMvc.perform(get("/api/cases")
+                            .header(WorkspaceScope.HEADER, WORKSPACE_CODE)
+                            .param("keyword", unique)
+                            .param("pageNo", "1")
+                            .param("pageSize", "10"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.success").value(true))
+                    .andExpect(jsonPath("$.data.total").value(1))
+                    .andExpect(jsonPath("$.data.items[0].ownerName").value(owner.getDisplayName()));
+        } finally {
+            owner.setStatus(previousStatus);
+            userMapper.updateById(owner);
+        }
+    }
+
+    @Test
+    void listCasesStillLoadsWhenReferencedUserWasRemoved() throws Exception {
+        String unique = uniquePrefix("missing-owner");
+        Integer caseId = createCase(unique + "-case", "P1", null);
+        CaseEntity testCase = caseMapper.selectById(caseId);
+        testCase.setOwnerId(999999L);
+        caseMapper.updateById(testCase);
+
+        mockMvc.perform(get("/api/cases")
+                        .header(WorkspaceScope.HEADER, WORKSPACE_CODE)
+                        .param("keyword", unique)
+                        .param("pageNo", "1")
+                        .param("pageSize", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].ownerName").value("-"));
     }
 
     @Test
