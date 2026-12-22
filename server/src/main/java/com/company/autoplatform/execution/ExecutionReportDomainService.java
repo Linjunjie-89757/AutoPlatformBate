@@ -30,6 +30,7 @@ public class ExecutionReportDomainService {
     private static final Set<String> REPORT_LOG_SOURCES = Set.of("MANUAL", "API", "API_LOCAL_RUNNER", "WEB", "APP", "SYSTEM");
     private static final String DEFAULT_LOG_SOURCE = "MANUAL";
     private static final long DEFAULT_REPORT_PAGE_SIZE = 20;
+    private static final long MAX_REPORT_PAGE_SIZE = 1000;
 
     private final ExecutionTaskDomainService taskDomainService;
     private final ReportMapper reportMapper;
@@ -104,7 +105,9 @@ public class ExecutionReportDomainService {
         }
 
         long safePageNo = pageNo == null || pageNo <= 0 ? 1 : pageNo;
-        long safePageSize = pageSize == null || pageSize <= 0 ? DEFAULT_REPORT_PAGE_SIZE : pageSize;
+        long safePageSize = pageSize == null || pageSize <= 0
+                ? DEFAULT_REPORT_PAGE_SIZE
+                : Math.min(pageSize, MAX_REPORT_PAGE_SIZE);
         Page<ReportEntity> page = reportMapper.selectPage(
                 new Page<>(safePageNo, safePageSize),
                 query.orderByDesc(ReportEntity::getId)

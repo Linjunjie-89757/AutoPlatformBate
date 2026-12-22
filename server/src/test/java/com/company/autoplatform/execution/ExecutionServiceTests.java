@@ -206,6 +206,34 @@ class ExecutionServiceTests {
         verify(workspaceService, never()).requireWorkspaceById(1L);
     }
 
+    @Test
+    void listReportsClampsOversizedPageSize() {
+        WorkspaceEntity workspace = workspace();
+        when(workspaceService.requireReadableWorkspace("risk-ops")).thenReturn(workspace);
+        when(reportMapper.selectPage(any(Page.class), any(Wrapper.class))).thenAnswer(invocation -> {
+            Page<ReportEntity> page = invocation.getArgument(0);
+            assertThat(page.getCurrent()).isEqualTo(1);
+            assertThat(page.getSize()).isEqualTo(1000);
+            page.setTotal(0);
+            page.setRecords(List.of());
+            return page;
+        });
+
+        PageResponse<ReportSummaryResponse> response = executionService.listReports(
+                "risk-ops",
+                null,
+                null,
+                null,
+                1L,
+                100_000L
+        );
+
+        assertThat(response.items()).isEmpty();
+        assertThat(response.pageNo()).isEqualTo(1);
+        assertThat(response.pageSize()).isEqualTo(1000);
+        verify(reportMapper).selectPage(any(Page.class), any(Wrapper.class));
+    }
+
     private WorkspaceEntity workspace() {
         WorkspaceEntity workspace = new WorkspaceEntity();
         workspace.setId(1L);
