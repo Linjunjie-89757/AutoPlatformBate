@@ -166,12 +166,19 @@
 - Vue、Tiptap/ProseMirror、Monaco/DOMPurify 和桌面 Runner 的 Electron/undici/semver 仍有审计条目，后续需按调用路径分别评估。Vue Router 的可选 Vite peer 导致部分构建依赖被标记为 `devOptional`，`--omit=dev` 统计仍包含它们，实际前端镜像由 Nginx 托管静态文件。
 - 下一批优先补齐上一检查点遗留的本地 Runner 发布包、下载及采集回归，再评估编辑器和桌面依赖升级。编辑器可能影响页面视觉，实施前需提供具体影响与验证方案，涉及视觉调整时取得用户同意。公司环境和全业务验收继续列为待完成。
 
-#### 2026-12-21 安全复核检查点
+#### 2026-12-22 安全复核检查点
 
 - 使用官方 npm registry 重新执行 `npm audit --omit=dev` 和完整 `npm audit`，两项均返回 0 个漏洞。此前因镜像源不支持审计接口而保留的未完成项已补验证。
 - 生产配置、存储路径、404/413 异常映射和健康探针的定向测试通过。`StoragePathSupportTests` 18 项、`ProductionSecurityConfigTests` 16 项、`GlobalExceptionHandlerTests` 1 项、`HealthControllerTests` 2 项通过。
 - Mock 凭据和 Web UI CI/公开 Runner 回调的鉴权回归通过。`ApiExecutionMockCredentialIntegrationTests` 1 项、`WebUiExecutionControllerIntegrationTests` 19 项、`WebUiAutomationControllerIntegrationTests` 24 项通过，未改变前端模板、样式或交互。
 - 使用测试环境变量执行 `docker compose config --quiet` 通过。当前分支未发现需要在本批新增的安全代码，生产数据库、真实域名、证书和公司代理链仍需目标环境验收。
+
+#### 2026-12-22 前端构建性能基线
+
+- `npm run build` 通过，Vite 8.1.7 共转换 6325 个模块，构建耗时约 24.47 秒。当前产物包含 255 个 JavaScript 文件、108 个 CSS 文件，JS/CSS 合计约 11.3 MiB。
+- 最大 JavaScript chunk 为 `editor.api` 约 2.70 MiB、`jsonMode` 约 1.20 MiB、`echarts` 约 0.54 MiB。Monaco 编辑器和图表代码已被拆为独立 chunk，未进入 index.html 的初始 modulepreload 列表。
+- index.html 初始只预加载 Vue runtime、请求层和运行时依赖，当前没有证据表明 Monaco 或 ECharts 会在首屏无条件加载。下一步如需优化，应先用真实浏览器采集首屏和进入接口编辑器/图表页面的网络瀑布，再决定是否调整拆包。
+- 本次仅采集构建数据，未修改前端模板、样式、路由或依赖版本。
 
 ### 阶段 3：运行时性能与构建体积
 
