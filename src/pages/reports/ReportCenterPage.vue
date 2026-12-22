@@ -626,6 +626,8 @@ async function deleteReport(item: ReportRow) {
   }
 }
 
+const REPORT_DATA_PAGE_SIZE = 1000
+
 async function loadReports() {
   const requestSeq = ++reportRequestSeq
   reportLoading.value = true
@@ -633,10 +635,10 @@ async function loadReports() {
   try {
     const workspaceCode = selectedWorkspaceCode.value || 'ALL'
     const results = await Promise.allSettled([
-      loadEveryReportPage(pageNo => reportApi.getReports(workspaceCode, { pageNo, pageSize: 100 })),
-      loadEveryReportPage(pageNo => apiAutomationApi.getReports(workspaceCode, { pageNo, pageSize: 100 })),
-      loadEveryReportPage(pageNo => webUiAutomationApi.getRuns(workspaceCode, { pageNo, pageSize: 100 })),
-      loadEveryReportPage(pageNo => webUiAutomationApi.getBatches(workspaceCode, { pageNo, pageSize: 100 })),
+      loadEveryReportPage((pageNo, pageSize) => reportApi.getReports(workspaceCode, { pageNo, pageSize }), REPORT_DATA_PAGE_SIZE),
+      loadEveryReportPage((pageNo, pageSize) => apiAutomationApi.getReports(workspaceCode, { pageNo, pageSize })),
+      loadEveryReportPage((pageNo, pageSize) => webUiAutomationApi.getRuns(workspaceCode, { pageNo, pageSize })),
+      loadEveryReportPage((pageNo, pageSize) => webUiAutomationApi.getBatches(workspaceCode, { pageNo, pageSize })),
     ])
     if (requestSeq !== reportRequestSeq) return
     if (results.every(result => result.status === 'rejected')) {

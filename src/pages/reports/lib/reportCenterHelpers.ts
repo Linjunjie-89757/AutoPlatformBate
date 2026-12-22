@@ -141,11 +141,14 @@ export function reportTypeLabel(objectType?: string | null) {
   return ({ API_CASE: '接口用例', SCENARIO: '接口场景', SUITE: '接口套件' } as Record<string, string>)[String(objectType || '').toUpperCase()] || '接口报告'
 }
 
-export async function loadEveryReportPage<T>(loadPage: (pageNo: number, pageSize: number) => Promise<{ items: T[]; totalPages?: number }>) {
-  const first = await loadPage(1, 100)
+export async function loadEveryReportPage<T>(
+  loadPage: (pageNo: number, pageSize: number) => Promise<{ items: T[]; totalPages?: number }>,
+  pageSize = 100,
+) {
+  const first = await loadPage(1, pageSize)
   const totalPages = Math.max(1, Number(first.totalPages || 1))
   if (totalPages === 1) return first.items || []
-  const remaining = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => loadPage(index + 2, 100)))
+  const remaining = await Promise.all(Array.from({ length: totalPages - 1 }, (_, index) => loadPage(index + 2, pageSize)))
   return [ ...(first.items || []), ...remaining.flatMap(page => page.items || []) ]
 }
 
